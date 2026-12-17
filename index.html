@@ -331,20 +331,8 @@
   }
   .bench-body { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr); gap: 1.2rem; margin: 1.1rem 0 1rem; }
   .bench-modules { display: grid; align-content: start; gap: 0.6rem; }
-  .bench-modules fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-  .bench-modules legend { margin-bottom: 0.25rem; padding: 0; }
-  .bench-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--bench-inset); }
-  .bench-switch label {
-    display: flex; align-items: center; gap: 0.4rem; min-height: 2.65rem; padding: 0.42rem 0.55rem;
-    border: 1px solid var(--rule); cursor: pointer; font-size: 0.75rem; line-height: 1.2;
-  }
-  .bench-switch label:nth-child(2) { margin-inline-start: -1px; }
-  .bench-switch [data-owned-option] { grid-column: 1 / -1; margin-top: -1px; }
-  .bench-switch label:has(:checked) { z-index: 1; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
-  .bench-switch label:hover, .bench-slot:hover { background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
-  .bench-switch label:has(:focus-visible) { z-index: 2; outline: 2px solid var(--accent); outline-offset: 2px; }
-  .bench-switch input { flex: none; margin: 0; accent-color: var(--accent); }
-  .bench-targeting { display: grid; gap: 0.25rem; }
+  .bench-slot:hover { background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+  .bench-modules label { display: grid; gap: 0.25rem; }
   .bench-preview {
     display: grid; grid-template-rows: auto 1fr auto; min-width: 0; margin: 0; border: 1px solid var(--rule);
     padding: 0.64rem 0.75rem; background: var(--bench-inset);
@@ -378,14 +366,14 @@
   .bench-slot small { color: var(--bench-signal); }
   .bench-register { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr); gap: 0.6rem 1.2rem; margin-top: 0.85rem; }
   .bench-register label { display: grid; gap: 0.28rem; min-width: 0; }
-  .bench-register :is(input, select), #bench-targeting {
+  .bench-register :is(input, select), .bench-modules select {
     min-width: 0; width: 100%; min-height: 2.55rem; padding: 0.46rem 0.58rem; border: 1px solid var(--rule);
     border-radius: 0; background: var(--bench-inset); color: var(--foreground); font: inherit; font-size: 0.875rem;
     caret-color: var(--accent);
   }
-  #bench-targeting { font-size: 0.75rem; }
+  .bench-modules select { font-size: 0.75rem; }
   .bench-register input::placeholder { opacity: 1; color: var(--quiet); }
-  .bench-register :is(input, select):focus-visible, #bench-targeting:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .bench-register :is(input, select):focus-visible, .bench-modules select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .bench-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.65rem 1rem; margin-top: 0.8rem; }
   .bench-footer-copy { flex: 1 1 18rem; min-width: 0; }
   #bench-status { margin: 0; color: var(--quiet); font-size: 0.73rem; line-height: 1.45; }
@@ -534,7 +522,7 @@
     .bench-nav { margin-top: 0.45rem; }
     .bench-body { margin-block: 0.65rem; }
     .bench-modules { gap: 0.45rem; }
-    .bench-switch label, #bench-targeting { min-height: 2.4rem; }
+    .bench-modules select { min-height: 2.4rem; }
     .bench-footer { margin-top: 0.3rem; padding-top: 0.45rem; border-top: 1px solid var(--rule); }
   }
   @media (max-height: 540px) and (min-width: 520px) and (max-width: 620px) {
@@ -645,7 +633,7 @@
         <div><dt class="label">Kills</dt><dd id="result-kills">0</dd></div>
         <div><dt class="label">Time</dt><dd id="result-time">0:00</dd></div>
         <div><dt class="label">Wave</dt><dd id="result-wave">1</dd></div>
-        <div><dt class="label" title="Kills caused directly by a burning or chilled enemy's defeat reaction">Chain kills</dt><dd id="result-chains">0</dd></div>
+        <div><dt class="label" title="Kills caused directly by a marked enemy's defeat reaction">Chain kills</dt><dd id="result-chains">0</dd></div>
       </dl>
       <p id="over-detail"></p>
       <p id="over-kit" class="dim">Tested: <strong id="over-kit-name" dir="auto"></strong><span id="over-recipe"></span></p>
@@ -710,7 +698,7 @@
   <p id="parts-help"></p>
   <p>Attacks aim automatically. Both presets use Proximity: the nearest enemy by default, but wells seek clusters and fire pools can follow them. Other targeting systems are in the Parts catalog.</p>
   <p>Fire trail leaves fire behind you and makes gravity wells ignite enemies on collapse. Both presets use fire pools and death blasts.</p>
-  <p>Defeating a burning or chilled enemy triggers your fitted reaction: a blast, fork lightning that jumps to up to two targets, or three piercing shards. Only kills caused directly by these reactions count as chain kills.</p>
+  <p>Payloads mark enemies with fire, frost, acid, electricity or a timed charge. Defeating a marked enemy triggers your fitted reaction. Kills caused directly by defeat reactions count as chain kills.</p>
   <p>Cryo Fan replaces all ignition with chill, including from Cascade and Contact Combustion. Chilled enemies move slower; they do not count for Thermal research. Residual Voltage can discharge lightning when an enemy thaws.</p>
   <p class="research" id="help-research" hidden><strong>Cascade:</strong> Earn <span id="help-research-goal"></span> total kills across finished tests, even failed ones. On later runs, your dash starts with a pulse that damages and ignites nearby enemies, or chills them with Cryo Fan.</p>
   <p>Choose one optional mod after each of the first three 30-second waves. From Wave 3 onward, you can extract at each wave end or stay for another wave. Mods last for this test only.</p>
@@ -736,39 +724,21 @@
     <div id="bench-build" role="region" aria-label="Build kit">
     <div class="bench-body">
       <div class="bench-modules">
-        <fieldset>
-          <legend class="label">Delivery</legend>
-          <div class="bench-switch">
-            <label><input type="radio" name="weapon" value="0" checked>Gravity well</label>
-            <label><input type="radio" name="weapon" value="1">Piercing rail</label>
-            <label data-owned-option="bank-shot" hidden><input type="radio" name="weapon" value="2" disabled>Bank Shot</label>
-          </div>
-        </fieldset>
-        <fieldset>
-          <legend class="label">Payload</legend>
-          <div class="bench-switch">
-            <label><input type="radio" name="payload" value="pool" checked>Fire pools</label>
-            <label><input type="radio" name="payload" value="trail">Fire trail</label>
-            <label data-owned-option="cryo-fan" hidden><input type="radio" name="payload" value="cryo" disabled>Cryo Fan</label>
-          </div>
-        </fieldset>
-        <fieldset>
-          <legend class="label" id="bench-reaction-legend">When a burning enemy falls</legend>
-          <div class="bench-switch">
-            <label><input type="radio" name="reaction" value="blast" checked>Death blast</label>
-            <label><input type="radio" name="reaction" value="arc">Fork lightning</label>
-            <label data-owned-option="splinter-pack" hidden><input type="radio" name="reaction" value="shards" disabled>Splinter Pack</label>
-          </div>
-        </fieldset>
-        <label class="bench-targeting" for="bench-targeting">
+        <label for="bench-weapon">
+          <span class="label">Delivery</span>
+          <select name="weapon" id="bench-weapon"></select>
+        </label>
+        <label for="bench-payload">
+          <span class="label">Payload</span>
+          <select name="payload" id="bench-payload"></select>
+        </label>
+        <label for="bench-reaction">
+          <span class="label" id="bench-reaction-legend">When a marked enemy falls</span>
+          <select name="reaction" id="bench-reaction"></select>
+        </label>
+        <label for="bench-targeting">
           <span class="label">Targeting Systems</span>
-          <select name="targeting" id="bench-targeting" aria-describedby="bench-preview-aim">
-            <option value="proximity">Proximity</option>
-            <option value="crowd" data-owned-option="crowd" hidden disabled>Crowd Control</option>
-            <option value="threat" data-owned-option="threat" hidden disabled>Threat Assessment</option>
-            <option value="rear" data-owned-option="rear" hidden disabled>Rear Guard</option>
-            <option value="predictive" data-owned-option="predictive" hidden disabled>Predictive Interception</option>
-          </select>
+          <select name="targeting" id="bench-targeting" aria-describedby="bench-preview-aim"></select>
         </label>
       </div>
       <figure class="bench-preview" id="bench-preview">
@@ -823,6 +793,9 @@
            <g data-choice="shards" stroke="var(--bench-gravity)" fill="var(--bench-gravity)" fill-opacity=".2">
              <path d="m164 67 72-33-23 20-9 1Zm0 0 86 5-28 7-9-5Zm0 0 70 38-30-8-4-8Z"/>
            </g>
+          <path id="bench-weapon-symbol" transform="translate(92 17)" stroke="var(--bench-signal)" stroke-width="1.6"/>
+          <path id="bench-payload-symbol" transform="translate(118 70)" stroke="var(--bench-fire)" stroke-width="1.6"/>
+          <path id="bench-reaction-symbol" transform="translate(198 45)" stroke="var(--bench-gravity)" stroke-width="1.6"/>
           <path d="M73 57H89L97 67L89 77H73Z" fill="var(--bench-inset)" stroke="var(--bench-signal)" stroke-width="2"/>
           <path d="M80 62H87M80 72H87" stroke="var(--bench-signal)"/>
           <path d="M164 62l5 5-5 5-5-5ZM139 63l4 4-4 4-4-4Zm50 0 4 4-4 4-4-4Z" fill="var(--bench-inset)" stroke="var(--quiet)"/>
@@ -1124,6 +1097,12 @@ const LAB_KITS = Object.freeze([
   Object.freeze({ name: 'Line Driver', weapon: 1, payload: 'pool', reaction: 'blast', targeting: 'proximity' }),
 ]);
 const PART_ECONOMY = Object.freeze({ killsPerCredit: 10, wave: 5, extraction: 20 });
+const STOCK_PART_NAMES = {
+  weapon: { 0: 'Gravity well', 1: 'Piercing rail' },
+  payload: { pool: 'Fire pools', trail: 'Fire trail' },
+  reaction: { blast: 'Death blast', arc: 'Fork lightning' },
+  targeting: { proximity: 'Proximity' },
+};
 const PARTS = Object.freeze({
   'cryo-fan': {
     name: 'Cryo Fan', family: 'Payload', field: 'payload', value: 'cryo', price: 75,
@@ -1137,7 +1116,7 @@ const PARTS = Object.freeze({
   },
   'splinter-pack': {
     name: 'Splinter Pack', family: 'Defeat reaction', field: 'reaction', value: 'shards', price: 225,
-    detail: 'When a burning or chilled enemy falls, it sends out three piercing shards.',
+    detail: 'When a marked enemy falls, it sends out three piercing shards.',
     diagram: 'M13 20 49 7l-8 7-8 1Zm0 0 40 0-10 4-8-3Zm0 0 36 13-11-1-6-5Z',
   },
   crowd: {
@@ -1157,11 +1136,74 @@ const PARTS = Object.freeze({
   },
   predictive: {
     name: 'Predictive Interception', family: 'Targeting Systems', field: 'targeting', value: 'predictive', price: 175,
-    detail: 'Favors approaching enemies and places wells and pools ahead of them.',
+    detail: 'Favors approaching enemies and leads them with ground attacks.',
     diagram: 'M47 10l4 4-4 4-4-4Zm-7 7-4 3m-4 2-4 3m-4 2-4 3m1-5-1 5 5 1m-9-9v5h-5m0 6h5v5m6 0v-5h5m0-6h-5v-5',
+  },
+  mortar: {
+    name: 'Mortar', family: 'Delivery', field: 'weapon', value: 3, price: 175,
+    detail: 'Lobs a shell that lands after a short delay and damages the area around its impact.',
+    diagram: 'M7 31h18m-13 0 6-12 6 3-5 9m1-14Q36-4 51 24m-8 6h15m-8-5v10',
+  },
+  orbital: {
+    name: 'Orbital Strike', family: 'Delivery', field: 'weapon', value: 4, price: 450,
+    detail: 'Calls in three staggered strikes, sweeping the ground around the target.',
+    diagram: 'M12 9h38m-30 5v13m11-13v16m11-16v13M16 23l4 4 4-4m3 3 4 4 4-4m3-3 4 4 4-4M9 34h44',
+  },
+  drones: {
+    name: 'Orbiting Drones', family: 'Delivery', field: 'weapon', value: 5, price: 350,
+    detail: 'Two drones orbit your mech, firing alternating shots from their current positions.',
+    diagram: 'M12 20a19 11 0 1 0 38 0 19 11 0 1 0-38 0Zm19-5 5 5-5 5-5-5ZM12 16l4 4-4 4-4-4Zm38 0 4 4-4 4-4-4Z',
+  },
+  acid: {
+    name: 'Corrosive Acid', family: 'Payload', field: 'payload', value: 'acid', price: 150,
+    detail: 'Coats a target in acid that follows it and keeps eating through its hull.',
+    diagram: 'M25 8h12m-9 0v9L19 31h24l-9-14V8m-10 17h14m-8 3h2m13-12 4-7 4 7a4 4 0 0 1-8 0Z',
+  },
+  charge: {
+    name: 'Electrical Charge', family: 'Payload', field: 'payload', value: 'charge', price: 225,
+    detail: 'Shocks a target immediately, then jumps through up to two nearby enemies. Each hit leaves a charge.',
+    diagram: 'M9 23h9l6-13-1 15 9-2-2 8 9-16h11M9 20v6m41-14v6',
+  },
+  unstable: {
+    name: 'Unstable Explosives', family: 'Payload', field: 'payload', value: 'unstable', price: 350,
+    detail: 'Plants a timed charge on a target. It follows the host and still detonates if the host falls.',
+    diagram: 'M21 10h20v23H21Zm4-4h12v4m-6 6v7l5 2m14-5 7-4m-7 9h8M12 20l-7-4m7 9H4',
+  },
+  mines: {
+    name: 'Fragmentation Mines', family: 'Defeat reaction', field: 'reaction', value: 'mines', price: 200,
+    detail: 'Marked enemies leave short-lived mines that arm, then explode when another enemy approaches.',
+    diagram: 'M10 29l8-13h26l8 13Zm12-13 3-5h12l3 5m-9 3v6m-5-3h10',
+  },
+  implosion: {
+    name: 'Gravity Implosion', family: 'Defeat reaction', field: 'reaction', value: 'implosion', price: 300,
+    detail: 'Marked defeats pull nearby enemies inward and damage them.',
+    diagram: 'M8 9l15 8m-7 1 7-1-3-6m34-2-15 8m7 1-7-1 3-6M8 31l15-8m-7-1 7 1-3 6m34 2-15-8m7-1-7 1 3 6m-11-13 4 4-4 4-4-4Z',
+  },
+  infection: {
+    name: 'Contagious Infection', family: 'Defeat reaction', field: 'reaction', value: 'infection', price: 425,
+    detail: 'A marked defeat passes a damaging infection to a nearby enemy. Infected enemies can pass it on when they fall.',
+    diagram: 'M18 13l7 7-7 7-7-7Zm24 0 7 7-7 7-7-7ZM25 20h10m-4-4 4 4-4 4M42 8v3m0 17v4',
+  },
+  weakest: {
+    name: 'Weakest Link', family: 'Targeting Systems', field: 'targeting', value: 'weakest', price: 150,
+    detail: 'Prioritizes the enemy with the lowest current hull, then breaks ties by distance.',
+    diagram: 'M10 9v22h42M16 21h7v10h-7Zm13-5h7v15h-7Zm13-7h7v22h-7ZM16 12l3 4 4-4',
+  },
+  strongest: {
+    name: 'Strongest Enemy', family: 'Targeting Systems', field: 'targeting', value: 'strongest', price: 175,
+    detail: 'Prioritizes the enemy with the highest current hull, then breaks ties by distance.',
+    diagram: 'M10 9v22h42M16 21h7v10h-7Zm13-5h7v15h-7Zm13-7h7v22h-7ZM42 5l3-4 4 4',
+  },
+  chain: {
+    name: 'Chain Optimizer', family: 'Targeting Systems', field: 'targeting', value: 'chain', price: 250,
+    detail: 'Favors targets with the strongest follow-up connections for the fitted delivery, payload and defeat reaction.',
+    diagram: 'M14 15l5 5-5 5-5-5Zm18-3 5 5-5 5-5-5Zm16-4 5 5-5 5-5-5Zm-2 18 5 5-5 5-5-5ZM19 20l8-2m10-2 6-2m-8 7 8 7',
   },
 });
 const partIds = Object.keys(PARTS);
+const partsByField = Object.fromEntries(Object.keys(STOCK_PART_NAMES).map(field => [
+  field, new Map(partIds.filter(id => PARTS[id].field === field).map(id => [PARTS[id].value, id])),
+]));
 const procurementKey = `omarchy-game:${NAME}:procurement`;
 let procurement = FIXED_SEED
   ? { credits: partIds.reduce((total, id) => total + PARTS[id].price, 0), owned: [] }
@@ -1191,8 +1233,8 @@ const RESEARCH_FILES = Object.freeze({
   },
   electrical: {
     label: 'Electrical', title: 'Residual Voltage',
-    goal: `Defeat ${DISCIPLINE_GOALS.electrical} enemies directly with lightning. Fit Fork Lightning in Engineer to get started.`,
-    effect: 'Expiring fire patches discharge lightning. With Cryo Fan, thawing enemies discharge instead. Both have a brief cooldown.',
+    goal: `Defeat ${DISCIPLINE_GOALS.electrical} enemies directly with lightning. Fit Fork Lightning or Electrical Charge in Engineer to get started.`,
+    effect: 'A short-cooldown arc jumps to one nearby enemy when fire patches expire, enemies thaw, corrosion ends on expiry or defeat, Electrical Charge finishes a discharge, or an unstable charge detonates.',
     from: 'Electrical Compliance', subject: 'A fire can outlive its paperwork',
     memo: 'We marked an extinguished patch “no longer a hazard.” It objected. The form now includes a box for “could still be lightning.”',
   },
@@ -1470,6 +1512,8 @@ function rangeMechFittings() {
   // The front hardpoint keeps the scanner clear of the roof crown, vents and gun fittings.
   const scannerMount = [m.joint, [.54, .14, .34], [0, 2.02, .58]];
   const scanGreen = rangeEmber(rangeTone('green', .78, .70), .88);
+  const acid = rangeEmber(tint.acid, .90), infection = rangeEmber(tint.infection, .92);
+  const orbital = rangeEmber(tint.orbital, 1.14);
 
   return {
     bank: fitting('gun',
@@ -1479,6 +1523,24 @@ function rangeMechFittings() {
       [m.black, [.49, .19, .11], [0, .018, 1.251]],
       ...[-1, 1].map(s => [kinetic, [.13, .30, .34], [s * .315, .037, 1.15]]),
       ...bankMark(.236, .86)),
+    delivery: {
+      3: fitting('gun',
+        [m.plate, [.63, .26, .83], [0, 0, .24]],
+        [m.hem, [.65, .87, .65], [0, .22, .57], 'piston', [.76, 0, 0]],
+        [m.black, [.49, .13, .49], [0, .54, .876], 'piston', [.76, 0, 0]],
+        [kinetic, [.64, .093, .64], [0, .487, .827], 'disc', [.76, 0, 0]]),
+      4: fitting('gun',
+        [m.hem, [.42, .74, .43], [0, .23, .20], 'piston'],
+        [m.plate, [.96, .15, .82], [0, .64, .23], 'disc', [-.25, 0, .17]],
+        [orbital, [.73, .071, .61], [0, .728, .20], 'disc', [-.25, 0, .17]],
+        [m.joint, [.25, .48, .25], [-.049, .88, .14], 'spike', [-.25, 0, .17]]),
+      5: fitting('gun',
+        [m.plate, [.69, .39, .72], [0, .03, .20]],
+        ...[-1, 1].flatMap(s => [
+          [m.hem, [.23, .24, .83], [s * .33, .18, .31], 'bevel', [0, -s * .28, 0]],
+          [m.bright, [.15, .08, .72], [s * .34, .325, .30], 'bevel', [0, -s * .28, 0]],
+        ])),
+    },
     heat: [
       fitting('core',
         [m.joint, [.46, .29, .46], [-1.04, 1.365, .53], 'piston'],
@@ -1496,6 +1558,30 @@ function rangeMechFittings() {
         [m.joint, [.63, .16, .49], [.81, 2.23, .085]],
         ...tooth(.62, 2.35, .25, -.19), ...tooth(.81, 2.41, .30, 0), ...tooth(1, 2.35, .25, .19)),
     ],
+    payload: {
+      acid: fitting('core',
+        [m.joint, [.71, .21, .49], [-1.02, 1.32, .49]],
+        ...[-1, 1].map(s => [acid, [.25, .53, .26], [-1.02 + s * .16, 1.58, .54], 'piston', [.32, 0, -.20]])),
+      charge: fitting('core',
+        [m.hem, [.62, .24, .56], [-1.07, 1.43, .54]],
+        ...[-1, 1].map(s => [coil, [.16, .69, .18], [-1.07 + s * .22, 1.71, .63], 'spike', [.32, 0, s * .18]]),
+        [m.bright, [.49, .11, .14], [-1.07, 1.84, .66]]),
+      unstable: fitting('core',
+        [m.hem, [.57, .36, .52], [-1.07, 1.49, .59], 'bevel', [.2, 0, -.23]],
+        ...[-1, 0, 1].map(s => [flare, [.103, .14, .37], [-1.09 + s * .146, 1.69, .64], 'piston', [.85, 0, -.23]])),
+    },
+    reaction: {
+      mines: fitting('core',
+        [m.hem, [.69, .14, .55], [.84, 2.23, -.02]],
+        ...[0, 1, 2].map(i => [kinetic, [.52, .073, .47], [.85, 2.32 + i * .084, -.02 - i * .076], 'piston'])),
+      implosion: fitting('core',
+        [m.hem, [.65, .21, .61], [.81, 2.24, .02], 'disc'],
+        [m.violet, [.26, .31, .26], [.81, 2.43, .02], 'gem'],
+        ...[-1, 1].map(s => [m.plate, [.14, .38, .22], [.81 + s * .26, 2.43, .02], 'bevel', [0, 0, s * .42]])),
+      infection: fitting('core',
+        [m.joint, [.69, .14, .59], [.83, 2.23, .03]],
+        ...[-1, 0, 1].map(s => [infection, [.24, s ? .30 : .45, .25], [.83 + s * .22, 2.43, .19 - s * s * .24], 'orb'])),
+    },
     protocol: {
       gravity: fitting('core', crown,
         [m.violet, [.37, .077, .37], [0, 2.646, .259], 'piston', [.45, 0, 0]],
@@ -1530,6 +1616,16 @@ function rangeMechFittings() {
         [m.black, [.28, .15, .40], [0, 2.13, .76]],
         [m.violet, [.29, .15, .52], [0, 2.217, .829], 'gem', [-.22, 0, 0]],
         [m.lamp, [.145, .045, .152], [0, 2.243, .971], 'bevel', [-.22, 0, 0]]),
+      weakest: fitting('core', scannerMount,
+        [m.hem, [.36, .12, .50], [0, 2.126, .77]],
+        [scanGreen, [.15, .13, .33], [0, 2.193, .91], 'gem', [-.12, 0, 0]]),
+      strongest: fitting('core', scannerMount,
+        [m.hem, [.57, .24, .43], [0, 2.16, .70], 'piston', [.65, 0, 0]],
+        [m.amber, [.43, .16, .33], [0, 2.245, .81], 'gem', [.65, 0, 0]],
+        [m.lamp, [.18, .065, .12], [0, 2.305, .87], 'bevel', [.65, 0, 0]]),
+      chain: fitting('core', scannerMount,
+        [m.hem, [.70, .17, .31], [0, 2.15, .69]],
+        ...[-1, 0, 1].map(s => [orbital, [.14, .14, .25], [s * .245, 2.22 + s * .035, .85], 'gem', [0, s * .27, 0]])),
     },
     mods: {
       'dash-arc': [heel('leftLeg', -1), heel('rightLeg', 1)],
@@ -1564,49 +1660,80 @@ function rangeMechFittings() {
       splinter: [fitting('core',
         [m.joint, [.57, .16, .34], [.83, 2.27, -.23]],
         ...tooth(.67, 2.42, -.25, -.43, .84), ...tooth(1, 2.42, -.25, .43, .84))],
+      'split-shell': [fitting('gun',
+        ...[-1, 1].map(s => [kinetic, [.21, .53, .21], [s * .37, .13, .58], 'piston', [.76, 0, 0]]))],
+      crossfire: [fitting('gun',
+        [m.hem, [.47, .29, .49], [0, .12, -.21]],
+        [orbital, [.79, .095, .14], [0, .28, -.20], 'bevel', [0, -.55, 0]],
+        [orbital, [.79, .095, .14], [0, .29, -.20], 'bevel', [0, .55, 0]])],
+      escort: [fitting('gun',
+        [m.hem, [.34, .32, .57], [0, .36, .27]],
+        [m.bright, [.27, .081, .49], [0, .54, .31]])],
+      etch: [fitting('core',
+        [m.hem, [.36, .29, .48], [-.97, 1.66, -.45]],
+        [acid, [.27, .51, .31], [-1.03, 1.80, -.62], 'orb', [.26, 0, -.23]])],
+      'return-current': [fitting('core',
+        [m.hem, [.63, .16, .40], [-.85, 2.21, -.29]],
+        ...[-1, 1].map(s => [coil, [.33, .095, .34], [-.85 + .18 * s, 2.34, -.29], 'disc', [.37, 0, s * .34]]))],
+      aftershock: [fitting('core',
+        [m.joint, [.53, .31, .39], [-.99, 1.82, -.39]],
+        [flare, [.22, .24, .22], [-1.11, 2.03, -.37], 'gem'],
+        [flare, [.18, .29, .18], [-.85, 2.05, -.42], 'gem'])],
+      'mine-shards': [fitting('core',
+        [m.hem, [.45, .25, .46], [.76, 1.94, -.64]],
+        ...[-1, 0, 1].map(s => [kinetic, [.10, .30, .49], [.76 + .14 * s, 2.03, -.86], 'gem', [.24, s * .27, 0]]))],
+      rebound: [fitting('core',
+        [m.joint, [.46, .24, .52], [.77, 2.16, -.51]],
+        [m.violet, [.35, .30, .35], [.77, 2.31, -.61], 'piston', [.76, 0, 0]],
+        [m.lamp, [.20, .08, .20], [.77, 2.43, -.72], 'disc', [.76, 0, 0]])],
+      'twin-culture': [fitting('core',
+        [m.hem, [.59, .25, .38], [.88, 1.98, -.62]],
+        ...[-1, 1].map(s => [infection, [.22, .42, .24], [.88 + .15 * s, 2.12, -.83], 'piston', [.45, 0, -.17]]))],
     },
   };
 }
 
 function rangeMountFittings(pivots, demo) {
-  const { bank, heat, discharge, protocol, targeting, mods } = rangeArt.fittings;
+  const { bank, heat, discharge, delivery, payload, reaction, protocol, targeting, mods } = rangeArt.fittings;
   const attach = ({ pivot, model }) => {
     const group = model.clone();
     group.visible = false;
     pivots[pivot].add(group);
     return group;
   };
+  const attachChoices = options => Object.fromEntries(Object.entries(options).map(([id, fit]) => [id, attach(fit)]));
   return {
     bank: attach(bank),
     heat: heat.map(attach),
     discharge: discharge.map(attach),
-    protocol: Object.fromEntries(Object.entries(protocol).map(([id, fit]) => [id, attach(fit)])),
-    targeting: Object.fromEntries(Object.entries(targeting).map(([id, fit]) => [id, attach(fit)])),
+    delivery: attachChoices(delivery),
+    payload: attachChoices(payload),
+    reaction: attachChoices(reaction),
+    protocol: attachChoices(protocol),
+    targeting: attachChoices(targeting),
     mods: demo ? [] : Object.entries(mods).map(([id, fits]) => [id, fits.map(attach)]),
   };
 }
 
 function rangeDressMech({ barrel, cell, fittings }, protocol) {
-  const { mat } = rangeArt, bank = kit === 2;
+  const { mat } = rangeArt, delivery = fittings.delivery[kit];
+  const payload = fittings.payload[payloadMode()], reaction = fittings.reaction[reactionMode()];
   const heat = usesCryo() ? 2 : usesTrail() ? 1 : 0;
   const discharge = usesShards() ? 2 : usesArc() ? 1 : 0;
-  barrel.visible = cell.visible = !bank;
-  fittings.bank.visible = bank;
+  barrel.visible = cell.visible = kit < 2;
+  fittings.bank.visible = kit === 2;
   cell.material = kit === 1 ? mat.bright : mat.violet;
-  for (let i = 0; i < fittings.heat.length; i++) fittings.heat[i].visible = i === heat;
-  for (let i = 0; i < fittings.discharge.length; i++) fittings.discharge[i].visible = i === discharge;
-  const crown = fittings.protocol[protocol];
-  if (fittings.wornCrown !== crown) {
-    if (fittings.wornCrown) fittings.wornCrown.visible = false;
-    if (crown) crown.visible = true;
-    fittings.wornCrown = crown;
-  }
-  const scanner = fittings.targeting[targetingMode()];
-  if (fittings.wornScanner !== scanner) {
-    if (fittings.wornScanner) fittings.wornScanner.visible = false;
-    if (scanner) scanner.visible = true;
-    fittings.wornScanner = scanner;
-  }
+  const wear = (slot, next) => {
+    if (fittings[slot] === next) return;
+    if (fittings[slot]) fittings[slot].visible = false;
+    if (next) next.visible = true;
+    fittings[slot] = next;
+  };
+  wear('wornDelivery', delivery);
+  wear('wornPayload', payload ?? fittings.heat[heat]);
+  wear('wornReaction', reaction ?? fittings.discharge[discharge]);
+  wear('wornCrown', fittings.protocol[protocol]);
+  wear('wornScanner', fittings.targeting[targetingMode()]);
   for (const [id, mounts] of fittings.mods) {
     const acquired = combatHasMod(id);
     for (const mount of mounts) mount.visible = acquired;
@@ -1855,13 +1982,31 @@ const rangeFxFrag = `
       float flash=exp(-r*7.)*life;
       alpha=(shell*.72+crack*.83+flash)*life*edge;
       white=shell*.55+crack*.70+flash;
-    }else{
+    }else if(mode<9.5){
       vec2 q=abs(p);
       vec2 leg=smoothstep(vec2(.34),vec2(.45),q)*(1.-smoothstep(vec2(.73),vec2(.80),q));
       float corner=max(band(q.x,.73,.078)*leg.y,band(q.y,.73,.078)*leg.x);
       float pin=1.-smoothstep(.055,.13,r);
       alpha=(corner*.86+pin*.49)*life;
       white=.68;
+    }else if(mode<10.5){
+      float ticks=step(.42,fract(a*1.91+.25));
+      float rim=band(r,.90,.056)*ticks;
+      float clock=band(r,.85-.69*t,.035);
+      float pin=band(abs(p.x)+abs(p.y),.095,.055);
+      alpha=(rim*.78+clock*.58+pin+edge*.11)*life;
+      white=clock*.66+pin*.77;
+    }else if(mode<11.5){
+      float face=cos(mod(a+.5235988,1.0471976)-.5235988);
+      float body=band(r*face,.23,.13), pin=band(r,.065,.066);
+      float rim=band(r,.9,.046)*step(.30,fract(a*.9549+t*1.5));
+      alpha=(body*.92+pin+rim*.64)*life;
+      white=pin;
+    }else{
+      float shell=band(r,.89-.79*t,.12), core=exp(-r*13.)*t;
+      float spokes=pow(.5+.5*cos(a*8.+seed),7.);
+      alpha=(shell*(.80+spokes)+core)*edge*life;
+      white=shell*.58+core;
     }
     gl_FragColor=vec4(mix(tint,hot,clamp(white,0.,1.)),clamp(alpha,0.,1.));
     #include <colorspace_fragment>
@@ -1990,6 +2135,9 @@ function buildWorld() {
   rangeAssets();
   a.tint.frost = rangeTone('blue', .85, .79);
   a.tint.kinetic = rangeTone('yellow', .92, .63);
+  a.tint.orbital = rangeTone('cyan', .88, .73);
+  a.tint.acid = rangeTone('green', .85, .63);
+  a.tint.infection = rangeTone('magenta', .79, .72);
   a.fov = camera.fov;
   a.fog = scene.fog;
   a.fogNear = scene.fog?.near;
@@ -2012,6 +2160,8 @@ function buildWorld() {
   a.shadow = rangeSoft(a.arena, a.tint.base, 0, .020, 0, 2.35, 2.1, .80);
   a.arena.add(a.rig.root);
   a.stage.add(a.hero.root);
+  a.ordnance = [];
+  a.drones = rangeDroneModels(a.arena);
   scene.add(a.arena, a.stage);
   a.bugGeo = rangeCritter(false);
   a.chargerGeo = rangeCritter(true);
@@ -2079,7 +2229,12 @@ function resizeWorld() {
 }
 
 const RANGE_FX_TIME = { beam: .19, 'arc-segment': .27, chain: .60, hit: .32,
-  dash: .29, burst: .40, frost: .34, shard: .23 };
+  dash: .29, burst: .40, frost: .34, shard: .23, mortar: .48, orbital: .43,
+  implosion: .43, mine: .38, infection: .49, unstable: .48, rebound: .34, aftershock: .34 };
+const RANGE_ARSENAL_TINT = {
+  mortar: 'kinetic', orbital: 'orbital', unstable: 'red', aftershock: 'red', 'fuse-shot': 'red',
+  mine: 'kinetic', implosion: 'violet', rebound: 'violet', 'acid-shot': 'acid', infection: 'infection',
+};
 const RANGE_SPLINTER_TINT = rangeTone('magenta', .65, .72);
 
 function fx(kind, x, z, r, x2, z2) {
@@ -2098,6 +2253,8 @@ function fx(kind, x, z, r, x2, z2) {
   const effect = a.effects[a.effectCursor++ % a.effects.length];
   const arc = kind === 'arc-segment', beam = kind === 'beam';
   const frost = kind === 'frost', shard = kind === 'shard';
+  const drone = shard && kit === 5 && r === 0.18;
+  const payloadRay = kind === 'acid-shot' || kind === 'fuse-shot';
   const coldBlast = frost || ((kind === 'chain' || kind === 'burst') && usesCryo());
   const u = effect.mesh.material.uniforms;
   effect.kind = kind;
@@ -2106,26 +2263,28 @@ function fx(kind, x, z, r, x2, z2) {
   effect.x = x;
   effect.z = z;
   effect.left = effect.max = RANGE_FX_TIME[kind] ?? .31;
-  effect.ray = (beam || arc || frost || shard) && Number.isFinite(x2) && Number.isFinite(z2);
+  effect.ray = (beam || arc || frost || shard || payloadRay) && Number.isFinite(x2) && Number.isFinite(z2);
   effect.mesh.position.set(x, .045, z);
   effect.mesh.rotation.set(-Math.PI / 2, 0, 0);
-  u.mode.value = coldBlast ? 8 : 5;
-  u.tint.value = coldBlast ? a.tint.frost : kind === 'hit' ? a.tint.red : kind === 'dash' ? a.tint.cold :
-    kind === 'burst' ? a.tint.violet : a.tint.helio;
+  u.mode.value = coldBlast ? 8 : kind === 'implosion' ? 12 : 5;
+  u.tint.value = a.tint[RANGE_ARSENAL_TINT[kind]] ??
+    (coldBlast ? a.tint.frost : kind === 'hit' ? a.tint.red : kind === 'dash' ? a.tint.cold :
+      kind === 'burst' ? a.tint.violet : a.tint.helio);
   if (effect.ray) {
     const dx = x2 - x, dz = z2 - z, length = Math.hypot(dx, dz);
     effect.dx = dx;
     effect.dz = dz;
     effect.mesh.position.set((x + x2) / 2, arc ? .69 : frost ? .58 : .94, (z + z2) / 2);
     effect.mesh.rotation.z = -Math.atan2(dz, dx);
-    const width = frost ? effect.size * 2.9 : shard ? effect.size * 1.8 : arc ? .33 : kit === 1 ? .82 : .52;
+    const width = frost ? effect.size * 2.9 : shard || payloadRay ? effect.size * 1.8 : arc ? .33 : kit === 1 ? .82 : .52;
     effect.mesh.scale.set(Math.max(.05, length + (arc ? .09 : 0)), width, 1);
-    u.mode.value = frost ? 6 : shard ? 7 : 4;
+    u.mode.value = frost ? 6 : shard || payloadRay ? 7 : 4;
     // Splinter rays use .22; Bank Shot segments use .26.
-    u.tint.value = frost ? a.tint.frost : shard ? (r === .22 ? RANGE_SPLINTER_TINT : a.tint.kinetic) :
-      arc ? a.tint.violet : kit === 1 ? a.tint.cold : a.tint.helio;
+    if (!payloadRay) u.tint.value = frost ? a.tint.frost :
+      shard ? (drone ? a.tint.cold : r === .22 ? RANGE_SPLINTER_TINT : a.tint.kinetic) :
+        arc ? a.tint.violet : kit === 1 ? a.tint.cold : a.tint.helio;
     // The Bank Shot muzzle follows the outgoing shot, not later bounces or a death shatter.
-    if (beam || (shard && kit === 2 && x === sim.p.x && z === sim.p.z)) {
+    if (beam || ((payloadRay || shard && kit === 2) && x === sim.p.x && z === sim.p.z)) {
       a.aim = Math.atan2(dx, dz);
       a.aimLeft = .27;
     }
@@ -2144,6 +2303,13 @@ function rangeDrawEffects(dt) {
     u.t.value = t;
     u.life.value = left;
     if (!e.ray) e.mesh.scale.setScalar(e.size * 2.35);
+    if (e.kind === 'orbital') {
+      for (let i = 0; i < 16; i++) {
+        const y = 0.3 + i * 0.28;
+        rangeSpark(e.x + Math.sin(i * 1.67) * .13, y, e.z + Math.cos(i * 1.67) * .13,
+          (.60 - i * .018) * left, i % 2 ? a.tint.pearl : u.tint.value, left ** 2);
+      }
+    }
     if (e.ray && (e.kind === 'frost' || e.kind === 'shard')) {
       const frost = e.kind === 'frost', length = Math.hypot(e.dx, e.dz) || 1;
       for (let i = 0; i < (frost ? 9 : 5); i++) {
@@ -2158,7 +2324,7 @@ function rangeDrawEffects(dt) {
     const count = e.kind === 'chain' ? 26 : e.kind === 'dash' ? 10 : e.kind === 'beam' ? 8 : 13;
     for (let i = 0; i < count; i++) {
       const spin = e.seed + i * 2.39996, delta = .38 + .62 * ((i * 17 % 23) / 23);
-      const spread = (e.kind === 'beam' ? .80 : e.size) * delta * (.09 + t);
+      const spread = (e.kind === 'beam' ? .80 : e.size) * delta * (e.kind === 'implosion' ? 1 - t : .09 + t);
       const x = e.ray ? e.mesh.position.x : e.x, z = e.ray ? e.mesh.position.z : e.z;
       const loft = .13 + Math.sin(t * 2.55) * delta * (e.kind === 'chain' ? 1.38 : .78);
       rangeSpark(x + Math.cos(spin) * spread, loft, z + Math.sin(spin) * spread,
@@ -2190,6 +2356,71 @@ function rangeDrawFields() {
     }
   }
   for (let i = sim.zones.length; i < a.fields.length; i++) a.fields[i].visible = false;
+}
+
+function rangeDroneModels(parent) {
+  const { mat: m } = rangeArt, model = new THREE.Group();
+  rangePart(model, m.plate, [.47, .23, .58], [0, 0, 0], 'bevel');
+  rangePart(model, m.bright, [.24, .11, .34], [0, .085, .13], 'gem');
+  for (const side of [-1, 1]) {
+    rangePart(model, m.hem, [.22, .098, .42], [side * .30, -.04, -.11], 'bevel', [0, side * .35, 0]);
+    rangePart(model, m.lamp, [.10, .045, .19], [side * .28, .027, -.18], 'bevel', [0, side * .35, 0]);
+  }
+  rangeBake(model);
+  return Array.from({ length: 3 }, () => {
+    const drone = model.clone();
+    drone.visible = false;
+    parent.add(drone);
+    return drone;
+  });
+}
+
+function rangeDrawOrdnance() {
+  const a = rangeArt;
+  const droneCount = kit === 5 ? combatDroneCount() : 0;
+  for (const [i, model] of a.drones.entries()) {
+    model.visible = i < droneCount;
+    if (!model.visible) continue;
+    const { x, z, angle } = combatDronePosition(i, droneCount);
+    model.position.set(x, 1.02 + Math.sin(angle * 2) * .13, z);
+    model.rotation.set(.14, -angle, -.21);
+    rangeSpark(x, model.position.y, z, .27, a.tint.cold, .71, 1);
+  }
+  let count = 0;
+  function marker(x, z, radius, mode, color, progress, alpha) {
+    const v = a.ordnance[count] ?? (a.ordnance[count] = rangeEffect(a.arena, mode, color));
+    count++;
+    v.visible = true;
+    v.position.set(x, .071, z);
+    v.scale.setScalar(radius * 2.18);
+    const u = v.material.uniforms;
+    u.mode.value = mode;
+    u.tint.value = color;
+    u.t.value = progress;
+    u.life.value = alpha;
+  }
+  for (const strike of sim.strikes) {
+    const { kind, x, z, r, start, at, fromX, fromZ } = strike;
+    const t = rangeClamp((sim.time - start) / (at - start));
+    const color = a.tint[RANGE_ARSENAL_TINT[kind]], alpha = .58 + .42 * t;
+    marker(x, z, r, 10, color, t, alpha);
+    if (kind === 'mortar') {
+      for (let j = 0; j < 5; j++) {
+        const f = Math.max(0, t - j * .033);
+        rangeSpark(fromX + (x - fromX) * f, 1.50 * (1 - f) + Math.sin(f * Math.PI) * 3.25,
+          fromZ + (z - fromZ) * f, .37 - j * .051, j ? color : a.tint.pearl, 1 - j * .17);
+      }
+    } else {
+      const height = kind === 'orbital' ? 3.5 * (1 - t) + .17 : .68;
+      rangeSpark(x, height, z, .36, color, alpha * (.64 + .36 * Math.cos(t * t * 34)), 1);
+    }
+  }
+  for (const mine of sim.mines) {
+    const armed = sim.time >= mine.arms;
+    marker(mine.x, mine.z, 1.15, 11, a.tint.kinetic, sim.time,
+      armed ? .70 + .30 * Math.sin(sim.time * 11) : .35);
+  }
+  for (let i = count; i < a.ordnance.length; i++) a.ordnance[i].visible = false;
 }
 
 function rangeDrawEnemies() {
@@ -2256,6 +2487,17 @@ function rangeDrawEnemies() {
           e.z + Math.cos(i + j * 2.9) * .58, .33 * (1 - rise * .65), a.tint.helio, 1 - rise);
       }
     }
+    const acid = e.acidUntil > sim.time, charge = e.chargeUntil > sim.time;
+    const infected = e.infectedUntil > sim.time;
+    if (acid || charge || infected) {
+      const color = acid ? a.tint.acid : charge ? a.tint.orbital : a.tint.infection;
+      for (let j = 0; j < (infected ? 5 : 3); j++) {
+        const spin = sim.time * (charge ? 12 : 3) + j * 2.39996 + i;
+        const y = body * (.32 + .16 * j + .11 * Math.sin(spin));
+        rangeSpark(e.x + Math.sin(spin) * body * .37, y, e.z + Math.cos(spin) * body * .37,
+          body * (charge ? .24 : .32), infected && j % 2 ? a.tint.infection : color, .84, charge ? 1 : 0);
+      }
+    }
   }
   for (let i = warnings; i < a.warnings.length; i++) a.warnings[i].visible = false;
   for (const [set, count] of [[a.bugs, bugs], [a.chargers, chargers]]) for (const part of set) for (const mesh of part) {
@@ -2317,6 +2559,7 @@ function drawWorld(dt) {
     a.locator.position.set(p.x, .068, p.z);
     a.locator.rotation.z = Math.PI + p.angle;
     rangeDrawFields();
+    rangeDrawOrdnance();
     rangeDrawEnemies();
     rangeDrawEffects(state === 'paused' ? 0 : dt);
   }
@@ -2353,18 +2596,36 @@ const fieldModCatalog = {
     note: 'Both ends of the ledger are now reconciled.' },
   bank: { id: 'bank-shot', name: 'Additional Contact', detail: 'Each Bank Shot can hit one more enemy.',
     note: 'Please obtain one more signature before returning the projectile.' },
+  mortar: { id: 'split-shell', name: 'Split Shipment', detail: 'Mortar impacts are followed by two smaller shells that land to either side.',
+    note: 'The shipment will arrive in three separate pieces.' },
+  orbital: { id: 'crossfire', name: 'Crossed Coordinates', detail: 'Orbital Strike follows its first sweep with a second sweep across it.',
+    note: 'Two departments independently approved these coordinates.' },
+  drones: { id: 'escort', name: 'Escort Clause', detail: 'Adds a third orbiting drone to the firing rotation.',
+    note: 'The escort is permitted to interrupt.' },
   trail: { id: 'flare-trail', name: 'Forklift Flare', detail: 'Every third fire-trail patch leaves a smaller flare beside your route.',
     note: 'Please use the marked aisles.' },
   projector: { id: 'splash', name: 'Secondary Ignition', detail: 'Projected fire branches toward a second enemy near the impact.',
     note: 'The second ignition is covered by the original permit.' },
   cryo: { id: 'cold-front', name: 'Rear Vent Clearance', detail: 'Cryo Fan also fires a shorter frost fan behind the first.',
     note: 'The rear vent is no longer classified as a fixture.' },
-  arc: { id: 'third-arc', name: 'Overtime Circuit', detail: 'Burning chargers arc to up to three nearby enemies when defeated.',
+  acid: { id: 'etch', name: 'Solvent Runoff', detail: 'Each acid shot also coats a nearby enemy that is not already corroding.',
+    note: 'Containment applies to the original recipient only.' },
+  charge: { id: 'return-current', name: 'Return Current', detail: 'After a successful jump, the last arc loops back and shocks the original target again.',
+    note: 'Please return all unused current to its point of origin.' },
+  unstable: { id: 'aftershock', name: 'Double Fuse', detail: 'Timed charges leave a second, shorter fuse at the detonation site.',
+    note: 'The first all-clear is provisional.' },
+  arc: { id: 'third-arc', name: 'Overtime Circuit', detail: 'Marked chargers arc to up to three nearby enemies when defeated.',
     note: 'The third contact qualifies as unpaid overtime.' },
-  pulse: { id: 'wide-pulse', name: 'Blast Radius Waiver', detail: 'Burning chargers erupt in a larger pulse when defeated.',
+  pulse: { id: 'wide-pulse', name: 'Blast Radius Waiver', detail: 'Marked chargers erupt in a larger pulse when defeated.',
     note: 'The recommended setback is no longer a recommendation.' },
   shards: { id: 'splinter', name: 'Loose Parts Allowance', detail: 'Splinter Pack releases five piercing shards instead of three.',
     note: 'Two additional pieces may be unaccounted for.' },
+  mines: { id: 'mine-shards', name: 'Flying Debris Permit', detail: 'Triggered mines also scatter three piercing shards beyond the blast.',
+    note: 'Please extend the exclusion zone to the next aisle.' },
+  implosion: { id: 'rebound', name: 'Pressure Reversal', detail: 'Each implosion is followed by a smaller blast at its center.',
+    note: 'The floor would like its pressure back.' },
+  infection: { id: 'twin-culture', name: 'Duplicate Samples', detail: 'Marked defeats can infect two new enemies instead of one.',
+    note: 'Always send a copy to the adjacent department.' },
 };
 const coldFieldModDetails = {
   'dash-arc': 'Starting a dash shocks and chills up to two nearby enemies.',
@@ -2375,36 +2636,39 @@ const fieldMods = [];
 let fieldOffer = null;
 const sim = {
   p: { x: 0, z: 0, hp: 6, inv: 0, dashCD: 0, angle: 0 },
-  enemies: [], zones: [], time: 0, chains: 0, lock: null,
+  enemies: [], zones: [], strikes: [], mines: [], time: 0, chains: 0, lock: null,
 };
 const observations = { gravity: 0, thermal: 0, electrical: 0 };
 const combat = { spawn: 0, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false,
-  tuning: combatWaves[0], offerEntropy: 0, nextSalvage: 0, nextHeat: 0, nextDischarge: 0 };
+  tuning: combatWaves[0], offerEntropy: 0, nextSalvage: 0, nextHeat: 0, nextDischarge: 0, droneShot: 0 };
 const combatTrail = { x: 0, z: 0, toNext: 0, footprints: 0 };
 const combatTrailLimit = 14;
 const combatZoneLimit = combatTrailLimit + 1;
+const combatStrikeLimit = 24;
 const combatDist2 = (x, z, xx, zz) => (x - xx) ** 2 + (z - zz) ** 2;
 const combatClamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
 const combatHasMod = id => fieldMods.some(mod => mod.id === id);
 
 function resetCombat() {
   Object.assign(sim.p, { x: 0, z: 0, hp: 6, inv: 0, dashCD: 0, angle: 0 });
-  sim.enemies.length = sim.zones.length = 0;
+  sim.enemies.length = sim.zones.length = sim.strikes.length = sim.mines.length = 0;
   sim.time = sim.chains = score = shake = 0;
   sim.lock = null;
   observations.gravity = observations.thermal = observations.electrical = 0;
   fieldMods.length = 0;
   fieldOffer = null;
   Object.assign(combat, { spawn: 0.15, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false,
-    tuning: combatWaves[0], offerEntropy: 0, nextSalvage: 0, nextHeat: 0, nextDischarge: 0 });
+    tuning: combatWaves[0], offerEntropy: 0, nextSalvage: 0, nextHeat: 0, nextDischarge: 0, droneShot: 0 });
   Object.assign(combatTrail, { x: sim.p.x, z: sim.p.z, toNext: 0, footprints: 0 });
 }
 
 function eligibleFieldMods() {
   const catalog = fieldModCatalog;
-  const mods = [...catalog.universal, [catalog.gravity, catalog.rail, catalog.bank][kit],
-    usesCryo() ? catalog.cryo : usesTrail() ? catalog.trail : catalog.projector,
-    usesShards() ? catalog.shards : usesArc() ? catalog.arc : catalog.pulse];
+  const payload = payloadMode(), reaction = reactionMode();
+  const deliveryKey = ['gravity', 'rail', 'bank', 'mortar', 'orbital', 'drones'][kit];
+  const mods = [...catalog.universal, catalog[deliveryKey],
+    catalog[payload === 'pool' ? 'projector' : payload],
+    catalog[reaction === 'blast' ? 'pulse' : reaction]];
   return usesCryo() ? mods.map(mod => {
     const detail = coldFieldModDetails[mod.id];
     return detail ? { ...mod, detail } : mod;
@@ -2535,6 +2799,19 @@ function combatMark(e, cold, duration) {
   else e.burn = Math.max(e.burn, duration);
 }
 
+function combatMarked(e) {
+  return (usesCryo() ? e.chill > 0 : e.burn > 0) || e.acidUntil > sim.time ||
+    e.chargeUntil > sim.time || e.infectedUntil > sim.time || Boolean(e.fuse);
+}
+
+function combatPull(e, x, z, strength) {
+  const distance = Math.hypot(x - e.x, z - e.z);
+  if (distance === 0) return;
+  const part = Math.min(1, strength / distance);
+  e.x += (x - e.x) * part;
+  e.z += (z - e.z) * part;
+}
+
 function combatPulse(x, z, r, damage) {
   const cold = usesCryo();
   fx('chain', x, z, r);
@@ -2641,13 +2918,17 @@ function combatArc(x, z, contacts = 2, source = null) {
     fx('arc', x, z, 0.36, e.x, e.z);
     combatMark(e, cold, 1.35);
     if (combatDamage(e, 1.10, true)) kills++;
-    else if (activeProtocol === 'fusion' && d2 > 0) {
-      const pull = Math.min(1, 1.35 / Math.sqrt(d2));
-      e.x += (x - e.x) * pull;
-      e.z += (z - e.z) * pull;
-    }
+    else if (activeProtocol === 'fusion' && d2 > 0) combatPull(e, x, z, 1.35);
   }
   return { kills, fired: targets.length > 0 };
+}
+
+function combatResidualVoltage(x, z, source = null) {
+  if (activeProtocol !== 'electrical' || sim.time < combat.nextDischarge ||
+      !combatArc(x, z, 1, source).fired) return false;
+  combat.nextDischarge = sim.time + 0.50;
+  sound(540, 0.13, 'sawtooth', 830, 0.070);
+  return true;
 }
 
 function combatMovePlayer(dt) {
@@ -2783,6 +3064,10 @@ function combatAim(mode, range, eligible) {
       const vx = e.vx ?? 0, vz = e.vz ?? 0, speed2 = vx * vx + vz * vz;
       const t = speed2 > 0 ? Math.min(0.65, Math.max(0, -(dx * vx + dz * vz) / speed2)) : 0;
       priority = -((dx + vx * t) ** 2 + (dz + vz * t) ** 2);
+    } else if (mode === 'weakest' || mode === 'strongest') {
+      priority = mode === 'weakest' ? -e.hp : e.hp;
+    } else if (mode === 'chain') {
+      priority = combatChainPotential(e);
     }
     if (priority > highest || (priority === highest && distance < best)) {
       target = e;
@@ -2793,11 +3078,28 @@ function combatAim(mode, range, eligible) {
   return target;
 }
 
-function combatGroundAim(target, mode, range) {
+function combatChainPotential(target) {
+  const payload = payloadMode(), reaction = reactionMode();
+  const deliveryReach = kit === 2 ? 4.8 : kit === 3 ? 2.9 : kit === 4 ? 2.1 : 0;
+  const payloadReach = payload === 'charge' ? 4.3 : payload === 'unstable' ? 2.55 : payload === 'pool' ? 2.35 : 0;
+  const reactionReach = ({ blast: 2.25, arc: 5, shards: 4.5, mines: 2.05, implosion: 3.6, infection: 3.7 })[reaction];
+  const followupWeight = combatMarked(target) ? 2 : 1;
+  let priority = 0;
+  for (const neighbor of sim.enemies) {
+    if (neighbor === target || neighbor.hp <= 0) continue;
+    const distance = combatDist2(target.x, target.z, neighbor.x, neighbor.z);
+    if (distance < deliveryReach ** 2) priority += 2;
+    if (distance < payloadReach ** 2) priority += 2;
+    if (distance < reactionReach ** 2) priority += followupWeight + (combatMarked(neighbor) ? 1 : 0);
+  }
+  return priority;
+}
+
+function combatGroundAim(target, mode, range, delay = 0.25, leadLimit = 2) {
   if (mode !== 'predictive') return target;
   const p = sim.p, vx = target.vx ?? 0, vz = target.vz ?? 0;
-  // Keep the lead inside the projected fire's footprint at the moment of impact.
-  const lead = Math.min(0.25, 2 / Math.hypot(vx, vz));
+  // Predict from the last measured velocity, but bound the lead if a charger changes course.
+  const lead = Math.min(delay, leadLimit / Math.hypot(vx, vz));
   const dx = combatClamp(target.x + vx * lead, 16) - p.x;
   const dz = combatClamp(target.z + vz * lead, 9) - p.z;
   const scale = Math.min(1, range / Math.hypot(dx, dz));
@@ -2823,7 +3125,72 @@ function combatGravityFocus(closest) {
   return focal;
 }
 
-function combatPrimary(target) {
+function combatStrikeRoom(count) {
+  const launched = sim.strikes.filter(strike => strike.kind !== 'rebound').length;
+  return launched + count <= combatStrikeLimit;
+}
+
+function combatScheduleStrike(kind, x, z, delay, r, damage, extra = {}) {
+  // Rebounds use no launch slots. Each enemy can schedule one on death, and it
+  // is removed after 0.38s, bounding pending rebounds by defeats in that window.
+  if (kind !== 'rebound' && !combatStrikeRoom(1)) return null;
+  const strike = { kind, x: combatClamp(x, 16), z: combatClamp(z, 9), r, damage,
+    start: sim.time, at: sim.time + delay, ...extra };
+  sim.strikes.push(strike);
+  return strike;
+}
+
+function combatBlastAt(x, z, r, damage, mark = false) {
+  let kills = 0;
+  for (const e of sim.enemies) {
+    if (e.hp <= 0 || combatDist2(x, z, e.x, e.z) > r ** 2) continue;
+    if (mark) combatMark(e, usesCryo(), 1.35);
+    if (combatDamage(e, damage)) kills++;
+  }
+  return kills;
+}
+
+function combatCallStrike(target, mode, orbital) {
+  const { x, z } = sim.p;
+  const angle = Math.atan2(target.x - x, target.z - z);
+  const ax = Math.cos(angle), az = -Math.sin(angle);
+  const plan = orbital ? [
+    [0, 0, 0.32, 2.15, 1.38],
+    [1.05, 0, 0.62, 2.15, 1.38],
+    [-1.05, 0, 0.92, 2.15, 1.38],
+  ] : [[0, 0, 0.54, 2.9, 2.25]];
+  if (orbital && combatHasMod('crossfire')) {
+    plan.push([0, 1.4, 1.12, 1.8, 1.2], [0, -1.4, 1.36, 1.8, 1.2]);
+  }
+  if (!orbital && combatHasMod('split-shell')) {
+    plan.push([-1.7, 0, 0.69, 1.85, 1.3], [1.7, 0, 0.82, 1.85, 1.3]);
+  }
+  // An entire volley fits or waits. A blocked attempt doesn't spend the cooldown.
+  if (!combatStrikeRoom(plan.length)) return;
+  for (const [side, forward, delay, r, damage] of plan) {
+    const aim = combatGroundAim(target, mode, 15, delay, orbital ? 4.6 : 3.8);
+    combatScheduleStrike(orbital ? 'orbital' : 'mortar', aim.x + ax * side - az * forward,
+      aim.z + az * side + ax * forward, delay, r, damage, { fromX: x, fromZ: z });
+  }
+  combatLock(combatGroundAim(target, mode, 15, plan[0][2], orbital ? 4.6 : 3.8));
+  combat.special = orbital ? 2.25 : 1.32;
+  sound(orbital ? 620 : 120, 0.17, 'triangle', orbital ? 460 : 275, 0.08);
+}
+
+function combatDroneCount() {
+  return combatHasMod('escort') ? 3 : 2;
+}
+
+function combatDronePosition(index, count) {
+  const angle = sim.time * 2.7 + index * Math.PI * 2 / count;
+  return { x: sim.p.x + Math.cos(angle) * 2.15, z: sim.p.z + Math.sin(angle) * 2.15, angle };
+}
+
+function combatPrimary(target, mode) {
+  if (kit === 3 || kit === 4) {
+    combatCallStrike(target, mode, kit === 4);
+    return;
+  }
   const p = sim.p;
   combatLock(target);
   if (kit === 0) {
@@ -2839,6 +3206,13 @@ function combatPrimary(target) {
     shake = Math.max(shake, 0.20);
   } else if (kit === 2) {
     combatBankShot(target);
+  } else if (kit === 5) {
+    const count = combatDroneCount();
+    const { x, z } = combatDronePosition(combat.droneShot++ % count, count);
+    fx('shard', x, z, 0.18, target.x, target.z);
+    combatDamage(target, 1.16);
+    combat.special = 0.74 / count;
+    sound(580, 0.08, 'triangle', 310, 0.065);
   } else {
     const angle = Math.atan2(target.x - p.x, target.z - p.z);
     const ax = Math.sin(angle), az = Math.cos(angle);
@@ -2871,6 +3245,64 @@ function combatProjectFire(aim, contact) {
   if (combatHasMod('splash')) combatBranchFire(aim);
 }
 
+function combatAcidHit(x, z, target) {
+  fx('acid-shot', x, z, 0.24, target.x, target.z);
+  target.acidUntil = sim.time + 2.1;
+  combatDamage(target, 0.44);
+}
+
+function combatChargeHit(x, z, target, damage) {
+  fx('arc', x, z, 0.36, target.x, target.z);
+  target.chargeUntil = sim.time + 2.0;
+  if (!combatDamage(target, damage, true) && activeProtocol === 'fusion') combatPull(target, x, z, 1.35);
+}
+
+function combatPayload(target, payload) {
+  const { x, z } = sim.p;
+  combatLock(target);
+  if (payload === 'acid') {
+    combatAcidHit(x, z, target);
+    if (combatHasMod('etch')) {
+      let neighbor, nearest = 3.4 ** 2;
+      for (const e of sim.enemies) {
+        if (e.hp <= 0 || e === target || e.acidUntil > sim.time) continue;
+        const distance = combatDist2(target.x, target.z, e.x, e.z);
+        if (distance < nearest) { neighbor = e; nearest = distance; }
+      }
+      if (neighbor) combatAcidHit(target.x, target.z, neighbor);
+    }
+    combat.fire = 0.66;
+    sound(360, 0.12, 'triangle', 158, 0.075);
+  } else if (payload === 'charge') {
+    let contact = target, fromX = x, fromZ = z, last;
+    const struck = new Set();
+    for (let i = 0; i < 3 && contact; i++) {
+      last = contact;
+      struck.add(contact);
+      const endX = contact.x, endZ = contact.z;
+      combatChargeHit(fromX, fromZ, contact, 1.13 - i * 0.22);
+      fromX = endX;
+      fromZ = endZ;
+      contact = combatNearest(fromX, fromZ, 4.3, struck).enemy;
+    }
+    if (last !== target && target.hp > 0 && combatHasMod('return-current')) {
+      combatChargeHit(fromX, fromZ, target, 0.84);
+      last = target;
+    }
+    combatResidualVoltage(last.x, last.z, last);
+    combat.fire = 0.94;
+    sound(540, 0.14, 'sawtooth', 890, 0.08);
+  } else {
+    const strike = combatScheduleStrike('unstable', target.x, target.z, 0.82, 2.55, 1.72, { host: target });
+    if (!strike) return;
+    target.fuse = strike;
+    fx('fuse-shot', x, z, 0.22, target.x, target.z);
+    combatDamage(target, 0.32);
+    combat.fire = 0.87;
+    sound(280, 0.09, 'square', 490, 0.05);
+  }
+}
+
 function combatWeapons(dt) {
   const p = sim.p;
   const cold = usesCryo(), trail = usesTrail();
@@ -2880,6 +3312,7 @@ function combatWeapons(dt) {
   if ((trail || combat.fire > 0) && combat.special > 0) return;
 
   const mode = targetingMode();
+  const payload = payloadMode();
   const proximity = mode === 'proximity';
   let closest, best;
   if (proximity) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z));
@@ -2895,14 +3328,21 @@ function combatWeapons(dt) {
       if (proximity && target.hp <= 0) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z));
     }
   }
+  if (!cold && !trail && payload !== 'pool' && combat.fire <= 0) {
+    // Let aimed payloads mark their targets before a simultaneous delivery shot can defeat them.
+    const eligible = payload === 'unstable' ? e => !e.fuse : undefined;
+    const target = combatAim(mode, 14, eligible);
+    if (target) combatPayload(target, payload);
+    if (proximity && closest?.hp <= 0) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z));
+  }
   if (combat.special <= 0) {
     const target = proximity ? (best <= 15 ** 2 ? closest : null) : combatAim(mode, 15);
     if (target) {
       const aim = kit !== 0 ? target : proximity ? combatGravityFocus(target) : combatGroundAim(target, mode, 15);
-      combatPrimary(aim);
+      combatPrimary(aim, mode);
     }
   }
-  if (cold || trail || combat.fire > 0) return;
+  if (payload !== 'pool' || combat.fire > 0) return;
   if (proximity) {
     if (!closest || best > 14 ** 2) return;
     // Stock fire keeps the pre-primary target and still prefers an occupied well.
@@ -2921,7 +3361,7 @@ function combatWeapons(dt) {
 function combatMoveEnemies(dt, wave) {
   const p = sim.p;
   const cold = usesCryo();
-  const thawed = cold && activeProtocol === 'electrical' ? [] : null;
+  const expiredMarks = activeProtocol === 'electrical' && (cold || payloadMode() === 'acid') ? [] : null;
   for (const e of sim.enemies) e.sx = e.sz = 0;
   for (let i = 0; i < sim.enemies.length; i++) {
     const a = sim.enemies[i];
@@ -2981,7 +3421,7 @@ function combatMoveEnemies(dt, wave) {
     if (cold) {
       if (e.chill > 0) {
         e.chill = Math.max(0, e.chill - dt);
-        if (e.chill === 0) thawed?.push(e);
+        if (e.chill === 0) expiredMarks?.push(e);
       }
     } else {
       e.burn = Math.max(0, e.burn - dt);
@@ -2992,14 +3432,16 @@ function combatMoveEnemies(dt, wave) {
         combatDamage(e, 0.46 * dt);
       }
     }
-  }
-  if (thawed && sim.time >= combat.nextDischarge) {
-    for (const e of thawed) {
-      if (!combatArc(e.x, e.z, 1, e).fired) continue;
-      combat.nextDischarge = sim.time + 0.50;
-      sound(540, 0.13, 'sawtooth', 830, 0.070);
-      break;
+    if (e.acidUntil > sim.time) {
+      if (e.hp > 0) combatDamage(e, 0.96 * dt);
+    } else if (e.acidUntil > 0) {
+      e.acidUntil = 0;
+      expiredMarks?.push(e);
     }
+    if (e.hp > 0 && e.infectedUntil > sim.time && combatDamage(e, 1.18 * dt)) sim.chains++;
+  }
+  if (expiredMarks && sim.time >= combat.nextDischarge) {
+    for (const e of expiredMarks) if (combatResidualVoltage(e.x, e.z, e)) break;
   }
 }
 
@@ -3025,8 +3467,85 @@ function combatSplinter(source, count) {
   return kills;
 }
 
+function combatMine(source) {
+  if (sim.mines.length >= 12) sim.mines.shift();
+  const { x, z, angle } = source;
+  sim.mines.push({ x, z, angle, r: 2.05, arms: sim.time + 0.32, expires: sim.time + 5.2 });
+}
+
+function combatImplode(source) {
+  const { x, z } = source, r = 3.6;
+  let kills = 0;
+  for (const e of sim.enemies) {
+    if (e.hp <= 0 || combatDist2(x, z, e.x, e.z) > r ** 2) continue;
+    combatPull(e, x, z, 1.55);
+    combatMark(e, usesCryo(), 1.35);
+    if (combatDamage(e, 0.83)) kills++;
+  }
+  fx('implosion', x, z, r);
+  if (combatHasMod('rebound')) combatScheduleStrike('rebound', x, z, 0.38, 2.1, 1.05);
+  return kills;
+}
+
+function combatInfect(source) {
+  const count = combatHasMod('twin-culture') ? 2 : 1;
+  let spread = false;
+  for (let i = 0; i < count; i++) {
+    let target, nearest = 3.7 ** 2;
+    for (const e of sim.enemies) {
+      if (e.hp <= 0 || e.infectedUntil > sim.time) continue;
+      const distance = combatDist2(source.x, source.z, e.x, e.z);
+      if (distance < nearest) { target = e; nearest = distance; }
+    }
+    if (!target) break;
+    target.infectedUntil = sim.time + 2.6;
+    fx('infection', target.x, target.z, 0.8);
+    spread = true;
+  }
+  return spread;
+}
+
+function combatStepOrdnance() {
+  let impacts = 0;
+  for (let i = 0; i < sim.strikes.length;) {
+    const strike = sim.strikes[i];
+    if (strike.host) {
+      strike.x = strike.host.x;
+      strike.z = strike.host.z;
+    }
+    if (sim.time < strike.at) { i++; continue; }
+    sim.strikes.splice(i, 1);
+    const { kind, x, z, r, damage, host } = strike;
+    // A host killed earlier this tick is still marked for its defeat reaction.
+    if (host?.hp > 0) host.fuse = null;
+    fx(kind, x, z, r);
+    const marks = kind === 'unstable' || kind === 'aftershock' || kind === 'rebound';
+    const kills = combatBlastAt(x, z, r, damage, marks);
+    if (kind === 'rebound') sim.chains += kills;
+    if (kind === 'unstable') {
+      combatResidualVoltage(x, z, host);
+      // The spent fuse has already vacated the slot used by its optional second blast.
+      if (combatHasMod('aftershock')) combatScheduleStrike('aftershock', x, z, 0.38, 1.95, 1.03);
+    }
+    impacts++;
+  }
+  for (let i = sim.mines.length - 1; i >= 0; i--) {
+    const mine = sim.mines[i];
+    if (sim.time >= mine.expires) { sim.mines.splice(i, 1); continue; }
+    if (sim.time < mine.arms || !combatNearest(mine.x, mine.z, 1.15).enemy) continue;
+    sim.mines.splice(i, 1);
+    fx('mine', mine.x, mine.z, mine.r);
+    sim.chains += combatBlastAt(mine.x, mine.z, mine.r, 1.55, true);
+    if (combatHasMod('mine-shards')) sim.chains += combatSplinter(mine, 3);
+    impacts++;
+  }
+  if (!impacts) return;
+  noise(0.15, Math.min(0.08 + impacts * 0.02, 0.22), 1250);
+  shake = Math.max(shake, Math.min(0.13 + impacts * 0.04, 0.42));
+}
+
 function combatDeaths() {
-  const cold = usesCryo(), arc = usesArc(), shards = usesShards();
+  const reaction = reactionMode(), arc = usesArc(), shards = usesShards();
   const salvage = combatHasMod('salvage');
   const thirdArc = arc && combatHasMod('third-arc');
   const widePulse = !arc && combatHasMod('wide-pulse');
@@ -3045,7 +3564,14 @@ function combatDeaths() {
         combat.nextSalvage = sim.time + 2;
         sound(195, 0.22, 'sine', 68, 0.085);
       }
-      if (!(cold ? e.chill > 0 : e.burn > 0)) continue;
+      const marked = combatMarked(e);
+      if (e.acidUntil > sim.time) combatResidualVoltage(e.x, e.z, e);
+      if (e.fuse) {
+        // Keep the armed charge at the exact point of defeat without retaining its host.
+        Object.assign(e.fuse, { host: null, x: e.x, z: e.z });
+        e.fuse = null;
+      }
+      if (!marked) continue;
       if (arc) {
         const { kills, fired } = combatArc(e.x, e.z, e.charger && thirdArc ? 3 : 2);
         sim.chains += kills;
@@ -3053,6 +3579,13 @@ function combatDeaths() {
       } else if (shards) {
         sim.chains += combatSplinter(e, shardCount);
         blasts++;
+      } else if (reaction === 'mines') {
+        combatMine(e);
+      } else if (reaction === 'implosion') {
+        sim.chains += combatImplode(e);
+        blasts++;
+      } else if (reaction === 'infection') {
+        if (combatInfect(e)) blasts++;
       } else {
         blasts++;
         sim.chains += combatPulse(e.x, e.z, e.charger && widePulse ? 3.35 : 2.25, 0.83);
@@ -3100,16 +3633,13 @@ function stepCombat(dt) {
     const zone = sim.zones[i];
     if (zone.life > 0) continue;
     if (zone.kind === 'gravity' && usesTrail()) combatTrailCollapse(zone);
-    if (zone.kind === 'fire' && activeProtocol === 'electrical' && sim.time >= combat.nextDischarge &&
-      combatArc(zone.x, zone.z, 1).fired) {
-      combat.nextDischarge = sim.time + 0.50;
-      sound(540, 0.13, 'sawtooth', 830, 0.070);
-    }
+    if (zone.kind === 'fire') combatResidualVoltage(zone.x, zone.z);
     sim.zones.splice(i, 1);
   }
   combatMovePlayer(dt);
   combatWeapons(dt);
   combatMoveEnemies(dt, wave);
+  if (sim.strikes.length || sim.mines.length) combatStepOrdnance();
   if (activeProtocol === 'thermal') combatSpreadMark();
   combatDeaths();
 
@@ -3230,22 +3760,28 @@ function readPrototypeSlots(value) {
       payload = record.trail ? 'trail' : 'pool';
       reaction = record.arc ? 'arc' : 'blast';
     }
-    if (![0, 1, PARTS['bank-shot'].value].includes(weapon)
-      || !['pool', 'trail', PARTS['cryo-fan'].value].includes(payload)
-      || !['blast', 'arc', PARTS['splinter-pack'].value].includes(reaction)
-      || !isTargetingMode(targeting)) return null;
-    return { name, weapon, payload, reaction, targeting };
+    const recipe = { name, weapon, payload, reaction, targeting };
+    return validRecipe(recipe) ? recipe : null;
   });
 }
 
 function isTargetingMode(id) {
-  return id === 'proximity' || typeof id === 'string' && Object.hasOwn(PARTS, id) && PARTS[id].field === 'targeting';
+  return validPartChoice('targeting', id);
+}
+
+function validPartChoice(field, value) {
+  return partsByField[field].has(value) || (typeof value === (field === 'weapon' ? 'number' : 'string') &&
+    Object.hasOwn(STOCK_PART_NAMES[field], value));
+}
+
+function validRecipe(build) {
+  return Boolean(build) && Object.keys(STOCK_PART_NAMES).every(field => validPartChoice(field, build[field]));
 }
 
 function buildAvailable(build) {
-  return Boolean(build) && isTargetingMode(build.targeting) && partIds.every(id => {
-    const { field, value } = PARTS[id];
-    return build[field] !== value || verifiedParts.includes(id);
+  return validRecipe(build) && Object.keys(STOCK_PART_NAMES).every(field => {
+    const part = partsByField[field].get(build[field]);
+    return !part || verifiedParts.includes(part);
   });
 }
 
@@ -3253,22 +3789,25 @@ function buildAt(index) {
   return index < LAB_KITS.length ? LAB_KITS[index] : prototypeSlots[index - LAB_KITS.length];
 }
 
-function usesTrail() { return buildAt(selectedBuild).payload === 'trail'; }
-function usesArc() { return buildAt(selectedBuild).reaction === 'arc'; }
-function usesCryo() { return buildAt(selectedBuild).payload === PARTS['cryo-fan'].value; }
-function usesShards() { return buildAt(selectedBuild).reaction === PARTS['splinter-pack'].value; }
+function payloadMode() { return buildAt(selectedBuild).payload; }
+function reactionMode() { return buildAt(selectedBuild).reaction; }
+function usesTrail() { return payloadMode() === 'trail'; }
+function usesArc() { return reactionMode() === 'arc'; }
+function usesCryo() { return payloadMode() === 'cryo'; }
+function usesShards() { return reactionMode() === 'shards'; }
 function targetingMode() { return buildAt(selectedBuild).targeting; }
 
+function partChoiceName(field, value) {
+  if (!validPartChoice(field, value)) return 'Unavailable';
+  return PARTS[partsByField[field].get(value)]?.name ?? STOCK_PART_NAMES[field][value];
+}
+
 function targetingName(id) {
-  return id === 'proximity' ? 'Proximity' : isTargetingMode(id) ? PARTS[id].name : 'Unavailable';
+  return partChoiceName('targeting', id);
 }
 
 function recipeText(build, includeTargeting = true) {
-  const components = [
-    build.weapon === 0 ? 'Gravity well' : build.weapon === 1 ? 'Piercing rail' : PARTS['bank-shot'].name,
-    build.payload === 'trail' ? 'Fire trail' : build.payload === 'pool' ? 'Fire pools' : PARTS['cryo-fan'].name,
-    build.reaction === 'arc' ? 'Fork lightning' : build.reaction === 'blast' ? 'Death blast' : PARTS['splinter-pack'].name,
-  ];
+  const components = ['weapon', 'payload', 'reaction'].map(field => partChoiceName(field, build[field]));
   if (includeTargeting) components.push(`Targeting: ${targetingName(build.targeting)}`);
   return components.join(' · ');
 }
@@ -3338,21 +3877,26 @@ function paintBenchPreview() {
   preview.dataset.payload = recipe.payload;
   preview.dataset.reaction = recipe.reaction;
   preview.dataset.targeting = recipe.targeting;
+  const deliveryPart = partsByField.weapon.get(recipe.weapon);
+  const payloadPart = partsByField.payload.get(recipe.payload);
+  const reactionPart = partsByField.reaction.get(recipe.reaction);
+  for (const [field, id, legacy] of [
+    ['weapon', deliveryPart, 'bank-shot'], ['payload', payloadPart, 'cryo-fan'], ['reaction', reactionPart, 'splinter-pack'],
+  ]) {
+    $(`bench-${field}-symbol`).setAttribute('d', id && id !== legacy ? PARTS[id].diagram : '');
+  }
   const trail = recipe.payload === 'trail';
   const cryo = recipe.payload === PARTS['cryo-fan'].value;
-  const mark = cryo ? 'chilled' : 'burning';
   const apply = cryo ? 'chill' : 'ignite';
-  $('bench-reaction-legend').textContent = `When a ${mark} enemy falls`;
-  const delivery = recipe.weapon === 1 ? 'Rails pierce in a line.'
-    : recipe.weapon === PARTS['bank-shot'].value ? 'Shots bounce between up to three enemies.'
+  const delivery = deliveryPart ? PARTS[deliveryPart].detail
+    : recipe.weapon === 1 ? 'Rails pierce in a line.'
     : trail ? 'Wells pull enemies in and ignite them on collapse.' : 'Wells pull enemies together.';
-  const heat = cryo ? 'Cold bursts damage and slow enemies.'
+  const heat = payloadPart ? PARTS[payloadPart].detail
     : trail ? 'Moving leaves fire behind you.'
     : 'Fire pools ignite on contact.';
-  const defeat = `Defeated ${mark} enemies`;
-  const reaction = recipe.reaction === 'arc' ? `${defeat} shock and ${apply} up to two targets.`
-    : recipe.reaction === PARTS['splinter-pack'].value ? `${defeat} release three piercing shards.`
-    : `${defeat} blast and ${apply} nearby enemies.`;
+  const reaction = reactionPart ? PARTS[reactionPart].detail
+    : recipe.reaction === 'arc' ? `Defeated marked enemies shock and ${apply} up to two targets.`
+    : `Defeated marked enemies blast and ${apply} nearby enemies.`;
   readout('bench-preview-text', `${delivery} ${heat} ${reaction}`);
   readout('bench-preview-mode', `${targetingName(recipe.targeting)}.`);
   const aim = recipe.targeting !== 'proximity'
@@ -3361,6 +3905,22 @@ function paintBenchPreview() {
     : recipe.payload === 'pool' ? 'Wells seek clusters. Fire pools can follow them.'
     : 'Wells seek clusters. Other aimed attacks favor the nearest enemy.';
   readout('bench-preview-aim', aim);
+}
+
+const benchPartOptions = new Map();
+
+function buildBenchOptions() {
+  for (const [field, names] of Object.entries(STOCK_PART_NAMES)) {
+    const select = benchForm.elements[field];
+    for (const [value, label] of Object.entries(names)) select.add(new Option(label, value));
+    for (const [value, id] of partsByField[field]) {
+      const option = new Option(PARTS[id].name, value);
+      option.dataset.ownedOption = id;
+      option.hidden = option.disabled = true;
+      select.add(option);
+      benchPartOptions.set(id, option);
+    }
+  }
 }
 
 function buildCatalog() {
@@ -3421,10 +3981,9 @@ function paintCatalog() {
   for (const id of partIds) {
     const { name, price } = PARTS[id];
     const owned = verifiedParts.includes(id);
-    const option = bench.querySelector(`[data-owned-option="${id}"]`);
-    const choice = option.querySelector('input') ?? option;
-    option.hidden = !owned && !(choice.checked || choice.selected);
-    choice.disabled = !owned;
+    const option = benchPartOptions.get(id);
+    option.hidden = !owned && !option.selected;
+    option.disabled = !owned;
     const button = partActionButton(id);
     const cost = $(`part-${id}-price`);
     button.textContent = owned ? 'Fit part' : 'Review purchase';
@@ -3475,8 +4034,7 @@ function inspectPart(id) {
     paintBenchPreview();
     paintBenchActions();
     $('bench-status').textContent = `${part.name} fitted. Save to use it next test.`;
-    const control = part.field === 'targeting' ? benchTargeting : bench.querySelector(`[data-owned-option="${id}"] input`);
-    control.focus();
+    benchForm.elements[part.field].focus();
     return;
   }
   if (partActionButton(id).getAttribute('aria-disabled') === 'true') return;
@@ -3507,6 +4065,7 @@ async function confirmPurchase() {
 }
 
 function bindCatalog() {
+  buildBenchOptions();
   buildCatalog();
   $('catalog-count').textContent = `${partIds.length} parts listed`;
   benchWork.addEventListener('scroll', paintBenchCues, { passive: true });
@@ -3760,7 +4319,7 @@ function bindLabDialogs() {
   }, true);
   document.addEventListener('keydown', event => {
     if (!openLabModal) return;
-    // Keep native text, radio, and button controls without feeding the game.
+    // Keep native controls working without feeding their events to the game.
     event.stopPropagation();
     if (event.code === 'Escape' && !event.isComposing) {
       event.preventDefault();
@@ -3785,7 +4344,7 @@ function bindBench() {
   }
   benchForm.addEventListener('input', event => {
     if (event.target === benchName) benchName.setCustomValidity('');
-    if (event.target.type === 'radio' || event.target === benchTargeting) paintBenchPreview();
+    if (Object.hasOwn(STOCK_PART_NAMES, event.target.name)) paintBenchPreview();
     if (benchPending || event.target === benchDestination) {
       benchPending = null;
       paintBenchActions();

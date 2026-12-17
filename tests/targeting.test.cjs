@@ -24,8 +24,12 @@ function fire(mode, enemies, { weapon = 'rail', angle = 0, dashAngle = null, cry
     score: 0, shake: 0, kit: weapon === 'gravity' ? 0 : weapon === 'bank' ? 2 : 1,
     enemies, angle, dashAngle, weapon, coveredPool,
     targetingMode: () => mode,
+    payloadMode: () => cryo ? 'cryo' : 'pool',
+    reactionMode: () => 'blast',
     usesCryo: () => cryo,
     usesTrail: () => false,
+    usesArc: () => false,
+    usesShards: () => false,
     fx(kind, x, z, _size, endX, endZ) {
       if (kind === 'beam') beams.push([endX - x, endZ - z]);
       if (kind === 'shard') shardTargets.push([endX, endZ]);

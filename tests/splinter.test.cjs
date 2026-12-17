@@ -19,8 +19,12 @@ function harness(mark, secondMarked) {
     chill: marked && mark === 'chill' ? 1 : 0,
   }));
   const context = vm.createContext({
-    score: 0, shake: 0, enemies,
+    score: 0, shake: 0, enemies, kit: 1, activeProtocol: 'none',
+    targetingMode: () => 'proximity',
+    payloadMode: () => mark === 'chill' ? 'cryo' : 'pool',
+    reactionMode: () => 'shards',
     usesCryo: () => mark === 'chill',
+    usesTrail: () => false,
     usesShards: () => true,
     usesArc: () => false,
     fx(kind, x, z) { if (kind === 'shard') shardOrigins.push([x, z]); },
