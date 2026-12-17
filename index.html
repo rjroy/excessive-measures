@@ -84,18 +84,115 @@
   .kit-picker button { padding: 0; border-block: 0; color: var(--accent); font-size: 1.15rem; background: transparent; }
   .kit-picker button:hover { background: var(--panel); }
   .kit-copy { padding: 0.5rem clamp(6px, 1vw, 12px); }
-  #kit-name { display: block; margin: 0.12rem 0; font: 850 clamp(1rem, 2vw, 1.75rem)/1.05 var(--display); }
+  #kit-name { display: block; margin: 0.12rem 0; font: 850 clamp(1rem, 2vw, 1.75rem)/1.05 var(--display); overflow-wrap: anywhere; }
   #kit-detail { display: block; color: var(--quiet); font-size: clamp(0.68rem, 1vw, 0.8rem); line-height: 1.4; }
+  .prototype-warning:not([hidden]) {
+    display: block; margin-top: 0.35rem; padding-inline-start: 0.45rem;
+    border-inline-start: 1px solid var(--yellow); color: var(--foreground); font-size: 0.73rem; line-height: 1.35;
+  }
+  #engineer kbd { color: var(--accent); }
   #title .controls { max-width: 40ch; font-size: 0.73rem; }
   .screen .research { font-size: 0.76rem; color: var(--quiet); }
   .research strong { color: var(--accent); }
   #over .actions { justify-content: center; }
+  #over-kit { overflow-wrap: anywhere; }
+  #over-kit strong { color: var(--foreground); }
+  #over-recipe { display: block; font-size: 0.76rem; }
   #over-best:not(:empty) { font-weight: 800; text-transform: uppercase; letter-spacing: 0.12em; }
   .results { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0.85rem 0; border-block: 1px solid var(--rule); }
   .results div { padding: 0.45rem 0.25rem; }
   .results div + div { border-left: 1px solid var(--rule); }
   .results dd { margin: 0.18rem 0 0; font-size: clamp(0.8rem, 3vw, 1.35rem); font-weight: 800; }
   #help table { margin: 0.6rem auto; border-spacing: 0.7rem 0.4rem; font-size: 0.82rem; text-align: left; }
+  #engineering-bench {
+    --bench-inset: color-mix(in srgb, var(--panel) 60%, var(--background));
+    --bench-signal: color-mix(in srgb, var(--accent) 60%, var(--foreground));
+    --bench-fire: color-mix(in srgb, var(--orange) 74%, var(--foreground));
+    --bench-gravity: color-mix(in srgb, var(--magenta) 78%, var(--foreground));
+    --bench-arc: color-mix(in srgb, var(--cyan) 70%, var(--foreground));
+    --bench-height: calc(100dvh - 1.5rem);
+    width: min(52rem, calc(100% - 1.5rem)); max-width: none; max-height: var(--bench-height);
+    padding: 0; overflow: hidden; color: var(--foreground); background: var(--panel); border: 1px solid var(--rule);
+    border-top: 3px solid var(--accent); color-scheme: var(--mode); overscroll-behavior: contain;
+  }
+  #engineering-bench::backdrop { background: color-mix(in srgb, var(--background) 78%, transparent); }
+  @media (prefers-reduced-motion: no-preference) {
+    #engineering-bench[open] { animation: bench-arrival 180ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+    @keyframes bench-arrival { from { opacity: 0.86; transform: translateY(6px); } }
+  }
+  #engineering-bench::selection, #engineering-bench ::selection { background: var(--accent); color: var(--background); }
+  #engineering-bench form {
+    display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+    max-height: calc(var(--bench-height) - 4px); padding: clamp(12px, 3vw, 26px);
+  }
+  .bench-work {
+    min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 0.5rem;
+    margin-inline: -4px; padding: 0 4px 4px;
+  }
+  .bench-head { display: flex; align-items: start; justify-content: space-between; gap: 0.75rem; }
+  #bench-heading { margin: 0; font: 950 clamp(1.65rem, 4.5vw, 3rem)/1 var(--display); letter-spacing: -0.025em; text-transform: uppercase; }
+  #bench-heading:focus { outline: none; }
+  #bench-intro { margin: 0.3rem 0 0; color: var(--quiet); font-size: 0.76rem; line-height: 1.45; }
+  #bench-close { flex: none; }
+  #bench-close kbd { color: var(--accent); }
+  .bench-body { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr); gap: 1.2rem; margin: 1.1rem 0 1rem; }
+  .bench-modules { display: grid; align-content: start; gap: 0.6rem; }
+  .bench-modules fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+  .bench-modules legend { margin-bottom: 0.25rem; padding: 0; }
+  .bench-switch { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); background: var(--bench-inset); }
+  .bench-switch label {
+    display: flex; align-items: center; gap: 0.4rem; min-height: 2.65rem; padding: 0.42rem 0.55rem;
+    border: 1px solid var(--rule); cursor: pointer; font-size: 0.75rem; line-height: 1.2;
+  }
+  .bench-switch label + label { margin-inline-start: -1px; }
+  .bench-switch label:has(:checked) { z-index: 1; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
+  .bench-switch label:hover, .bench-slot:hover { background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
+  .bench-switch label:has(:focus-visible) { z-index: 2; outline: 2px solid var(--accent); outline-offset: 2px; }
+  .bench-switch input { flex: none; margin: 0; accent-color: var(--accent); }
+  .bench-preview {
+    display: grid; grid-template-rows: auto 1fr auto; min-width: 0; margin: 0; border: 1px solid var(--rule);
+    padding: 0.64rem 0.75rem; background: var(--bench-inset);
+  }
+  .bench-preview figcaption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.2rem 0.7rem; }
+  .bench-preview figcaption strong { color: var(--bench-signal); }
+  .bench-preview figcaption small { color: var(--quiet); font-size: 0.64rem; }
+  .bench-preview svg { display: block; width: 100%; max-height: 8rem; align-self: center; }
+  .bench-preview [data-choice] { display: none; }
+  .bench-preview[data-weapon="0"] [data-choice="gravity"], .bench-preview[data-weapon="1"] [data-choice="rail"],
+  .bench-preview[data-trail="false"] [data-choice="pool"], .bench-preview[data-trail="true"] [data-choice="trail"],
+  .bench-preview[data-weapon="0"][data-trail="true"] [data-choice="collapse"],
+  .bench-preview[data-arc="false"] [data-choice="blast"], .bench-preview[data-arc="true"] [data-choice="arc"] { display: inline; }
+  #bench-preview-text { min-height: 3.15em; margin: 0.3rem 0 0; font-size: 0.75rem; line-height: 1.4; }
+  .bench-rack { border-top: 1px solid var(--rule); padding-top: 0.7rem; }
+  .bench-rack h3 { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 0.4rem; font-size: 0.78rem; }
+  #bench-slot-count { font-variant-numeric: tabular-nums; }
+  .bench-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bench-slot {
+    display: grid; align-content: start; gap: 0.2rem; min-width: 0; text-align: start; padding: 0.48rem 0.6rem;
+    background: var(--bench-inset); overflow-wrap: anywhere;
+  }
+  .bench-slot + .bench-slot { margin-inline-start: -1px; }
+  .bench-slot:is(:hover, :focus-visible) { z-index: 1; }
+  .bench-slot strong { font-size: 0.78rem; }
+  .bench-slot small { color: var(--bench-signal); font-size: 0.66rem; }
+  .bench-register { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr); gap: 0.6rem 1.2rem; margin-top: 0.85rem; }
+  .bench-register label { display: grid; gap: 0.28rem; min-width: 0; }
+  .bench-register :is(input, select) {
+    min-width: 0; width: 100%; min-height: 2.55rem; padding: 0.46rem 0.58rem; border: 1px solid var(--rule);
+    border-radius: 0; background: var(--bench-inset); color: var(--foreground); font: inherit; font-size: 0.875rem;
+    caret-color: var(--accent);
+  }
+  .bench-register input::placeholder { opacity: 1; color: var(--quiet); }
+  .bench-register :is(input, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .bench-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.65rem 1rem; margin-top: 0.8rem; }
+  #bench-status { flex: 1 1 18rem; margin: 0; color: var(--quiet); font-size: 0.73rem; line-height: 1.45; }
+  #bench-status[data-confirm="true"] { color: var(--foreground); }
+  .bench-footer .actions { margin-inline-start: auto; }
+  @media (max-width: 620px) {
+    .bench-body { grid-template-columns: 1fr; gap: 0.8rem; }
+    .bench-preview svg { max-height: 6.6rem; }
+    .bench-register { grid-template-columns: 1fr; }
+  }
   @media (max-width: 950px) {
     #title > .lab { padding-inline: clamp(12px, 2.4vw, 24px); }
   }
@@ -106,6 +203,20 @@
       background: linear-gradient(0deg, var(--background) 12%, color-mix(in srgb, var(--background) 95%, transparent) 45%, transparent 80%);
     }
     #title h1 { font-size: clamp(2.15rem, 10vw, 4.4rem); }
+  }
+  @media (max-height: 540px) and (orientation: landscape) {
+    #title { --lab-width: min(65vw, 30rem); }
+    #title > .lab { padding-block: 0.75rem; }
+    #title .lab-hazard { margin-bottom: 0.35rem; }
+    #title h1 { margin-block: 0.45rem; font-size: clamp(2rem, min(7vw, 9vh), 4.1rem); }
+    #title :is(.brief, .research, .controls) { margin-block: 0.4rem; }
+    #title .kit-picker { margin-block: 0.55rem; }
+    #engineering-bench form { padding: 0.7rem 0.85rem; }
+    .bench-body { margin-block: 0.65rem; }
+    .bench-footer { margin-top: 0.3rem; padding-top: 0.45rem; border-top: 1px solid var(--rule); }
+  }
+  @media (max-height: 540px) and (min-width: 520px) and (max-width: 620px) {
+    .bench-body, .bench-register { grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr); }
   }
   @media (max-width: 480px) {
     .readout { padding-inline: 4px; }
@@ -140,15 +251,19 @@
     <div id="kit-picker" class="kit-picker" role="group" aria-label="Select field kit">
       <button type="button" data-kit-shift="-1" aria-label="Previous kit">←</button>
       <div class="kit-copy" aria-live="polite">
-        <span class="label" id="kit-position">Field kit 01 / 02</span>
-        <strong id="kit-name">The Compactor</strong>
-        <span id="kit-detail">Gravity wells cluster targets for ignition.</span>
+        <span class="label" id="kit-position">Preset · 01 / 02</span>
+        <strong id="kit-name" dir="auto">The Compactor</strong>
+        <span id="kit-detail">Gravity well · Fire pools · Death blast</span>
+        <span class="prototype-warning" id="prototype-storage-warning" hidden>Session only: browser storage failed. Build changes may be lost on reload.</span>
       </div>
       <button type="button" data-kit-shift="1" aria-label="Next kit">→</button>
     </div>
   </div>
   <p class="research" id="lab-research" hidden><strong>Cascade research</strong> · <span id="lab-research-status"></span></p>
-  <div class="actions"><button type="button" class="primary" id="deploy">Deploy <kbd>[Space]</kbd></button></div>
+  <div class="actions">
+    <button type="button" class="primary" id="deploy">Deploy <kbd>[Space]</kbd></button>
+    <button type="button" id="engineer" aria-haspopup="dialog" aria-controls="engineering-bench">Engineer <kbd>[E]</kbd></button>
+  </div>
   <p class="controls dim"><span class="key">A / D</span> select · <span class="key">WASD / Arrows</span> move · <span class="key">Space</span> dash · <span class="key">?</span> help</p>
 </div></div>
 
@@ -163,16 +278,16 @@
   <div class="eyebrow">Field Test · Debrief</div>
   <h2 id="over-title">Test concluded</h2>
   <p id="over-detail"></p>
-  <p id="over-kit" class="dim"></p>
+  <p id="over-kit" class="dim">Tested: <strong id="over-kit-name" dir="auto"></strong><span id="over-recipe"></span></p>
   <dl class="results">
     <div><dt class="label">Kills</dt><dd id="result-kills">0</dd></div>
     <div><dt class="label">Time</dt><dd id="result-time">0:00</dd></div>
     <div><dt class="label">Wave</dt><dd id="result-wave">1 / 3</dd></div>
-    <div><dt class="label" title="Kills caused by burning enemies exploding on defeat">Chain kills</dt><dd id="result-chains">0</dd></div>
+    <div><dt class="label" title="Kills directly caused by a burning enemy's defeat effect">Chain kills</dt><dd id="result-chains">0</dd></div>
   </dl>
   <p id="over-best" class="key"></p>
   <p class="research" id="over-research" hidden><strong>Cascade research</strong> · <span id="over-research-status"></span></p>
-  <div id="debrief-kit"></div>
+  <div id="debrief-kit"><span class="label">Next test</span></div>
   <div class="actions">
     <button type="button" class="primary" id="retry">Retry <kbd>[Space]</kbd></button>
     <button type="button" id="return-lab">Return to lab <kbd>[L]</kbd></button>
@@ -186,18 +301,128 @@
   <table>
     <tr><td class="key">WASD / Arrows</td><td>Move in the field</td></tr>
     <tr><td class="key">A D / ← →</td><td>Select kit in the lab or debrief</td></tr>
-    <tr><td class="key">Space</td><td>Deploy, retry, or dash (3s cooldown)</td></tr>
+    <tr><td class="key">E</td><td>Open the engineering bench in the lab</td></tr>
+    <tr><td class="key">Space</td><td>Deploy the selected kit, retry, or dash (3s cooldown)</td></tr>
     <tr><td class="key">L</td><td>Return to the lab from the debrief</td></tr>
-    <tr><td class="key">Esc / P</td><td>Pause or resume; leave from lab or debrief</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause or resume; leave from lab or debrief. Esc closes the bench first.</td></tr>
     <tr><td class="key">Q</td><td>Leave a paused test for Game Vibes</td></tr>
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">?</td><td>This help</td></tr>
   </table>
-  <p>Both kits fire automatically and lay fire pools. Burning enemies explode on defeat. Only kills caused by those blasts count as chains.</p>
+  <p>At the bench, mix three components and save a named prototype. Tab moves between controls; arrow keys change a focused component.</p>
+  <p>Gravity wells, rails and fire pools aim automatically. Fire trail leaves burning patches as you move and makes gravity wells ignite enemies when they collapse. Both presets use fire pools and death blasts.</p>
+  <p>Defeating a burning enemy sets off a blast or forks lightning to up to two nearby enemies. Both damage and ignite. Only kills caused directly by these effects count as chain kills.</p>
   <p class="research" id="help-research" hidden><strong>Cascade:</strong> Earn 25 total kills across finished tests, even failed ones. On later runs, your dash starts with a pulse that damages and ignites nearby enemies.</p>
   <p>Survive three 30-second waves to extract.</p>
   <p class="dim">Press any key to close</p>
 </div></div>
+
+<dialog id="engineering-bench" aria-labelledby="bench-heading" aria-describedby="bench-intro">
+  <form id="bench-form">
+    <header class="bench-head">
+      <div>
+        <h2 id="bench-heading" tabindex="-1" autofocus>Engineering bench</h2>
+        <p id="bench-intro">Fit three modules. Name the result. Test it at your own risk.</p>
+        <span class="prototype-warning" id="bench-storage-warning" role="status" hidden>Session only: browser storage failed. Build changes may be lost on reload.</span>
+      </div>
+      <button type="button" id="bench-close">Cancel <kbd>[Esc]</kbd></button>
+    </header>
+    <div class="bench-work">
+    <div class="bench-body">
+      <div class="bench-modules">
+        <fieldset>
+          <legend class="label">Delivery</legend>
+          <div class="bench-switch">
+            <label><input type="radio" name="weapon" value="0" checked>Gravity well</label>
+            <label><input type="radio" name="weapon" value="1">Piercing rail</label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend class="label">Ignition</legend>
+          <div class="bench-switch">
+            <label><input type="radio" name="heat" value="pool" checked>Fire pools</label>
+            <label><input type="radio" name="heat" value="trail">Fire trail</label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend class="label">On burning defeat</legend>
+          <div class="bench-switch">
+            <label><input type="radio" name="reaction" value="blast" checked>Death blast</label>
+            <label><input type="radio" name="reaction" value="arc">Fork lightning</label>
+          </div>
+        </fieldset>
+      </div>
+      <figure class="bench-preview" id="bench-preview">
+        <figcaption><strong class="label">Interaction preview</strong><small>Top view · not to scale</small></figcaption>
+        <svg viewBox="0 0 280 126" aria-hidden="true" fill="none">
+          <defs>
+            <pattern id="bench-grid" width="14" height="14" patternUnits="userSpaceOnUse">
+              <path d="M0 14V0H14" stroke="var(--rule)" stroke-width="0.55"/>
+            </pattern>
+            <marker id="bench-arrow" viewBox="0 0 5 5" markerWidth="5" markerHeight="5" refX="4" refY="2.5" orient="auto">
+              <path d="M0 0L5 2.5L0 5Z" fill="var(--bench-gravity)"/>
+            </marker>
+          </defs>
+          <path d="M1 11H279V115H1Z" fill="url(#bench-grid)"/>
+          <path d="M1 25V11H15M265 11H279V25M279 101V115H265M15 115H1V101" stroke="var(--rule)"/>
+          <path d="M16 88C26 101 59 98 75 67M99 67H265" stroke="var(--rule)" stroke-dasharray="3 4"/>
+          <g data-choice="trail" stroke="var(--bench-fire)">
+            <path d="M19 88C29 97 54 97 72 73" opacity=".24" stroke-width="17"/>
+            <path d="M19 88C29 97 54 97 72 73" stroke-width="2" stroke-dasharray="3 4"/>
+          </g>
+          <g data-choice="gravity" stroke="var(--bench-gravity)">
+            <circle cx="164" cy="67" r="43" opacity=".52" stroke-dasharray="4 4"/>
+            <g marker-end="url(#bench-arrow)">
+              <path d="M126 41l18 15"/><path d="M199 39l-18 16"/><path d="M201 91l-19-13"/><path d="M128 91l19-15"/>
+            </g>
+          </g>
+          <g data-choice="rail" stroke="var(--bench-signal)">
+            <path d="M96 67H253" stroke-width="7" opacity=".18"/>
+            <path d="M96 67H253m-6-5l6 5-6 5" stroke-width="2"/>
+          </g>
+          <g data-choice="pool" stroke="var(--bench-fire)">
+            <circle cx="164" cy="67" r="21" fill="var(--bench-fire)" fill-opacity=".15"/>
+            <circle cx="164" cy="67" r="16" stroke-dasharray="1 3"/>
+          </g>
+          <circle data-choice="collapse" cx="164" cy="67" r="17" stroke="var(--bench-fire)" stroke-dasharray="3 3"/>
+          <g data-choice="blast" stroke="var(--bench-fire)">
+            <circle cx="164" cy="67" r="31" stroke-width="1.3"/>
+            <path d="M164 32v-7m0 77v7m-35-42h-7m77 0h7m-66-24l-5-5m54 54l5 5m-54-5l-5 5m54-54l5-5"/>
+          </g>
+          <g data-choice="arc" stroke="var(--bench-arc)">
+            <path d="M164 67l27-18 7 5 27-16m-61 29l25 14 7-4 27 13" stroke-width="2"/>
+            <path d="M225 33l5 5-5 5-5-5Zm-2 52 5 5-5 5-5-5Z" fill="var(--bench-inset)"/>
+          </g>
+          <path d="M73 57H89L97 67L89 77H73Z" fill="var(--bench-inset)" stroke="var(--bench-signal)" stroke-width="2"/>
+          <path d="M80 62H87M80 72H87" stroke="var(--bench-signal)"/>
+          <path d="M164 62l5 5-5 5-5-5ZM139 63l4 4-4 4-4-4Zm50 0 4 4-4 4-4-4Z" fill="var(--bench-inset)" stroke="var(--quiet)"/>
+        </svg>
+        <p id="bench-preview-text" aria-live="polite"></p>
+      </figure>
+    </div>
+    <section class="bench-rack" aria-labelledby="bench-slots-heading">
+      <h3 id="bench-slots-heading">Prototype slots <span class="label" id="bench-slot-count">0 / 3 saved</span></h3>
+      <div class="bench-slots">
+        <button class="bench-slot" type="button" data-bench-slot="0"><span class="label">Slot 01</span><strong dir="auto">Empty</strong><small>Use slot</small></button>
+        <button class="bench-slot" type="button" data-bench-slot="1"><span class="label">Slot 02</span><strong dir="auto">Empty</strong><small>Use slot</small></button>
+        <button class="bench-slot" type="button" data-bench-slot="2"><span class="label">Slot 03</span><strong dir="auto">Empty</strong><small>Use slot</small></button>
+      </div>
+      <div class="bench-register">
+        <label><span class="label">Invention name</span><input type="text" id="bench-name" placeholder="Name this prototype" maxlength="32" required autocomplete="off" dir="auto"></label>
+        <label><span class="label">Save to</span><select id="bench-destination"></select></label>
+      </div>
+    </section>
+    </div>
+    <footer class="bench-footer">
+      <p id="bench-status" role="status"></p>
+      <div class="actions">
+        <button type="button" id="bench-keep" hidden>Keep editing</button>
+        <button type="button" id="bench-confirm" class="primary" hidden>Replace &amp; select</button>
+        <button type="submit" id="bench-save" class="primary">Save &amp; select</button>
+      </div>
+    </footer>
+  </form>
+</dialog>
 
 <script type="module">
 
@@ -400,13 +625,17 @@ let _helpFrom = 'title';
 // =============================================================================
 // THE GAME
 // =============================================================================
-const LAB_KITS = [
-  { name: 'The Compactor', detail: 'Gravity wells pull targets into fire pools.' },
-  { name: 'Line Driver', detail: 'Piercing rail shots hit targets in a line. Fire pools hold ground.' },
-];
+const LAB_KITS = Object.freeze([
+  Object.freeze({ name: 'The Compactor', weapon: 0, trail: false, arc: false }),
+  Object.freeze({ name: 'Line Driver', weapon: 1, trail: false, arc: false }),
+]);
+const PROTOTYPE_SLOTS = 3;
 const FIELD_TEST_SECONDS = 90;
 const CASCADE_KILL_GOAL = 25;
-let kit = FIXED_SEED ? 0 : (saved.get('kit', 0) === 1 ? 1 : 0);
+const prototypeSlots = readPrototypeSlots(FIXED_SEED ? null : saved.get('custom-kits', null));
+const initialBuild = FIXED_SEED ? 0 : saved.get('kit', 0);
+let selectedBuild = Number.isInteger(initialBuild) && buildAt(initialBuild) ? initialBuild : 0;
+let kit = buildAt(selectedBuild).weapon;
 let cascade = false;
 let research = 0;
 
@@ -990,8 +1219,19 @@ function resizeWorld() {
 function fx(kind, x, z, r, x2, z2) {
   const a = rangeArt;
   if (!a.built) return;
+  if (kind === 'arc') {
+    const dx = x2 - x, dz = z2 - z;
+    const bend = a.effectCursor % 2 ? .13 : -.13;
+    const ax = x + dx * .32 - dz * bend, az = z + dz * .32 + dx * bend;
+    const bx = x + dx * .67 + dz * bend, bz = z + dz * .67 - dx * bend;
+    fx('arc-segment', x, z, r, ax, az);
+    fx('arc-segment', ax, az, r, bx, bz);
+    fx('arc-segment', bx, bz, r, x2, z2);
+    return;
+  }
   const effect = a.effects[a.effectCursor++ % a.effects.length];
-  const duration = { beam: .19, chain: .60, hit: .32, dash: .29, burst: .40 }[kind] ?? .31;
+  const arc = kind === 'arc-segment';
+  const duration = { beam: .19, 'arc-segment': .27, chain: .60, hit: .32, dash: .29, burst: .40 }[kind] ?? .31;
   const u = effect.mesh.material.uniforms;
   effect.kind = kind;
   effect.seed = (a.effectCursor % 97) * 1.79;
@@ -1004,15 +1244,17 @@ function fx(kind, x, z, r, x2, z2) {
   u.mode.value = 5;
   u.tint.value = kind === 'hit' ? a.tint.red : kind === 'dash' ? a.tint.cold :
     kind === 'burst' ? a.tint.violet : a.tint.helio;
-  if (kind === 'beam' && Number.isFinite(x2) && Number.isFinite(z2)) {
+  if ((kind === 'beam' || arc) && Number.isFinite(x2) && Number.isFinite(z2)) {
     const dx = x2 - x, dz = z2 - z, length = Math.hypot(dx, dz);
-    effect.mesh.position.set((x + x2) / 2, .94, (z + z2) / 2);
+    effect.mesh.position.set((x + x2) / 2, arc ? .69 : .94, (z + z2) / 2);
     effect.mesh.rotation.z = -Math.atan2(dz, dx);
-    effect.mesh.scale.set(Math.max(.05, length), kit === 1 ? .82 : .52, 1);
+    effect.mesh.scale.set(Math.max(.05, length + (arc ? .09 : 0)), arc ? .33 : kit === 1 ? .82 : .52, 1);
     u.mode.value = 4;
-    u.tint.value = kit === 1 ? a.tint.cold : a.tint.helio;
-    a.aim = Math.atan2(dx, dz);
-    a.aimLeft = .27;
+    u.tint.value = arc ? a.tint.violet : kit === 1 ? a.tint.cold : a.tint.helio;
+    if (!arc) {
+      a.aim = Math.atan2(dx, dz);
+      a.aimLeft = .27;
+    }
   }
   u.seed.value = effect.seed;
   effect.mesh.visible = true;
@@ -1187,6 +1429,8 @@ const sim = {
   enemies: [], zones: [], time: 0, chains: 0,
 };
 const combat = { spawn: 0, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false };
+const combatTrail = { x: 0, z: 0, toNext: 0 };
+const combatTrailLimit = 14;
 const combatDist2 = (x, z, xx, zz) => (x - xx) ** 2 + (z - zz) ** 2;
 const combatClamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
 
@@ -1195,6 +1439,7 @@ function resetCombat() {
   sim.enemies.length = sim.zones.length = 0;
   sim.time = sim.chains = score = shake = 0;
   Object.assign(combat, { spawn: 0.15, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false });
+  Object.assign(combatTrail, { x: sim.p.x, z: sim.p.z, toNext: 0 });
 }
 
 function combatSpawn(wave) {
@@ -1266,6 +1511,68 @@ function combatPulse(x, z, r, damage) {
   return kills;
 }
 
+function combatLayTrail() {
+  const p = sim.p, trail = combatTrail;
+  const dx = p.x - trail.x, dz = p.z - trail.z, distance = Math.hypot(dx, dz);
+  if (distance === 0) return;
+  if (!sim.zones.some(zone => zone.kind === 'fire')) trail.toNext = 0;
+  // Leave a slot for the gravity well; recycle only the oldest footprint.
+  const limit = combatTrailLimit + Number(sim.zones.some(zone => zone.kind === 'gravity'));
+  while (trail.toNext <= distance) {
+    const part = trail.toNext / distance;
+    if (sim.zones.length >= limit) {
+      const oldest = sim.zones.findIndex(zone => zone.kind === 'fire');
+      if (oldest !== -1) sim.zones.splice(oldest, 1);
+    }
+    combatZone('fire', trail.x + dx * part, trail.z + dz * part, 1.65, 3.2);
+    trail.toNext += 2;
+  }
+  trail.toNext -= distance;
+  trail.x = p.x;
+  trail.z = p.z;
+}
+
+function combatTrailCollapse(zone) {
+  let ignited = false;
+  for (const e of sim.enemies) {
+    if (e.hp <= 0 || combatDist2(e.x, e.z, zone.x, zone.z) > 2.3 ** 2) continue;
+    e.burn = Math.max(e.burn, 1.35);
+    e.hp -= 0.55;
+    ignited = true;
+  }
+  if (ignited) {
+    fx('chain', zone.x, zone.z, 2.3);
+    sound(135, 0.14, 'triangle', 55, 0.08);
+  }
+}
+
+function combatArc(x, z) {
+  let first, second, near = Infinity, next = Infinity;
+  for (const e of sim.enemies) {
+    if (e.hp <= 0) continue;
+    const d2 = combatDist2(x, z, e.x, e.z);
+    if (d2 > 5 ** 2) continue;
+    if (d2 < near) {
+      second = first;
+      next = near;
+      first = e;
+      near = d2;
+    } else if (d2 < next) {
+      second = e;
+      next = d2;
+    }
+  }
+  let kills = 0;
+  for (const e of [first, second]) {
+    if (!e) continue;
+    fx('arc', x, z, 0.36, e.x, e.z);
+    e.burn = Math.max(e.burn, 1.35);
+    e.hp -= 1.10;
+    if (e.hp <= 0) kills++;
+  }
+  return { kills, fired: !!first };
+}
+
 function combatMovePlayer(dt) {
   const p = sim.p;
   const mx = Number(isHeld('right')) - Number(isHeld('left'));
@@ -1301,9 +1608,11 @@ function combatMovePlayer(dt) {
 
 function combatWeapons(dt) {
   const p = sim.p;
-  combat.fire -= dt;
+  const trail = usesTrail();
+  if (trail) combatLayTrail();
+  else combat.fire -= dt;
   combat.special -= dt;
-  if (combat.fire > 0 && combat.special > 0) return;
+  if ((trail || combat.fire > 0) && combat.special > 0) return;
   let closest, best = Infinity;
   for (const e of sim.enemies) {
     if (e.hp <= 0) continue;
@@ -1342,7 +1651,7 @@ function combatWeapons(dt) {
       shake = Math.max(shake, 0.12);
     }
   }
-  if (combat.fire <= 0 && best <= 14 ** 2) {
+  if (!trail && combat.fire <= 0 && best <= 14 ** 2) {
     const well = sim.zones.find(z => z.kind === 'gravity' && combatDist2(p.x, p.z, z.x, z.z) <= 14 ** 2 &&
       sim.enemies.some(e => e.hp > 0 && combatDist2(e.x, e.z, z.x, z.z) < z.r * z.r));
     const target = well && (best > 5 ** 2 || combatDist2(closest.x, closest.z, well.x, well.z) < well.r ** 2) ? well : closest;
@@ -1424,8 +1733,9 @@ function combatMoveEnemies(dt, wave) {
 }
 
 function combatDeaths() {
+  const arc = usesArc();
   let deaths = 0, blasts = 0, pending;
-  // Resolve each new batch until no blast has killed another burning enemy.
+  // Resolve each new batch until no death effect has killed another burning enemy.
   do {
     pending = sim.enemies.filter(e => e.hp <= 0 && !e.dead);
     for (const e of pending) {
@@ -1434,8 +1744,14 @@ function combatDeaths() {
       score++;
       fx('burst', e.x, e.z, e.charger ? 1.24 : 0.77);
       if (e.burn <= 0) continue;
-      blasts++;
-      sim.chains += combatPulse(e.x, e.z, 2.25, 0.83);
+      if (arc) {
+        const { kills, fired } = combatArc(e.x, e.z);
+        sim.chains += kills;
+        if (fired) blasts++;
+      } else {
+        blasts++;
+        sim.chains += combatPulse(e.x, e.z, 2.25, 0.83);
+      }
     }
   } while (pending.length > 0);
   if (!deaths) return;
@@ -1443,7 +1759,8 @@ function combatDeaths() {
     if (sim.enemies[i].dead) sim.enemies.splice(i, 1);
   }
   if (blasts) {
-    noise(0.12, Math.min(0.04 + blasts * 0.018, 0.17), 1100);
+    if (arc) sound(490, 0.16, 'sawtooth', 910, Math.min(0.045 + blasts * 0.012, 0.12));
+    else noise(0.12, Math.min(0.04 + blasts * 0.018, 0.17), 1100);
     shake = Math.max(shake, Math.min(0.10 + blasts * 0.05, 0.45));
   } else sound(190, 0.055, 'triangle', 65, 0.045);
 }
@@ -1467,7 +1784,10 @@ function stepCombat(dt) {
   for (let i = sim.zones.length - 1; i >= 0; i--) {
     const zone = sim.zones[i];
     zone.life -= dt;
-    if (zone.life <= 0) sim.zones.splice(i, 1);
+    if (zone.life <= 0) {
+      if (zone.kind === 'gravity' && usesTrail()) combatTrailCollapse(zone);
+      sim.zones.splice(i, 1);
+    }
   }
   combatMovePlayer(dt);
   combatWeapons(dt);
@@ -1495,16 +1815,306 @@ const fieldMaxHP = sim.p.hp;
 const labKitPicker = $('kit-picker');
 const hullSlots = document.querySelectorAll('.health-slots span');
 
+function inventionName(value) {
+  if (typeof value !== 'string') return '';
+  return value.replace(/[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '').trim().slice(0, 32).toWellFormed().trimEnd();
+}
+
+function readPrototypeSlots(value) {
+  return Array.from({ length: PROTOTYPE_SLOTS }, (_, index) => {
+    const record = Array.isArray(value) ? value[index] : null;
+    const name = inventionName(record?.name);
+    if (!name || (record.weapon !== 0 && record.weapon !== 1)
+      || typeof record.trail !== 'boolean' || typeof record.arc !== 'boolean') return null;
+    return { name, weapon: record.weapon, trail: record.trail, arc: record.arc };
+  });
+}
+
+function buildAt(index) {
+  return index < LAB_KITS.length ? LAB_KITS[index] : prototypeSlots[index - LAB_KITS.length];
+}
+
+function usesTrail() { return buildAt(selectedBuild).trail; }
+function usesArc() { return buildAt(selectedBuild).arc; }
+
+function recipeText(build) {
+  return [
+    build.weapon === 0 ? 'Gravity well' : 'Piercing rail',
+    build.trail ? 'Fire trail' : 'Fire pools',
+    build.arc ? 'Fork lightning' : 'Death blast',
+  ].join(' · ');
+}
+
+function availableBuilds() {
+  return [...LAB_KITS, ...prototypeSlots].flatMap((build, index) => build ? [index] : []);
+}
+
 function paintKit() {
-  $('kit-name').textContent = LAB_KITS[kit].name;
-  $('kit-detail').textContent = LAB_KITS[kit].detail;
-  $('kit-position').textContent = `Field kit 0${kit + 1} / 0${LAB_KITS.length}`;
+  const build = buildAt(selectedBuild);
+  const available = availableBuilds();
+  const label = selectedBuild < LAB_KITS.length ? 'Preset' : `Slot 0${selectedBuild - LAB_KITS.length + 1}`;
+  $('kit-name').textContent = build.name;
+  $('kit-detail').textContent = recipeText(build);
+  $('kit-position').textContent = `${label} · 0${available.indexOf(selectedBuild) + 1} / 0${available.length}`;
+}
+
+function selectBuild(index) {
+  selectedBuild = index;
+  kit = buildAt(index).weapon;
+  if (!FIXED_SEED) saved.set('kit', selectedBuild);
+  paintKit();
 }
 
 function shiftKit(direction) {
-  kit = (kit + direction + LAB_KITS.length) % LAB_KITS.length;
-  if (!FIXED_SEED) saved.set('kit', kit);
-  paintKit();
+  const available = availableBuilds();
+  const position = available.indexOf(selectedBuild);
+  selectBuild(available[(position + direction + available.length) % available.length]);
+}
+
+const bench = $('engineering-bench');
+const benchForm = $('bench-form');
+const benchName = $('bench-name');
+const benchDestination = $('bench-destination');
+const benchSlotButtons = [...bench.querySelectorAll('[data-bench-slot]')];
+const frameHeld = new Set();
+const benchHeld = new Set();
+let benchRequested = false;
+let benchSource = null;
+let benchOriginal = null;
+let benchPending = null;
+
+function benchRecipe() {
+  return {
+    name: inventionName(benchName.value),
+    weapon: Number(benchForm.elements.weapon.value),
+    trail: benchForm.elements.heat.value === 'trail',
+    arc: benchForm.elements.reaction.value === 'arc',
+  };
+}
+
+function paintBenchPreview() {
+  const recipe = benchRecipe();
+  const preview = $('bench-preview');
+  preview.dataset.weapon = recipe.weapon;
+  preview.dataset.trail = recipe.trail;
+  preview.dataset.arc = recipe.arc;
+  const delivery = recipe.weapon === 1 ? 'Rails pierce enemies in a line.'
+    : recipe.trail ? 'Wells bunch enemies and ignite them on collapse.' : 'Wells bunch enemies together.';
+  const heat = recipe.trail ? 'Moving leaves fire behind you.'
+    : recipe.weapon === 0 ? 'Fire pools can ignite the cluster.' : 'Fire pools ignite enemies at the target.';
+  const reaction = recipe.arc ? 'Burning defeats shock and ignite up to two nearby enemies.'
+    : 'Burning defeats blast and ignite nearby enemies.';
+  $('bench-preview-text').textContent = `${delivery} ${heat} ${reaction}`;
+}
+
+function paintBenchSlots() {
+  for (const [index, button] of benchSlotButtons.entries()) {
+    const prototype = prototypeSlots[index];
+    button.querySelector('strong').textContent = prototype?.name ?? 'Empty';
+    button.querySelector('small').textContent = prototype ? 'Edit build' : 'Use slot';
+  }
+  benchDestination.replaceChildren(...prototypeSlots.map((prototype, index) =>
+    new Option(`0${index + 1} · ${prototype?.name ?? 'Empty'}`, index)));
+  $('bench-slot-count').textContent = `${prototypeSlots.filter(Boolean).length} / ${PROTOTYPE_SLOTS} saved`;
+}
+
+function setBenchRecipe(build, slot, destination) {
+  benchSource = slot;
+  benchOriginal = { ...build, name: slot === null ? '' : build.name };
+  benchName.value = benchOriginal.name;
+  benchName.setCustomValidity('');
+  benchForm.elements.weapon.value = String(build.weapon);
+  benchForm.elements.heat.value = build.trail ? 'trail' : 'pool';
+  benchForm.elements.reaction.value = build.arc ? 'arc' : 'blast';
+  benchDestination.value = destination;
+  benchPending = null;
+  paintBenchPreview();
+  paintBenchActions();
+}
+
+function benchHasChanges() {
+  const recipe = benchRecipe();
+  return Object.keys(recipe).some(key => recipe[key] !== benchOriginal[key]);
+}
+
+function paintBenchActions() {
+  const status = $('bench-status');
+  const save = $('bench-save');
+  const keep = $('bench-keep');
+  const confirm = $('bench-confirm');
+  const target = Number(benchDestination.value);
+  const editing = target === benchSource;
+  status.dataset.confirm = Boolean(benchPending);
+  save.hidden = Boolean(benchPending);
+  keep.hidden = confirm.hidden = !benchPending;
+  save.textContent = editing ? 'Save changes & select' : 'Save & select';
+
+  if (benchPending?.kind === 'replace') {
+    status.textContent = `Replace “${prototypeSlots[benchPending.slot].name}” in Slot 0${benchPending.slot + 1}?`;
+    confirm.textContent = 'Replace & select';
+  } else if (benchPending?.kind === 'edit') {
+    status.textContent = 'Discard unsaved changes and open the stored build?';
+    confirm.textContent = 'Discard & edit';
+  } else if (FIXED_SEED) {
+    status.textContent = 'Seeded test: names and builds are kept only until you reload.';
+  } else if (editing) {
+    status.textContent = `Editing Slot 0${target + 1}. Saving updates it and selects it for the next test.`;
+  } else {
+    status.textContent = 'Saving selects your build for the next test. The two presets stay unchanged.';
+  }
+}
+
+function confirmBenchAction(action) {
+  benchPending = action;
+  paintBenchActions();
+  $('bench-keep').focus();
+}
+
+function loadBenchSlot(index) {
+  const prototype = prototypeSlots[index];
+  if (!prototype) {
+    benchDestination.value = index;
+    benchPending = null;
+    paintBenchActions();
+  } else if (index !== benchSource && benchHasChanges()) {
+    confirmBenchAction({ kind: 'edit', slot: index, trigger: benchSlotButtons[index] });
+  } else if (index !== benchSource) {
+    editBenchSlot(index);
+  } else {
+    benchDestination.value = index;
+    benchPending = null;
+    paintBenchActions();
+    benchName.focus();
+  }
+}
+
+function editBenchSlot(index) {
+  setBenchRecipe(prototypeSlots[index], index, index);
+  benchName.focus();
+}
+
+function saveBenchPrototype(slot, recipe) {
+  prototypeSlots[slot] = recipe;
+  if (!FIXED_SEED) {
+    saved.set('custom-kits', prototypeSlots);
+    const persisted = saved.get('custom-kits', null);
+    const stored = JSON.stringify(persisted) === JSON.stringify(prototypeSlots);
+    for (const id of ['prototype-storage-warning', 'bench-storage-warning']) $(id).hidden = stored;
+  }
+  selectBuild(LAB_KITS.length + slot);
+  closeBench();
+}
+
+function requestBench() {
+  if (state === 'title' && !bench.open) benchRequested = true;
+}
+
+function openBench() {
+  if (state !== 'title' || bench.open) return;
+  // Release keys the game saw before the modal took focus. Their repeats stay
+  // isolated until the matching physical key is released.
+  for (const code of [...frameHeld]) {
+    window.dispatchEvent(new KeyboardEvent('keyup', { code }));
+    benchHeld.add(code);
+  }
+  paintBenchSlots();
+  const slot = selectedBuild < LAB_KITS.length ? null : selectedBuild - LAB_KITS.length;
+  const vacant = prototypeSlots.indexOf(null);
+  setBenchRecipe(buildAt(selectedBuild), slot, slot ?? Math.max(0, vacant));
+  bench.showModal();
+  bench.querySelector('.bench-work').scrollTop = 0;
+}
+
+function closeBench() {
+  bench.close();
+  $('engineer').focus({ preventScroll: true });
+}
+
+function bindBench() {
+  $('engineer').addEventListener('click', requestBench);
+  $('bench-close').addEventListener('click', closeBench);
+  bench.addEventListener('cancel', event => {
+    event.preventDefault();
+    closeBench();
+  });
+  bench.addEventListener('mousedown', event => event.stopPropagation());
+  addEventListener('keydown', event => {
+    if (bench.open) {
+      benchHeld.add(event.code);
+    } else if (benchRequested) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      benchHeld.add(event.code);
+      if (event.code === 'Escape' && !event.repeat && !event.isComposing) benchRequested = false;
+    } else if (benchHeld.has(event.code) && event.repeat) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    } else if (event.code === 'KeyE' && !event.repeat && state === 'title'
+      && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      benchHeld.add(event.code);
+      requestBench();
+    } else {
+      frameHeld.add(event.code);
+    }
+  }, true);
+  renderer.domElement.addEventListener('pointerdown', event => {
+    if (benchRequested) event.stopImmediatePropagation();
+  }, true);
+  document.addEventListener('keydown', event => {
+    if (!bench.open) return;
+    // Keep native text, radio, and button controls without feeding the game.
+    event.stopPropagation();
+    if (event.code === 'Escape' && !event.isComposing) {
+      event.preventDefault();
+      closeBench();
+    }
+  });
+  addEventListener('keyup', event => {
+    frameHeld.delete(event.code);
+    benchHeld.delete(event.code);
+  }, true);
+  addEventListener('blur', () => {
+    frameHeld.clear();
+    benchHeld.clear();
+  });
+  for (const [index, button] of benchSlotButtons.entries()) {
+    button.addEventListener('click', () => loadBenchSlot(index));
+  }
+  benchForm.addEventListener('input', event => {
+    if (event.target === benchName) benchName.setCustomValidity('');
+    if (event.target.type === 'radio') paintBenchPreview();
+    if (benchPending || event.target === benchDestination) {
+      benchPending = null;
+      paintBenchActions();
+    }
+  });
+  benchForm.addEventListener('submit', event => {
+    event.preventDefault();
+    if (benchPending) return;
+    const slot = Number(benchDestination.value);
+    const recipe = benchRecipe();
+    if (!recipe.name) {
+      benchName.setCustomValidity('Enter an invention name.');
+      benchName.reportValidity();
+    } else if (slot !== benchSource && prototypeSlots[slot]) {
+      confirmBenchAction({ kind: 'replace', slot, recipe, trigger: $('bench-save') });
+    } else {
+      saveBenchPrototype(slot, recipe);
+    }
+  });
+  $('bench-keep').addEventListener('click', () => {
+    const trigger = benchPending.trigger;
+    benchPending = null;
+    paintBenchActions();
+    trigger.focus();
+  });
+  $('bench-confirm').addEventListener('click', () => {
+    const { kind, slot, recipe } = benchPending;
+    if (kind === 'edit') editBenchSlot(slot);
+    else saveBenchPrototype(slot, recipe);
+  });
 }
 
 function paintResearch(unlockedNow = false) {
@@ -1531,7 +2141,10 @@ function build() {
   for (const button of labKitPicker.querySelectorAll('[data-kit-shift]')) {
     button.addEventListener('click', () => shiftKit(Number(button.dataset.kitShift)));
   }
-  for (const id of ['deploy', 'retry']) $(id).addEventListener('click', startRound);
+  bindBench();
+  for (const id of ['deploy', 'retry']) $(id).addEventListener('click', () => {
+    if (!benchRequested && !bench.open) startRound();
+  });
   $('return-lab').addEventListener('click', () => show('title'));
 }
 
@@ -1543,6 +2156,7 @@ function resized() { resizeWorld(); }
 function update(dt) { stepCombat(dt); }
 
 function screenInput(code) {
+  if (benchRequested || bench.open) return true;
   if (ACTIONS.left.includes(code) || ACTIONS.right.includes(code)) {
     shiftKit(ACTIONS.left.includes(code) ? -1 : 1);
     return true;
@@ -1586,6 +2200,11 @@ function paintHud() {
 }
 
 function draw(dt) {
+  if (benchRequested) {
+    // Take focus after the frame has resolved and drained the current input.
+    benchRequested = false;
+    openBench();
+  }
   const debrief = state === 'won' || state === 'over';
   if (state === 'title' || debrief) {
     const host = $(debrief ? 'debrief-kit' : 'lab-kit');
@@ -1605,7 +2224,9 @@ function finish(won) {
     if (research !== previous) saved.set('research', research);
     paintResearch(previous < CASCADE_KILL_GOAL && research === CASCADE_KILL_GOAL);
   }
-  $('over-kit').textContent = `Tested: ${LAB_KITS[kit].name}`;
+  const tested = buildAt(selectedBuild);
+  $('over-kit-name').textContent = tested.name;
+  $('over-recipe').textContent = recipeText(tested);
   $('result-kills').textContent = formatScore(score);
   $('result-time').textContent = fieldClock(Math.floor(sim.time));
   $('result-wave').textContent = fieldWave();
