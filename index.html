@@ -3405,8 +3405,10 @@ function partActionButton(id) {
 }
 
 function paintBenchCues() {
-  $('bench-build-cue').hidden = $('bench-build').hidden || benchWork.clientHeight === 0
+  const cue = $('bench-build-cue');
+  const hidden = $('bench-build').hidden || benchWork.clientHeight === 0
     || benchDestination.getBoundingClientRect().bottom <= benchWork.getBoundingClientRect().bottom;
+  if (cue.hidden !== hidden) cue.hidden = hidden;
   if ($('bench-catalog').hidden) return;
   const more = benchWork.scrollHeight - benchWork.clientHeight - benchWork.scrollTop > 1;
   readout('bench-work-cue', more ? 'Scroll for more parts' : 'End of catalog');
@@ -3508,9 +3510,6 @@ function bindCatalog() {
   buildCatalog();
   $('catalog-count').textContent = `${partIds.length} parts listed`;
   benchWork.addEventListener('scroll', paintBenchCues, { passive: true });
-  const observer = new ResizeObserver(paintBenchCues);
-  observer.observe(benchWork);
-  observer.observe($('bench-build'));
   $('parts-help').textContent = `${creditRateCopy()} Spend credits in Engineer’s Parts catalog. Owned parts can be fitted to any prototype.`;
   $('catalog-intro').textContent = `${creditRateCopy()}${FIXED_SEED ? ' Sandbox purchases are not saved.' : ''}`;
   $('bench-build-toggle').addEventListener('click', () => showBenchView(false));
@@ -4045,11 +4044,21 @@ function bindResearchDept() {
 
 function bindPanelScrollCues() {
   const panels = ['lab-work', 'debrief-work', 'research-work', 'bench-work'].map($);
-  const observer = new ResizeObserver(() => {
+  let queued = false;
+  function updateCues() {
+    queued = false;
     for (const panel of panels) {
-      const overflow = panel.clientHeight > 0 && panel.scrollHeight > panel.clientHeight + 1;
-      $(`${panel.id}-cue`).hidden = !overflow;
+      const hidden = panel.clientHeight === 0 || panel.scrollHeight <= panel.clientHeight + 1;
+      const cue = $(`${panel.id}-cue`);
+      if (cue.hidden !== hidden) cue.hidden = hidden;
     }
+    paintBenchCues();
+  }
+  // Footer cues can resize the panels we observe. Apply them after resize delivery.
+  const observer = new ResizeObserver(() => {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(updateCues);
   });
   for (const panel of panels) {
     observer.observe(panel);
