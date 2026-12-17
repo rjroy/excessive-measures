@@ -110,6 +110,9 @@
   }
   .debrief-work { padding: clamp(0.7rem, 2vw, 1.45rem) var(--debrief-gutter) 0; }
   .debrief-footer { padding: 0.55rem var(--debrief-gutter) clamp(0.7rem, 2vw, 1.45rem); border-top: 1px solid var(--rule); }
+  .debrief-kit-caption { flex-wrap: wrap; }
+  .debrief-kit-caption .scroll-cue { margin-inline-start: auto; }
+  #parts-earned-summary { color: var(--foreground); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
   .debrief-footer .kit-picker { margin-block: 0.25rem 0.6rem; }
   #over .debrief-footer .controls { margin: 0.4rem 0 0; font-size: 0.73rem; }
   #over .debrief-footer .protocol-news { margin: 0 0 0.55rem; }
@@ -122,6 +125,14 @@
   .results div { padding: 0.45rem 0.25rem; }
   .results div + div { border-left: 1px solid var(--rule); }
   .results dd { margin: 0.18rem 0 0; font-size: clamp(0.8rem, 3vw, 1.35rem); font-weight: 800; }
+  .parts-receipt {
+    display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0.15rem 0.85rem;
+    margin-block: 0.7rem; padding: 0.45rem 0.65rem; border-block: 1px solid var(--rule);
+    text-align: start; background: color-mix(in srgb, var(--yellow) 6%, var(--panel));
+  }
+  .parts-receipt strong { color: color-mix(in srgb, var(--yellow) 60%, var(--foreground)); font-variant-numeric: tabular-nums; }
+  .parts-receipt .label { display: block; font-size: 0.7rem; }
+  .screen .parts-receipt p { margin: 0; font-size: 0.75rem; }
   #help table { margin: 0.6rem auto; border-spacing: 0.7rem 0.4rem; font-size: 0.82rem; text-align: left; }
   .screen .mod-record { color: var(--quiet); font-size: 0.76rem; overflow-wrap: anywhere; }
   .mod-record strong { color: var(--foreground); }
@@ -251,19 +262,67 @@
   }
   #engineering-bench::selection, #engineering-bench ::selection { background: var(--accent); color: var(--background); }
   #engineering-bench form {
-    display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+    display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto;
     max-height: calc(var(--bench-height) - 4px); padding: clamp(12px, 3vw, 26px);
   }
   .bench-work {
     min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 0.5rem;
     margin-inline: -4px; padding: 0 4px 4px;
+    scrollbar-width: thin; scrollbar-color: var(--quiet) transparent;
   }
+  #engineering-bench [hidden] { display: none; }
+  #engineering-bench .label, .bench-slot small, .bench-preview figcaption small { font-size: 0.7rem; }
   .bench-head { display: flex; align-items: start; justify-content: space-between; gap: 0.75rem; }
   #bench-heading { margin: 0; font: 950 clamp(1.65rem, 4.5vw, 3rem)/1 var(--display); letter-spacing: -0.025em; text-transform: uppercase; }
   #bench-heading:focus { outline: none; }
   #bench-intro { margin: 0.3rem 0 0; color: var(--quiet); font-size: 0.76rem; line-height: 1.45; }
   #bench-close { flex: none; }
   #bench-close kbd { color: var(--accent); }
+  .bench-nav {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem 0.65rem;
+    margin-top: 0.75rem; border-bottom: 1px solid var(--rule); padding-bottom: 0.45rem;
+  }
+  .bench-nav button { min-height: 2.45rem; padding: 0.45rem 0.7rem; }
+  .bench-nav [aria-pressed="true"] { border-color: var(--accent); color: var(--bench-signal); background: var(--bench-inset); }
+  #bench-balance {
+    margin-inline-start: auto; color: color-mix(in srgb, var(--yellow) 58%, var(--foreground));
+    font-size: 0.78rem; font-weight: 800; font-variant-numeric: tabular-nums;
+  }
+  .bench-catalog { padding-block: 0.7rem 0.3rem; }
+  .bench-catalog > p { margin: 0 0 0.55rem; color: var(--quiet); font-size: 0.75rem; line-height: 1.45; }
+  #catalog-stock { border-bottom: 1px solid var(--rule); }
+  .catalog-part {
+    display: grid; grid-template-columns: clamp(2.8rem, 10vw, 5.5rem) minmax(0, 1fr) auto;
+    grid-template-areas: "diagram part action" "confirm confirm confirm"; gap: 0.45rem 0.85rem;
+    align-items: center; padding-block: 0.6rem; border-top: 1px solid var(--rule);
+  }
+  .catalog-part[data-part-id="cryo-fan"] { --part-ink: var(--bench-arc); }
+  .catalog-part[data-part-id="bank-shot"] { --part-ink: var(--bench-signal); }
+  .catalog-part[data-part-id="splinter-pack"] { --part-ink: var(--bench-gravity); }
+  .catalog-diagram {
+    grid-area: diagram; display: block; width: 100%; background: var(--bench-inset); border: 1px solid var(--rule);
+    color: var(--part-ink);
+  }
+  .catalog-copy { grid-area: part; min-width: 0; }
+  .catalog-copy :is(h3, .label) { color: var(--foreground); }
+  .catalog-copy h3 { margin: 0.04rem 0 0.16rem; font: 900 1.3rem/1 var(--display); }
+  .catalog-copy p { margin: 0; font-size: 0.75rem; line-height: 1.4; }
+  .catalog-action { grid-area: action; display: grid; justify-items: end; gap: 0.28rem; }
+  .catalog-action strong { font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+  .catalog-action button, .catalog-confirm button { min-height: 2.65rem; }
+  .catalog-action [aria-disabled="true"], .catalog-confirm [aria-disabled="true"] { color: var(--quiet); cursor: default; }
+  .catalog-action [aria-disabled="true"]:hover { border-color: var(--rule); }
+  .catalog-confirm {
+    grid-area: confirm; display: flex; flex-wrap: wrap; gap: 0.45rem 0.7rem; align-items: center;
+    padding: 0.5rem 0.6rem; background: var(--bench-inset); border: 1px solid var(--rule);
+  }
+  .catalog-confirm p { flex: 1 1 15rem; margin: 0; font-size: 0.75rem; line-height: 1.45; }
+  #catalog-buy[aria-disabled="true"] { background: var(--bench-inset); }
+  #catalog-status:not(:empty) { margin: 0.55rem 0 0; color: var(--foreground); }
+  .catalog-footer {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.2rem 0.6rem;
+    border-top: 1px solid var(--rule); padding-top: 0.4rem;
+  }
   .bench-body { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr); gap: 1.2rem; margin: 1.1rem 0 1rem; }
   .bench-modules { display: grid; align-content: start; gap: 0.6rem; }
   .bench-modules fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -273,7 +332,8 @@
     display: flex; align-items: center; gap: 0.4rem; min-height: 2.65rem; padding: 0.42rem 0.55rem;
     border: 1px solid var(--rule); cursor: pointer; font-size: 0.75rem; line-height: 1.2;
   }
-  .bench-switch label + label { margin-inline-start: -1px; }
+  .bench-switch label:nth-child(2) { margin-inline-start: -1px; }
+  .bench-switch [data-owned-option] { grid-column: 1 / -1; margin-top: -1px; }
   .bench-switch label:has(:checked) { z-index: 1; border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel)); }
   .bench-switch label:hover, .bench-slot:hover { background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
   .bench-switch label:has(:focus-visible) { z-index: 2; outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -284,13 +344,16 @@
   }
   .bench-preview figcaption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.2rem 0.7rem; }
   .bench-preview figcaption strong { color: var(--bench-signal); }
-  .bench-preview figcaption small { color: var(--quiet); font-size: 0.64rem; }
+  .bench-preview figcaption small { color: var(--quiet); }
   .bench-preview svg { display: block; width: 100%; max-height: 8rem; align-self: center; }
   .bench-preview [data-choice] { display: none; }
   .bench-preview[data-weapon="0"] [data-choice="gravity"], .bench-preview[data-weapon="1"] [data-choice="rail"],
-  .bench-preview[data-trail="false"] [data-choice="pool"], .bench-preview[data-trail="true"] [data-choice="trail"],
-  .bench-preview[data-weapon="0"][data-trail="true"] [data-choice="collapse"],
-  .bench-preview[data-arc="false"] [data-choice="blast"], .bench-preview[data-arc="true"] [data-choice="arc"] { display: inline; }
+  .bench-preview[data-weapon="2"] [data-choice="bank"], .bench-preview[data-payload="pool"] [data-choice="pool"],
+  .bench-preview[data-payload="trail"] [data-choice="trail"], .bench-preview[data-payload="cryo"] [data-choice="cryo"],
+  .bench-preview[data-weapon="0"][data-payload="trail"] [data-choice="collapse"],
+  .bench-preview[data-reaction="blast"] [data-choice="blast"], .bench-preview[data-reaction="arc"] [data-choice="arc"],
+  .bench-preview[data-reaction="shards"] [data-choice="shards"] { display: inline; }
+  .bench-preview[data-payload="cryo"] [data-choice="blast"] { stroke: var(--bench-arc); }
   #bench-preview-text { min-height: 3.15em; margin: 0.3rem 0 0; font-size: 0.75rem; line-height: 1.4; }
   .bench-rack { border-top: 1px solid var(--rule); padding-top: 0.7rem; }
   .bench-rack h3 { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 0.4rem; font-size: 0.78rem; }
@@ -303,7 +366,7 @@
   .bench-slot + .bench-slot { margin-inline-start: -1px; }
   .bench-slot:is(:hover, :focus-visible) { z-index: 1; }
   .bench-slot strong { font-size: 0.78rem; }
-  .bench-slot small { color: var(--bench-signal); font-size: 0.66rem; }
+  .bench-slot small { color: var(--bench-signal); }
   .bench-register { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr); gap: 0.6rem 1.2rem; margin-top: 0.85rem; }
   .bench-register label { display: grid; gap: 0.28rem; min-width: 0; }
   .bench-register :is(input, select) {
@@ -415,6 +478,9 @@
     .research-work { grid-template-columns: 1fr; }
     .research-file { min-height: 2.7rem; }
     .protocol-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .catalog-part { grid-template-columns: 2.8rem minmax(0, 1fr); grid-template-areas: "diagram part" "action action" "confirm confirm"; }
+    .catalog-action { display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; }
+    .catalog-diagram { align-self: start; }
   }
   @media (max-width: 620px) {
     .bench-body { grid-template-columns: 1fr; gap: 0.8rem; }
@@ -450,6 +516,7 @@
     .debrief-work { padding-top: 0.6rem; }
     .research-work { margin-block: 0.55rem 0.35rem; }
     #engineering-bench form { padding: 0.7rem 0.85rem; }
+    .bench-nav { margin-top: 0.45rem; }
     .bench-body { margin-block: 0.65rem; }
     .bench-footer { margin-top: 0.3rem; padding-top: 0.45rem; border-top: 1px solid var(--rule); }
   }
@@ -506,7 +573,7 @@
     <div class="lab-action-row">
       <div class="actions">
         <button type="button" class="primary" id="deploy">Deploy <kbd>[Space]</kbd></button>
-        <button type="button" id="engineer" aria-haspopup="dialog" aria-controls="engineering-bench">Engineer <kbd>[E]</kbd></button>
+        <button type="button" id="engineer" aria-haspopup="dialog" aria-controls="engineering-bench" aria-keyshortcuts="E">Engineer <kbd>[E]</kbd></button>
       </div>
       <span class="scroll-cue" id="lab-work-cue" hidden>Scroll for brief</span>
     </div>
@@ -562,8 +629,12 @@
         <div><dt class="label">Kills</dt><dd id="result-kills">0</dd></div>
         <div><dt class="label">Time</dt><dd id="result-time">0:00</dd></div>
         <div><dt class="label">Wave</dt><dd id="result-wave">1</dd></div>
-        <div><dt class="label" title="Kills directly caused by a burning enemy's defeat effect">Chain kills</dt><dd id="result-chains">0</dd></div>
+        <div><dt class="label" title="Kills caused directly by a burning or chilled enemy's defeat reaction">Chain kills</dt><dd id="result-chains">0</dd></div>
       </dl>
+      <section id="parts-receipt" class="parts-receipt" aria-labelledby="parts-receipt-heading">
+        <div><span class="label" id="parts-receipt-heading">Parts credits</span><strong id="parts-earned"></strong></div>
+        <div><p id="parts-breakdown"></p><p class="dim" id="parts-receipt-status" role="status"></p></div>
+      </section>
       <p id="over-best" class="key"></p>
       <p class="research" id="over-research" hidden><strong>Cascade research</strong> · <span id="over-research-status"></span></p>
       <section class="protocol-strip" aria-label="Research Dept">
@@ -580,7 +651,9 @@
     <p class="protocol-news" id="research-unlocks" role="status" hidden></p>
     <div id="debrief-kit">
       <div class="debrief-kit-caption">
-        <span class="label">Next test</span><span class="scroll-cue" id="debrief-work-cue" hidden>Scroll for report</span>
+        <span class="label">Next test</span>
+        <strong id="parts-earned-summary"></strong>
+        <span class="scroll-cue" id="debrief-work-cue" hidden>Scroll for report</span>
       </div>
     </div>
     <div class="actions">
@@ -603,7 +676,7 @@
   <table>
     <tr><td class="key">WASD / Arrows</td><td>Move in the field</td></tr>
     <tr><td class="key">A D / ← →</td><td>Select kit in the lab or debrief</td></tr>
-    <tr><td class="key">E</td><td>Open the engineering bench in the lab</td></tr>
+    <tr><td class="key">E</td><td>Open the engineering bench and Parts catalog in the lab</td></tr>
     <tr><td class="key">B</td><td>Open Research Dept in the lab or debrief</td></tr>
     <tr><td class="key">Space</td><td>Deploy the selected kit, retry, or dash (3s cooldown)</td></tr>
     <tr><td class="key">1 / 2 / 3</td><td>Authorize a field mod when offered</td></tr>
@@ -615,9 +688,11 @@
     <tr><td class="key">?</td><td>This help</td></tr>
   </table>
   <p>At the bench, mix three components and save a named prototype. Tab moves between controls; arrow keys change a focused component.</p>
+  <p id="parts-help"></p>
   <p>Gravity wells, rails and fire pools aim automatically. Fire trail leaves burning patches as you move and makes gravity wells ignite enemies when they collapse. Both presets use fire pools and death blasts.</p>
-  <p>Defeating a burning enemy sets off a blast or forks lightning to up to two nearby enemies. Both damage and ignite. Only kills caused directly by these effects count as chain kills.</p>
-  <p class="research" id="help-research" hidden><strong>Cascade:</strong> Earn 25 total kills across finished tests, even failed ones. On later runs, your dash starts with a pulse that damages and ignites nearby enemies.</p>
+  <p>Defeating a burning or chilled enemy triggers your fitted reaction: a blast, fork lightning that jumps to up to two targets, or three piercing shards. Only kills caused directly by these reactions count as chain kills.</p>
+  <p>Cryo Fan replaces all ignition with chill, including from Cascade and Contact Combustion. Chilled enemies move slower; they do not count for Thermal research. Residual Voltage can discharge lightning when an enemy thaws.</p>
+  <p class="research" id="help-research" hidden><strong>Cascade:</strong> Earn 25 total kills across finished tests, even failed ones. On later runs, your dash starts with a pulse that damages and ignites nearby enemies, or chills them with Cryo Fan.</p>
   <p>Choose one optional mod after each of the first three 30-second waves. From Wave 3 onward, you can extract at each wave end or stay for another wave. Mods last for this test only.</p>
   <p class="dim">Press any key to close</p>
 </div></div>
@@ -627,12 +702,18 @@
     <header class="bench-head">
       <div>
         <h2 id="bench-heading" tabindex="-1" autofocus>Engineering bench</h2>
-        <p id="bench-intro">Fit three modules. Name the result. Test it at your own risk.</p>
+        <p id="bench-intro">Build a prototype or buy permanent parts. Field mods and research stay separate.</p>
         <span class="prototype-warning" id="bench-storage-warning" role="status" hidden>Session only: browser storage failed. Build changes may be lost on reload.</span>
       </div>
-      <button type="button" id="bench-close">Cancel <kbd>[Esc]</kbd></button>
+      <button type="button" id="bench-close">Close <kbd>[Esc]</kbd></button>
     </header>
-    <div class="bench-work">
+    <div class="bench-nav" role="group" aria-label="Engineering bench views">
+      <button type="button" id="bench-build-toggle" aria-controls="bench-build" aria-pressed="true">Build kit</button>
+      <button type="button" id="bench-catalog-toggle" aria-controls="bench-catalog" aria-pressed="false">Parts catalog</button>
+      <span id="bench-balance" role="status"></span>
+    </div>
+    <div id="bench-work" class="bench-work">
+    <div id="bench-build" role="region" aria-label="Build kit">
     <div class="bench-body">
       <div class="bench-modules">
         <fieldset>
@@ -640,20 +721,23 @@
           <div class="bench-switch">
             <label><input type="radio" name="weapon" value="0" checked>Gravity well</label>
             <label><input type="radio" name="weapon" value="1">Piercing rail</label>
+            <label data-owned-option="bank-shot" hidden><input type="radio" name="weapon" value="2" disabled>Bank Shot</label>
           </div>
         </fieldset>
         <fieldset>
-          <legend class="label">Ignition</legend>
+          <legend class="label">Payload</legend>
           <div class="bench-switch">
-            <label><input type="radio" name="heat" value="pool" checked>Fire pools</label>
-            <label><input type="radio" name="heat" value="trail">Fire trail</label>
+            <label><input type="radio" name="payload" value="pool" checked>Fire pools</label>
+            <label><input type="radio" name="payload" value="trail">Fire trail</label>
+            <label data-owned-option="cryo-fan" hidden><input type="radio" name="payload" value="cryo" disabled>Cryo Fan</label>
           </div>
         </fieldset>
         <fieldset>
-          <legend class="label">On burning defeat</legend>
+          <legend class="label" id="bench-reaction-legend">When a burning enemy falls</legend>
           <div class="bench-switch">
             <label><input type="radio" name="reaction" value="blast" checked>Death blast</label>
             <label><input type="radio" name="reaction" value="arc">Fork lightning</label>
+            <label data-owned-option="splinter-pack" hidden><input type="radio" name="reaction" value="shards" disabled>Splinter Pack</label>
           </div>
         </fieldset>
       </div>
@@ -681,10 +765,18 @@
               <path d="M126 41l18 15"/><path d="M199 39l-18 16"/><path d="M201 91l-19-13"/><path d="M128 91l19-15"/>
             </g>
           </g>
-          <g data-choice="rail" stroke="var(--bench-signal)">
-            <path d="M96 67H253" stroke-width="7" opacity=".18"/>
-            <path d="M96 67H253m-6-5l6 5-6 5" stroke-width="2"/>
-          </g>
+           <g data-choice="rail" stroke="var(--bench-signal)">
+             <path d="M96 67H253" stroke-width="7" opacity=".18"/>
+             <path d="M96 67H253m-6-5l6 5-6 5" stroke-width="2"/>
+           </g>
+           <g data-choice="bank" stroke="var(--bench-signal)" stroke-width="1.7">
+             <path d="M96 67H164l44-34 45 22m-5-8 5 8-9 2" stroke-dasharray="7 2"/>
+             <path d="M208 29l4 4-4 4-4-4Zm45 22 4 4-4 4-4-4Z" fill="var(--bench-inset)"/>
+           </g>
+           <g data-choice="cryo" stroke="var(--bench-arc)">
+             <path d="M98 67l69-44a82 82 0 0 1 0 88Z" fill="var(--bench-arc)" fill-opacity=".12"/>
+             <path d="M106 67h49m-40-9 31-13m-31 31 31 13" stroke-dasharray="3 4"/>
+           </g>
           <g data-choice="pool" stroke="var(--bench-fire)">
             <circle cx="164" cy="67" r="21" fill="var(--bench-fire)" fill-opacity=".15"/>
             <circle cx="164" cy="67" r="16" stroke-dasharray="1 3"/>
@@ -694,10 +786,13 @@
             <circle cx="164" cy="67" r="31" stroke-width="1.3"/>
             <path d="M164 32v-7m0 77v7m-35-42h-7m77 0h7m-66-24l-5-5m54 54l5 5m-54-5l-5 5m54-54l5-5"/>
           </g>
-          <g data-choice="arc" stroke="var(--bench-arc)">
+           <g data-choice="arc" stroke="var(--bench-arc)">
             <path d="M164 67l27-18 7 5 27-16m-61 29l25 14 7-4 27 13" stroke-width="2"/>
             <path d="M225 33l5 5-5 5-5-5Zm-2 52 5 5-5 5-5-5Z" fill="var(--bench-inset)"/>
-          </g>
+           </g>
+           <g data-choice="shards" stroke="var(--bench-gravity)" fill="var(--bench-gravity)" fill-opacity=".2">
+             <path d="m164 67 72-33-23 20-9 1Zm0 0 86 5-28 7-9-5Zm0 0 70 38-30-8-4-8Z"/>
+           </g>
           <path d="M73 57H89L97 67L89 77H73Z" fill="var(--bench-inset)" stroke="var(--bench-signal)" stroke-width="2"/>
           <path d="M80 62H87M80 72H87" stroke="var(--bench-signal)"/>
           <path d="M164 62l5 5-5 5-5-5ZM139 63l4 4-4 4-4-4Zm50 0 4 4-4 4-4-4Z" fill="var(--bench-inset)" stroke="var(--quiet)"/>
@@ -718,7 +813,25 @@
       </div>
     </section>
     </div>
-    <footer class="bench-footer">
+    <section id="bench-catalog" class="bench-catalog" aria-label="Parts catalog" hidden>
+      <p id="catalog-intro"></p>
+      <p id="catalog-unavailable" class="protocol-warning" hidden>Could not read your parts balance. Purchases are unavailable until it can be read.</p>
+      <div id="catalog-stock"></div>
+      <div id="catalog-confirm" class="catalog-confirm" role="group" aria-labelledby="catalog-confirm-text" hidden>
+        <p id="catalog-confirm-text"></p>
+        <div class="actions">
+          <button type="button" id="catalog-cancel">Cancel</button>
+          <button type="button" class="primary" id="catalog-buy">Buy</button>
+        </div>
+      </div>
+      <p id="catalog-status" role="status"></p>
+    </section>
+    </div>
+    <footer id="catalog-footer" class="catalog-footer" hidden>
+      <span class="label" id="catalog-count"></span>
+      <span class="scroll-cue" id="bench-work-cue" hidden>Scroll for more parts</span>
+    </footer>
+    <footer class="bench-footer" id="bench-footer">
       <p id="bench-status" role="status"></p>
       <div class="actions">
         <button type="button" id="bench-keep" hidden>Keep editing</button>
@@ -971,9 +1084,31 @@ let _helpFrom = 'title';
 // THE GAME
 // =============================================================================
 const LAB_KITS = Object.freeze([
-  Object.freeze({ name: 'The Compactor', weapon: 0, trail: false, arc: false }),
-  Object.freeze({ name: 'Line Driver', weapon: 1, trail: false, arc: false }),
+  Object.freeze({ name: 'The Compactor', weapon: 0, payload: 'pool', reaction: 'blast' }),
+  Object.freeze({ name: 'Line Driver', weapon: 1, payload: 'pool', reaction: 'blast' }),
 ]);
+const PART_ECONOMY = Object.freeze({ killsPerCredit: 10, wave: 5, extraction: 20, sandbox: 95 });
+const PARTS = Object.freeze({
+  'cryo-fan': {
+    name: 'Cryo Fan', family: 'Payload', field: 'payload', value: 'cryo', price: 15,
+    detail: 'Directional bursts damage and chill nearby enemies, slowing them. All fire effects that ignite instead apply chill.',
+    diagram: 'M9 20h7m2 0L43 6a29 29 0 0 1 0 28Zm6 0h19m-8-7 8 3m-8 11 8-3',
+  },
+  'bank-shot': {
+    name: 'Bank Shot', family: 'Delivery', field: 'weapon', value: 2, price: 35,
+    detail: 'A kinetic shot bounces between up to three enemies.',
+    diagram: 'M8 28l14-13 14 10L53 9m-8 2 8-2-2 8M22 12l3 3-3 3-3-3Zm14 10 3 3-3 3-3-3Z',
+  },
+  'splinter-pack': {
+    name: 'Splinter Pack', family: 'Defeat reaction', field: 'reaction', value: 'shards', price: 45,
+    detail: 'When a burning or chilled enemy falls, it sends out three piercing shards.',
+    diagram: 'M13 20 49 7l-8 7-8 1Zm0 0 40 0-10 4-8-3Zm0 0 36 13-11-1-6-5Z',
+  },
+});
+const partIds = Object.keys(PARTS);
+const procurementKey = `omarchy-game:${NAME}:procurement`;
+let procurement = FIXED_SEED ? { credits: PART_ECONOMY.sandbox, owned: [] } : readProcurement();
+let verifiedParts = procurement?.owned ?? [];
 const PROTOTYPE_SLOTS = 3;
 const CASCADE_KILL_GOAL = 25;
 const DISCIPLINE_GOALS = Object.freeze({ gravity: 20, thermal: 12, electrical: 15 });
@@ -988,15 +1123,15 @@ const RESEARCH_FILES = Object.freeze({
   },
   thermal: {
     label: 'Thermal', title: 'Contact Combustion',
-    goal: `Defeat ${DISCIPLINE_GOALS.thermal} chargers while they are burning.`,
-    effect: 'Living, burning enemies periodically ignite nearby enemies.',
+    goal: `Defeat ${DISCIPLINE_GOALS.thermal} chargers while they are burning. Cryo Fan cannot earn Thermal observations.`,
+    effect: 'Living, burning enemies periodically ignite nearby enemies. With Cryo Fan, chilled enemies spread chill instead.',
     from: 'Workplace Safety', subject: 'Re: keeping the fire to yourself',
     memo: 'The chargers have demonstrated a willingness to share. Safety is revising the induction video. Until then, please stop describing ignited personnel as “peer instructors.”',
   },
   electrical: {
     label: 'Electrical', title: 'Residual Voltage',
     goal: `Defeat ${DISCIPLINE_GOALS.electrical} enemies directly with lightning. Fit Fork Lightning in Engineer to get started.`,
-    effect: 'Expiring fire patches discharge lightning, with a brief cooldown between discharges.',
+    effect: 'Expiring fire patches discharge lightning. With Cryo Fan, thawing enemies discharge instead. Both have a brief cooldown.',
     from: 'Electrical Compliance', subject: 'A fire can outlive its paperwork',
     memo: 'We marked an extinguished patch “no longer a hazard.” It objected. The form now includes a box for “could still be lightning.”',
   },
@@ -1010,7 +1145,7 @@ const RESEARCH_FILES = Object.freeze({
 });
 const prototypeSlots = readPrototypeSlots(FIXED_SEED ? null : saved.get('custom-kits', null));
 const initialBuild = FIXED_SEED ? 0 : saved.get('kit', 0);
-let selectedBuild = Number.isInteger(initialBuild) && buildAt(initialBuild) ? initialBuild : 0;
+let selectedBuild = Number.isInteger(initialBuild) && buildAvailable(buildAt(initialBuild)) ? initialBuild : 0;
 let kit = buildAt(selectedBuild).weapon;
 let cascade = false;
 let research = 0;
@@ -1243,6 +1378,9 @@ function rangeMechFittings() {
   const heat = rangeEmber(tint.helio, .79), flare = rangeEmber(tint.red, .88);
   const coil = rangeEmber(rangeTone('blue', .83, .67), .94);
   const salvage = rangeEmber(rangeTone('green', .62, .57), .66);
+  const kinetic = rangeEmber(tint.kinetic, .93), frost = rangeEmber(tint.frost, 1.18);
+  const iceMetal = rangeSolid(rangeTone('blue', .54, .29), .31, .42);
+  const crystal = rangeEmber(rangeTone('magenta', .46, .82), .79);
   // Each fitting is baked once. The display and field rigs share its geometry and materials.
   const fitting = (pivot, ...parts) => {
     const group = new THREE.Group();
@@ -1256,20 +1394,43 @@ function rangeMechFittings() {
   const fork = s => [coil, [.11, .24, .39], [.76 + s * .157, 2.33, .105], 'bevel', [-.21, 0, s * -.17]];
   const heel = (pivot, s) => fitting(pivot,
     [coil, [.33, .25, .72], [s * .36, -.58, -.24], 'bevel', [.28, s * .39, s * .22]]);
+  const vent = (x, y, z, yaw) => [
+    [m.joint, [.32, .25, .68], [x, y, z], 'bevel', [0, yaw, 0]],
+    [iceMetal, [.30, .11, .56], [x, y + .12, z], 'bevel', [0, yaw, 0]],
+    ...[-.18, 0, .18].map(d => [frost, [.27, .061, .078],
+      [x + d * Math.sin(yaw), y + .183, z + d * Math.cos(yaw)], 'bevel', [0, yaw, 0]]),
+  ];
+  const tooth = (x, y, z, rake, size = 1) => [
+    [m.hem, [.15, .13, .41].map(n => n * size), [x, y, z], 'bevel', [-.23, rake, 0]],
+    [crystal, [.145, .17, .51].map(n => n * size), [x, y + .11, z + .052], 'gem', [-.22, rake, 0]],
+  ];
+  const bankMark = (y, z) => [-1, 1].map(s =>
+    [kinetic, [.085, .045, .32], [s * .102, y, z], 'bevel', [0, -s * .68, 0]]);
 
   return {
+    bank: fitting('gun',
+      [m.joint, [.62, .35, 1.23], [0, 0, .28]],
+      [m.plate, [.65, .14, .64], [0, .18, .04]],
+      [m.hem, [.79, .35, .49], [0, .03, .99]],
+      [m.black, [.49, .19, .11], [0, .018, 1.251]],
+      ...[-1, 1].map(s => [kinetic, [.13, .30, .34], [s * .315, .037, 1.15]]),
+      ...bankMark(.236, .86)),
     heat: [
       fitting('core',
         [m.joint, [.46, .29, .46], [-1.04, 1.365, .53], 'piston'],
         [m.amber, [.32, .085, .32], [-1.04, 1.526, .53], 'piston']),
       fitting('core',
         [m.joint, [.43, .20, .65], [-1.04, 1.34, .52]], heatBar(-1), heatBar(1)),
+      fitting('core', ...vent(-1.22, 1.51, .57, -.22), ...vent(-.86, 1.51, .68, .15)),
     ],
     discharge: [
       fitting('core',
         [m.joint, [.41, .156, .41], [.76, 2.23, .037], 'piston'],
         [m.bright, [.27, .075, .27], [.76, 2.32, .037], 'piston']),
       fitting('core', forkBase, fork(-1), fork(1)),
+      fitting('core',
+        [m.joint, [.63, .16, .49], [.81, 2.23, .085]],
+        ...tooth(.62, 2.35, .25, -.19), ...tooth(.81, 2.41, .30, 0), ...tooth(1, 2.35, .25, .19)),
     ],
     protocol: {
       gravity: fitting('core', crown,
@@ -1296,12 +1457,17 @@ function rangeMechFittings() {
       'reverse-rail': [fitting('gun',
         [m.joint, [.59, .29, .68], [.28, .07, -.48]],
         ...[.15, .43].map(x => [m.bright, [.18, .12, .59], [x, .24, -.55]]))],
+      'bank-shot': [fitting('gun',
+        [m.joint, [.48, .13, .48], [0, .287, .42]],
+        ...bankMark(.37, .36), ...bankMark(.37, .51))],
       'flare-trail': [fitting('core',
         [m.joint, [.34, .18, .53], [-1.25, 1.33, .48]],
         [flare, [.30, .25, .68], [-1.37, 1.46, .39], 'bevel', [.27, .44, -.29]])],
       splash: [fitting('core',
         [m.joint, [.63, .20, .40], [-1.06, 1.36, .70]],
         ...[-1, 1].map(s => [heat, [.24, .22, .58], [-1.06 + s * .20, 1.51, .83], 'bevel', [-.16, s * .32, 0]]))],
+      'cold-front': [fitting('core',
+        ...vent(-1.09, 1.97, -.49, -.49), ...vent(-.80, 1.97, -.63, -.24))],
       'third-arc': [fitting('core',
         [m.hem, [.25, .30, .36], [.76, 2.34, -.19]],
         [m.lamp, [.23, .15, .33], [.76, 2.52, -.21]])],
@@ -1310,12 +1476,15 @@ function rangeMechFittings() {
         [m.amber, [.92, .13, .84], [.88, 2.36, .037], 'piston'],
         [m.joint, [.49, .15, .46], [.88, 2.374, .037], 'piston'],
         [m.bright, [.21, .078, .21], [.88, 2.438, .037], 'piston'])],
+      splinter: [fitting('core',
+        [m.joint, [.57, .16, .34], [.83, 2.27, -.23]],
+        ...tooth(.67, 2.42, -.25, -.43, .84), ...tooth(1, 2.42, -.25, .43, .84))],
     },
   };
 }
 
 function rangeMountFittings(pivots, demo) {
-  const { heat, discharge, protocol, mods } = rangeArt.fittings;
+  const { bank, heat, discharge, protocol, mods } = rangeArt.fittings;
   const attach = ({ pivot, model }) => {
     const group = model.clone();
     group.visible = false;
@@ -1323,6 +1492,7 @@ function rangeMountFittings(pivots, demo) {
     return group;
   };
   return {
+    bank: attach(bank),
     heat: heat.map(attach),
     discharge: discharge.map(attach),
     protocol: Object.fromEntries(Object.entries(protocol).map(([id, fit]) => [id, attach(fit)])),
@@ -1330,13 +1500,15 @@ function rangeMountFittings(pivots, demo) {
   };
 }
 
-function rangeDressMech({ cell, fittings }, protocol) {
-  const { mat } = rangeArt, trail = usesTrail(), arc = usesArc();
+function rangeDressMech({ barrel, cell, fittings }, protocol) {
+  const { mat } = rangeArt, bank = kit === 2;
+  const heat = usesCryo() ? 2 : usesTrail() ? 1 : 0;
+  const discharge = usesShards() ? 2 : usesArc() ? 1 : 0;
+  barrel.visible = cell.visible = !bank;
+  fittings.bank.visible = bank;
   cell.material = kit === 1 ? mat.bright : mat.violet;
-  fittings.heat[0].visible = !trail;
-  fittings.heat[1].visible = trail;
-  fittings.discharge[0].visible = !arc;
-  fittings.discharge[1].visible = arc;
+  for (let i = 0; i < fittings.heat.length; i++) fittings.heat[i].visible = i === heat;
+  for (let i = 0; i < fittings.discharge.length; i++) fittings.discharge[i].visible = i === discharge;
   const crown = fittings.protocol[protocol];
   if (fittings.wornCrown !== crown) {
     if (fittings.wornCrown) fittings.wornCrown.visible = false;
@@ -1422,7 +1594,7 @@ function rangeMech(demo) {
     root.add(rangeStencil('EM–07', a.tint.pearl, .31, .09, [-.278, 1.35, .35], [0, -Math.PI / 2, 0]));
   }
   const fittings = rangeMountFittings({ core, gun, leftLeg: legs[0], rightLeg: legs[1] }, demo);
-  return { root, core, legs, gun, cell, fittings };
+  return { root, core, legs, gun, barrel, cell, fittings };
 }
 
 function rangeStage() {
@@ -1560,7 +1732,7 @@ const rangeFxFrag = `
       float halo=pow(max(0.,1.-abs(p.y)),3.);
       alpha=(core*.96+halo*.48)*envelope*life;
       white=core;
-    }else{
+    }else if(mode<5.5){
       float radius=.30+t*.62;
       float shock=band(r,radius,.082+life*.15);
       float inner=band(r,radius*.61,.052);
@@ -1568,6 +1740,29 @@ const rangeFxFrag = `
       float flash=exp(-r*4.)*pow(life,3.);
       alpha=(shock*.85+inner*.24+ray*shock*.43+flash*1.5)*life*edge;
       white=shock*.68+flash;
+    }else if(mode<6.5){
+      float fan=.17+.68*vUv.x;
+      float facets=band(fract(vUv.x*8.+p.y*2.4+seed),.47,.32);
+      float needle=band(p.y,sin(vUv.x*16.+seed)*fan*.41,fan*.20);
+      float vapor=1.-smoothstep(fan*.16,fan,abs(p.y));
+      float start=smoothstep(0.,.035,vUv.x), tip=1.-smoothstep(.77,1.,vUv.x);
+      alpha=(vapor*.39+needle*(.43+facets*.47))*start*tip*life;
+      white=needle*(.30+.55*facets);
+    }else if(mode<7.5){
+      float tail=smoothstep(0.,.21,vUv.x), tip=1.-smoothstep(.97,1.,vUv.x);
+      float lead=band(vUv.x,.96,.12), cut=band(fract(vUv.x*7.-t*.9),.52,.33);
+      float core=band(p.y,0.,.10+.23*lead), rim=band(p.y,0.,.42+.49*lead);
+      alpha=(core*(.67+.33*lead)+rim*(.20*cut+.42*lead))*tail*tip*life;
+      white=core*(.42+.56*lead);
+    }else{
+      float radius=.24+t*.70;
+      float face=cos(mod(a+.5235988,1.0471976)-.5235988);
+      float shell=band(r*face,radius,.024+life*.065);
+      float spikes=pow(.5+.5*cos(a*6.+seed),12.);
+      float crack=spikes*band(r,radius*.80,.27);
+      float flash=exp(-r*7.)*life;
+      alpha=(shell*.72+crack*.83+flash)*life*edge;
+      white=shell*.55+crack*.70+flash;
     }
     gl_FragColor=vec4(mix(tint,hot,clamp(white,0.,1.)),clamp(alpha,0.,1.));
     #include <colorspace_fragment>
@@ -1589,28 +1784,32 @@ function rangeEffect(parent, mode, color) {
 function rangeParticlePool() {
   const a = rangeArt, geo = new THREE.BufferGeometry(), capacity = 1800;
   const arrays = { position: new Float32Array(capacity * 3), pigment: new Float32Array(capacity * 3),
-    width: new Float32Array(capacity), alpha: new Float32Array(capacity) };
+    width: new Float32Array(capacity), alpha: new Float32Array(capacity), flake: new Float32Array(capacity) };
   for (const [name, arr] of Object.entries(arrays)) geo.setAttribute(
     name, new THREE.BufferAttribute(arr, name === 'position' || name === 'pigment' ? 3 : 1).setUsage(THREE.DynamicDrawUsage));
   const points = new THREE.Points(geo, new THREE.ShaderMaterial({
     uniforms: { px: { value: innerHeight * renderer.getPixelRatio() } },
     vertexShader: `
       attribute vec3 pigment;
-      attribute float width, alpha;
+      attribute float width, alpha, flake;
       uniform float px;
       varying vec4 light;
+      varying float crystal;
       void main(){
         vec4 mv=modelViewMatrix*vec4(position,1.);
         gl_Position=projectionMatrix*mv;
         gl_PointSize=clamp(width*px/max(1.,-mv.z),1.,52.);
         light=vec4(pigment,alpha);
+        crystal=flake;
       }`,
     fragmentShader: `
       varying vec4 light;
+      varying float crystal;
       void main(){
-        float d=length(gl_PointCoord-.5)*2.;
+        vec2 p=abs(gl_PointCoord-.5)*2.;
+        float d=mix(length(p),p.x+p.y,crystal);
         float glow=pow(max(0.,1.-d),2.);
-        float core=1.-smoothstep(.06,.47,d);
+        float core=1.-smoothstep(.06,mix(.47,.83,crystal),d);
         gl_FragColor=vec4(light.rgb*(1.+core*.7),light.a*(core*.76+glow*.55));
         #include <colorspace_fragment>
       }`,
@@ -1622,13 +1821,13 @@ function rangeParticlePool() {
   a.particles = { points, arrays, capacity };
 }
 
-function rangeSpark(x, y, z, size, color, alpha) {
+function rangeSpark(x, y, z, size, color, alpha, flake = 0) {
   const a = rangeArt, { arrays, capacity } = a.particles;
   if (alpha <= 0 || a.sparks >= capacity) return;
   const i = a.sparks++, j = i * 3;
   arrays.position[j] = x; arrays.position[j + 1] = y; arrays.position[j + 2] = z;
   arrays.pigment[j] = color.r; arrays.pigment[j + 1] = color.g; arrays.pigment[j + 2] = color.b;
-  arrays.width[i] = size; arrays.alpha[i] = alpha;
+  arrays.width[i] = size; arrays.alpha[i] = alpha; arrays.flake[i] = flake;
 }
 
 const RANGE_LOCATOR_SIZE = 2.67;
@@ -1690,6 +1889,8 @@ function rangeFitField(camera, { corners, centerY }, width, height, hudBottom) {
 function buildWorld() {
   const a = rangeArt;
   rangeAssets();
+  a.tint.frost = rangeTone('blue', .85, .79);
+  a.tint.kinetic = rangeTone('yellow', .92, .63);
   a.fov = camera.fov;
   a.fog = scene.fog;
   a.fogNear = scene.fog?.near;
@@ -1773,6 +1974,10 @@ function resizeWorld() {
   }
 }
 
+const RANGE_FX_TIME = { beam: .19, 'arc-segment': .27, chain: .60, hit: .32,
+  dash: .29, burst: .40, frost: .34, shard: .23 };
+const RANGE_SPLINTER_TINT = rangeTone('magenta', .65, .72);
+
 function fx(kind, x, z, r, x2, z2) {
   const a = rangeArt;
   if (!a.built) return;
@@ -1787,28 +1992,36 @@ function fx(kind, x, z, r, x2, z2) {
     return;
   }
   const effect = a.effects[a.effectCursor++ % a.effects.length];
-  const arc = kind === 'arc-segment';
-  const duration = { beam: .19, 'arc-segment': .27, chain: .60, hit: .32, dash: .29, burst: .40 }[kind] ?? .31;
+  const arc = kind === 'arc-segment', beam = kind === 'beam';
+  const frost = kind === 'frost', shard = kind === 'shard';
+  const coldBlast = frost || ((kind === 'chain' || kind === 'burst') && usesCryo());
   const u = effect.mesh.material.uniforms;
   effect.kind = kind;
   effect.seed = (a.effectCursor % 97) * 1.79;
   effect.size = Number.isFinite(r) && r > 0 ? r : 1;
   effect.x = x;
   effect.z = z;
-  effect.left = effect.max = duration;
+  effect.left = effect.max = RANGE_FX_TIME[kind] ?? .31;
+  effect.ray = (beam || arc || frost || shard) && Number.isFinite(x2) && Number.isFinite(z2);
   effect.mesh.position.set(x, .045, z);
   effect.mesh.rotation.set(-Math.PI / 2, 0, 0);
-  u.mode.value = 5;
-  u.tint.value = kind === 'hit' ? a.tint.red : kind === 'dash' ? a.tint.cold :
+  u.mode.value = coldBlast ? 8 : 5;
+  u.tint.value = coldBlast ? a.tint.frost : kind === 'hit' ? a.tint.red : kind === 'dash' ? a.tint.cold :
     kind === 'burst' ? a.tint.violet : a.tint.helio;
-  if ((kind === 'beam' || arc) && Number.isFinite(x2) && Number.isFinite(z2)) {
+  if (effect.ray) {
     const dx = x2 - x, dz = z2 - z, length = Math.hypot(dx, dz);
-    effect.mesh.position.set((x + x2) / 2, arc ? .69 : .94, (z + z2) / 2);
+    effect.dx = dx;
+    effect.dz = dz;
+    effect.mesh.position.set((x + x2) / 2, arc ? .69 : frost ? .58 : .94, (z + z2) / 2);
     effect.mesh.rotation.z = -Math.atan2(dz, dx);
-    effect.mesh.scale.set(Math.max(.05, length + (arc ? .09 : 0)), arc ? .33 : kit === 1 ? .82 : .52, 1);
-    u.mode.value = 4;
-    u.tint.value = arc ? a.tint.violet : kit === 1 ? a.tint.cold : a.tint.helio;
-    if (!arc) {
+    const width = frost ? effect.size * 2.9 : shard ? effect.size * 1.8 : arc ? .33 : kit === 1 ? .82 : .52;
+    effect.mesh.scale.set(Math.max(.05, length + (arc ? .09 : 0)), width, 1);
+    u.mode.value = frost ? 6 : shard ? 7 : 4;
+    // Splinter rays use .22; Bank Shot segments use .26.
+    u.tint.value = frost ? a.tint.frost : shard ? (r === .22 ? RANGE_SPLINTER_TINT : a.tint.kinetic) :
+      arc ? a.tint.violet : kit === 1 ? a.tint.cold : a.tint.helio;
+    // The Bank Shot muzzle follows the outgoing shot, not later bounces or a death shatter.
+    if (beam || (shard && kit === 2 && x === sim.p.x && z === sim.p.z)) {
       a.aim = Math.atan2(dx, dz);
       a.aimLeft = .27;
     }
@@ -1826,15 +2039,26 @@ function rangeDrawEffects(dt) {
     const t = 1 - e.left / e.max, left = 1 - t, u = e.mesh.material.uniforms;
     u.t.value = t;
     u.life.value = left;
-    if (u.mode.value !== 4) e.mesh.scale.setScalar(e.size * 2.35);
+    if (!e.ray) e.mesh.scale.setScalar(e.size * 2.35);
+    if (e.ray && (e.kind === 'frost' || e.kind === 'shard')) {
+      const frost = e.kind === 'frost', length = Math.hypot(e.dx, e.dz) || 1;
+      for (let i = 0; i < (frost ? 9 : 5); i++) {
+        const along = frost ? .09 + .86 * ((i * .31 + t * .33) % 1) : .76 + i * .057 + t * .07;
+        const scatter = Math.sin(e.seed + 2.4 * i) * (.14 + t * .49) * (frost ? along : 1);
+        rangeSpark(e.x + e.dx * along - e.dz / length * scatter, e.mesh.position.y + t * (frost ? -.26 : .28),
+          e.z + e.dz * along + e.dx / length * scatter, (.15 + i % 3 * .057) * (.68 + left),
+          i % 3 ? u.tint.value : a.tint.pearl, left * .91, frost ? 1 : 0);
+      }
+      continue;
+    }
     const count = e.kind === 'chain' ? 26 : e.kind === 'dash' ? 10 : e.kind === 'beam' ? 8 : 13;
     for (let i = 0; i < count; i++) {
       const spin = e.seed + i * 2.39996, delta = .38 + .62 * ((i * 17 % 23) / 23);
       const spread = (e.kind === 'beam' ? .80 : e.size) * delta * (.09 + t);
-      const x = u.mode.value === 4 ? e.mesh.position.x : e.x, z = u.mode.value === 4 ? e.mesh.position.z : e.z;
+      const x = e.ray ? e.mesh.position.x : e.x, z = e.ray ? e.mesh.position.z : e.z;
       const loft = .13 + Math.sin(t * 2.55) * delta * (e.kind === 'chain' ? 1.38 : .78);
       rangeSpark(x + Math.cos(spin) * spread, loft, z + Math.sin(spin) * spread,
-        (.13 + (i % 4) * .052) * (.45 + left), i % 4 ? u.tint.value : a.tint.pearl, left * .93);
+        (.13 + (i % 4) * .052) * (.45 + left), i % 4 ? u.tint.value : a.tint.pearl, left * .93, u.mode.value === 8 ? 1 : 0);
     }
   }
 }
@@ -1911,10 +2135,22 @@ function rangeDrawEnemies() {
       mesh.material.uniforms.t.value = sim.time;
       mesh.material.uniforms.life.value = .73 + .27 * Math.sin(sim.time * 20);
     }
-    if (e.burn > 0) for (let j = 0; j < 5; j++) {
-      const rise = (sim.time * 2.5 + j * .31 + i * .19) % 1;
-      rangeSpark(e.x + Math.sin(i + j * 4.17) * .47, body * .44 + rise * .85,
-        e.z + Math.cos(i + j * 2.9) * .58, .33 * (1 - rise * .65), a.tint.helio, 1 - rise);
+    if (e.chill > 0) {
+      const alpha = rangeClamp(e.chill * 4 + .18);
+      for (let j = 0; j < 8; j++) {
+        const angle = e.angle + j * RANGE_TAU / 8, outer = j % 2 === 0;
+        const radius = body * (outer ? .66 : .39);
+        const bob = Math.sin(sim.time * 3 + j * 1.82 + i) * .08;
+        rangeSpark(e.x + Math.sin(angle) * radius, body * (outer ? .25 : .76) + bob,
+          e.z + Math.cos(angle) * radius, body * (outer ? .26 : .21),
+          outer ? a.tint.frost : a.tint.pearl, alpha, 1);
+      }
+    } else if (e.burn > 0) {
+      for (let j = 0; j < 5; j++) {
+        const rise = (sim.time * 2.5 + j * .31 + i * .19) % 1;
+        rangeSpark(e.x + Math.sin(i + j * 4.17) * .47, body * .44 + rise * .85,
+          e.z + Math.cos(i + j * 2.9) * .58, .33 * (1 - rise * .65), a.tint.helio, 1 - rise);
+      }
     }
   }
   for (let i = warnings; i < a.warnings.length; i++) a.warnings[i].visible = false;
@@ -2000,14 +2236,25 @@ const fieldModCatalog = {
     note: 'The exclusion zone is now a moving estimate.' },
   rail: { id: 'reverse-rail', name: 'Double Entry', detail: 'Every rail shot also sends a shorter, weaker beam in the opposite direction.',
     note: 'Both ends of the ledger are now reconciled.' },
+  bank: { id: 'bank-shot', name: 'Additional Contact', detail: 'Each Bank Shot can hit one more enemy.',
+    note: 'Please obtain one more signature before returning the projectile.' },
   trail: { id: 'flare-trail', name: 'Forklift Flare', detail: 'Every third fire-trail patch leaves a smaller flare beside your route.',
     note: 'Please use the marked aisles.' },
   projector: { id: 'splash', name: 'Secondary Ignition', detail: 'Projected fire branches toward a second enemy near the impact.',
     note: 'The second ignition is covered by the original permit.' },
+  cryo: { id: 'cold-front', name: 'Rear Vent Clearance', detail: 'Cryo Fan also fires a shorter frost fan behind the first.',
+    note: 'The rear vent is no longer classified as a fixture.' },
   arc: { id: 'third-arc', name: 'Overtime Circuit', detail: 'Burning chargers arc to up to three nearby enemies when defeated.',
     note: 'The third contact qualifies as unpaid overtime.' },
   pulse: { id: 'wide-pulse', name: 'Blast Radius Waiver', detail: 'Burning chargers erupt in a larger pulse when defeated.',
     note: 'The recommended setback is no longer a recommendation.' },
+  shards: { id: 'splinter', name: 'Loose Parts Allowance', detail: 'Splinter Pack releases five piercing shards instead of three.',
+    note: 'Two additional pieces may be unaccounted for.' },
+};
+const coldFieldModDetails = {
+  'dash-arc': 'Starting a dash shocks and chills up to two nearby enemies.',
+  'third-arc': 'Chilled chargers arc to up to three nearby enemies when defeated.',
+  'wide-pulse': 'Chilled chargers erupt in a larger frost pulse when defeated.',
 };
 const fieldMods = [];
 let fieldOffer = null;
@@ -2037,14 +2284,22 @@ function resetCombat() {
   Object.assign(combatTrail, { x: sim.p.x, z: sim.p.z, toNext: 0, footprints: 0 });
 }
 
+function eligibleFieldMods() {
+  const catalog = fieldModCatalog;
+  const mods = [...catalog.universal, [catalog.gravity, catalog.rail, catalog.bank][kit],
+    usesCryo() ? catalog.cryo : usesTrail() ? catalog.trail : catalog.projector,
+    usesShards() ? catalog.shards : usesArc() ? catalog.arc : catalog.pulse];
+  return usesCryo() ? mods.map(mod => {
+    const detail = coldFieldModDetails[mod.id];
+    return detail ? { ...mod, detail } : mod;
+  }) : mods;
+}
+
 function combatOffer() {
   const wave = combat.wave + 1;
   const choices = [];
   if (wave <= combatWaves.length) {
-    const catalog = fieldModCatalog;
-    const available = [...catalog.universal, kit === 0 ? catalog.gravity : catalog.rail,
-      usesTrail() ? catalog.trail : catalog.projector, usesArc() ? catalog.arc : catalog.pulse]
-      .filter(mod => !combatHasMod(mod.id));
+    const available = eligibleFieldMods().filter(mod => !combatHasMod(mod.id));
     // Reuse the latest spawn stride draw without advancing the spawn RNG.
     let seed = (combat.offerEntropy ^ Math.imul(wave, 0x9e3779b9)) >>> 0;
     while (choices.length < 3 && available.length) {
@@ -2154,18 +2409,25 @@ function combatDamage(e, damage, arc = false) {
   // Attribute the lethal hit before a later shot or death effect changes the wells.
   if (sim.zones.some(zone => zone.kind === 'gravity' && zone.life > 0 &&
     combatDist2(e.x, e.z, zone.x, zone.z) < zone.r ** 2)) observations.gravity++;
-  if (e.charger && e.burn > 0) observations.thermal++;
+  if (e.charger && e.burn > 0 && !usesCryo()) observations.thermal++;
   if (arc) observations.electrical++;
   return true;
 }
 
+function combatMark(e, cold, duration) {
+  if (cold) e.chill = Math.max(e.chill ?? 0, duration);
+  else e.burn = Math.max(e.burn, duration);
+}
+
 function combatPulse(x, z, r, damage) {
+  const cold = usesCryo();
   fx('chain', x, z, r);
   let kills = 0;
   for (const e of sim.enemies) {
     const d2 = combatDist2(x, z, e.x, e.z);
     if (e.hp <= 0 || d2 > r * r) continue;
-    e.burn = Math.max(e.burn, 1.35);
+    combatMark(e, cold, 1.35);
+    if (cold) fx('frost', x, z, 0.25, e.x, e.z);
     if (combatDamage(e, damage)) kills++;
   }
   return kills;
@@ -2218,34 +2480,38 @@ function combatTrailCollapse(zone) {
   }
 }
 
-function combatSpreadHeat() {
+function combatSpreadMark() {
   if (sim.time < combat.nextHeat) return;
   combat.nextHeat = sim.time + 0.55;
+  const cold = usesCryo();
+  const mark = cold ? 'chill' : 'burn';
+  const spreadAt = cold ? 'chilledAt' : 'ignitedAt';
   let spread = false;
   for (const source of sim.enemies) {
-    // Newly ignited enemies can spread fire on the next beat, not this one.
-    if (source.hp <= 0 || source.burn <= 0 || source.ignitedAt === sim.time) continue;
+    // Neighbors marked by this spread can relay it on the next beat, not this one.
+    if (source.hp <= 0 || !(source[mark] > 0) || source[spreadAt] === sim.time) continue;
     let neighbor, nearest = 2.25 ** 2;
     for (const e of sim.enemies) {
-      if (e.hp <= 0 || e.burn > 0) continue;
+      if (e.hp <= 0 || e[mark] > 0) continue;
       const d2 = combatDist2(e.x, e.z, source.x, source.z);
       if (d2 >= nearest) continue;
       neighbor = e;
       nearest = d2;
     }
     if (!neighbor) continue;
-    neighbor.burn = 1.35;
-    neighbor.ignitedAt = sim.time;
-    fx('chain', neighbor.x, neighbor.z, 0.85);
+    neighbor[mark] = 1.35;
+    neighbor[spreadAt] = sim.time;
+    if (cold) fx('frost', source.x, source.z, 0.19, neighbor.x, neighbor.z);
+    else fx('chain', neighbor.x, neighbor.z, 0.85);
     spread = true;
   }
   if (spread) sound(208, 0.12, 'triangle', 83, 0.065);
 }
 
-function combatArc(x, z, contacts = 2) {
+function combatArc(x, z, contacts = 2, source = null) {
   const targets = [];
   for (const e of sim.enemies) {
-    if (e.hp <= 0) continue;
+    if (e.hp <= 0 || e === source) continue;
     const d2 = combatDist2(x, z, e.x, e.z);
     if (d2 > 5 ** 2) continue;
     const closer = targets.findIndex(target => d2 < target.d2);
@@ -2253,10 +2519,11 @@ function combatArc(x, z, contacts = 2) {
     else if (targets.length < contacts) targets.push({ e, d2 });
     if (targets.length > contacts) targets.pop();
   }
+  const cold = usesCryo();
   let kills = 0;
   for (const { e, d2 } of targets) {
     fx('arc', x, z, 0.36, e.x, e.z);
-    e.burn = Math.max(e.burn, 1.35);
+    combatMark(e, cold, 1.35);
     if (combatDamage(e, 1.10, true)) kills++;
     else if (activeProtocol === 'fusion' && d2 > 0) {
       const pull = Math.min(1, 1.35 / Math.sqrt(d2));
@@ -2317,6 +2584,49 @@ function combatRail(ax, az, length, damage) {
   }
 }
 
+function combatNearest(x, z, limit = Infinity, excluded) {
+  let enemy, distance = limit ** 2;
+  for (const e of sim.enemies) {
+    if (e.hp <= 0 || excluded?.has(e)) continue;
+    const d2 = combatDist2(x, z, e.x, e.z);
+    if (d2 < distance) { enemy = e; distance = d2; }
+  }
+  return { enemy, distance };
+}
+
+function combatBankShot(first) {
+  let { x, z } = sim.p;
+  let target = first;
+  const struck = new Set();
+  const contacts = combatHasMod('bank-shot') ? 4 : 3;
+  for (let hit = 0; target && hit < contacts; hit++) {
+    fx('shard', x, z, 0.26, target.x, target.z);
+    combatDamage(target, 1.50 - hit * 0.14);
+    struck.add(target);
+    ({ x, z } = target);
+    if (hit + 1 < contacts) target = combatNearest(x, z, 4.8, struck).enemy;
+  }
+  combat.special = 0.82;
+  sound(365, 0.11, 'triangle', 115, 0.09);
+  shake = Math.max(shake, 0.10);
+}
+
+function combatCryoFan(x, z, angle, length, damage) {
+  for (const offset of [-0.40, 0, 0.40]) {
+    const ray = angle + offset;
+    fx('frost', x, z, 0.32, x + Math.sin(ray) * length, z + Math.cos(ray) * length);
+  }
+  const ax = Math.sin(angle), az = Math.cos(angle), minDot = Math.cos(0.58);
+  for (const e of sim.enemies) {
+    if (e.hp <= 0) continue;
+    const dx = e.x - x, dz = e.z - z, d2 = dx * dx + dz * dz;
+    const along = dx * ax + dz * az;
+    if (d2 > length ** 2 || along < 0 || along ** 2 < d2 * minDot ** 2) continue;
+    combatMark(e, true, 1.68);
+    combatDamage(e, damage);
+  }
+}
+
 function combatBranchFire(target) {
   let branch, nearest = 5 ** 2;
   for (const e of sim.enemies) {
@@ -2336,16 +2646,19 @@ function combatBranchFire(target) {
 
 function combatWeapons(dt) {
   const p = sim.p;
-  const trail = usesTrail();
+  const cold = usesCryo(), trail = usesTrail();
   if (trail) combatLayTrail();
   else combat.fire -= dt;
   combat.special -= dt;
   if ((trail || combat.fire > 0) && combat.special > 0) return;
-  let closest, best = Infinity;
-  for (const e of sim.enemies) {
-    if (e.hp <= 0) continue;
-    const d2 = combatDist2(p.x, p.z, e.x, e.z);
-    if (d2 < best) { closest = e; best = d2; }
+  let { enemy: closest, distance: best } = combatNearest(p.x, p.z);
+  if (cold && closest && combat.fire <= 0 && best <= 10 ** 2) {
+    const angle = Math.atan2(closest.x - p.x, closest.z - p.z);
+    combatCryoFan(p.x, p.z, angle, 10, 0.84);
+    if (combatHasMod('cold-front')) combatCryoFan(p.x, p.z, angle + Math.PI, 7.5, 0.62);
+    combat.fire = 0.84;
+    sound(575, 0.16, 'triangle', 220, 0.08);
+    if (closest.hp <= 0) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z));
   }
   if (!closest) return;
 
@@ -2371,6 +2684,8 @@ function combatWeapons(dt) {
       combat.special = 2.9;
       sound(165, 0.25, 'sine', 35, 0.13);
       shake = Math.max(shake, 0.20);
+    } else if (kit === 2) {
+      combatBankShot(closest);
     } else {
       const angle = Math.atan2(closest.x - p.x, closest.z - p.z);
       const ax = Math.sin(angle), az = Math.cos(angle);
@@ -2384,7 +2699,7 @@ function combatWeapons(dt) {
       shake = Math.max(shake, 0.12);
     }
   }
-  if (!trail && combat.fire <= 0 && best <= 14 ** 2) {
+  if (!cold && !trail && combat.fire <= 0 && best <= 14 ** 2) {
     const well = sim.zones.find(z => z.kind === 'gravity' && !z.auxiliary && combatDist2(p.x, p.z, z.x, z.z) <= 14 ** 2 &&
       sim.enemies.some(e => e.hp > 0 && combatDist2(e.x, e.z, z.x, z.z) < z.r * z.r));
     const target = well && (best > 5 ** 2 || combatDist2(closest.x, closest.z, well.x, well.z) < well.r ** 2) ? well : closest;
@@ -2404,6 +2719,8 @@ function combatWeapons(dt) {
 
 function combatMoveEnemies(dt, wave) {
   const p = sim.p;
+  const cold = usesCryo();
+  const thawed = cold && activeProtocol === 'electrical' ? [] : null;
   for (const e of sim.enemies) e.sx = e.sz = 0;
   for (let i = 0; i < sim.enemies.length; i++) {
     const a = sim.enemies[i];
@@ -2441,7 +2758,8 @@ function combatMoveEnemies(dt, wave) {
       }
     }
     e.warning = e.phase === 'tell';
-    const speed = e.phase === 'charge' ? 13.7 : e.phase === 'pursue' ? wave.speed * e.stride * (e.charger ? 0.86 : 1) : 0;
+    let speed = e.phase === 'charge' ? 13.7 : e.phase === 'pursue' ? wave.speed * e.stride * (e.charger ? 0.86 : 1) : 0;
+    if (cold && e.chill > 0) speed *= 0.54;
     let vx = Math.sin(e.angle) * speed, vz = Math.cos(e.angle) * speed;
     const separation = e.phase === 'charge' ? 0.15 : 1;
     vx += combatClamp(e.sx, 3) * separation;
@@ -2456,23 +2774,61 @@ function combatMoveEnemies(dt, wave) {
     }
     e.x = combatClamp(e.x + vx * dt, 16);
     e.z = combatClamp(e.z + vz * dt, 9);
-    e.burn = Math.max(0, e.burn - dt);
-    if (sim.zones.some(z => z.kind === 'fire' && combatDist2(e.x, e.z, z.x, z.z) < z.r * z.r)) {
-      e.burn = Math.max(e.burn, 1.0);
-      combatDamage(e, 2.15 * dt);
-    } else if (e.burn > 0) {
-      combatDamage(e, 0.46 * dt);
+    if (cold) {
+      if (e.chill > 0) {
+        e.chill = Math.max(0, e.chill - dt);
+        if (e.chill === 0) thawed?.push(e);
+      }
+    } else {
+      e.burn = Math.max(0, e.burn - dt);
+      if (sim.zones.some(z => z.kind === 'fire' && combatDist2(e.x, e.z, z.x, z.z) < z.r * z.r)) {
+        e.burn = Math.max(e.burn, 1.0);
+        combatDamage(e, 2.15 * dt);
+      } else if (e.burn > 0) {
+        combatDamage(e, 0.46 * dt);
+      }
+    }
+  }
+  if (thawed && sim.time >= combat.nextDischarge) {
+    for (const e of thawed) {
+      if (!combatArc(e.x, e.z, 1, e).fired) continue;
+      combat.nextDischarge = sim.time + 0.50;
+      sound(540, 0.13, 'sawtooth', 830, 0.070);
+      break;
     }
   }
 }
 
+function combatSplinter(source, count) {
+  const target = combatNearest(source.x, source.z, 7).enemy;
+  const angle = target ? Math.atan2(target.x - source.x, target.z - source.z) : source.angle;
+  const length = 7;
+  const struck = new Set();
+  let kills = 0;
+  for (let i = 0; i < count; i++) {
+    const ray = angle + i * Math.PI * 2 / count;
+    const ax = Math.sin(ray), az = Math.cos(ray);
+    fx('shard', source.x, source.z, 0.22, source.x + ax * length, source.z + az * length);
+    for (const e of sim.enemies) {
+      if (e.hp <= 0 || struck.has(e)) continue;
+      const dx = e.x - source.x, dz = e.z - source.z;
+      const along = dx * ax + dz * az;
+      if (along < 0 || along > length || Math.abs(dx * az - dz * ax) >= 0.62) continue;
+      struck.add(e);
+      if (combatDamage(e, 1.10)) kills++;
+    }
+  }
+  return kills;
+}
+
 function combatDeaths() {
-  const arc = usesArc();
+  const cold = usesCryo(), arc = usesArc(), shards = usesShards();
   const salvage = combatHasMod('salvage');
   const thirdArc = arc && combatHasMod('third-arc');
   const widePulse = !arc && combatHasMod('wide-pulse');
+  const shardCount = shards && combatHasMod('splinter') ? 5 : 3;
   let deaths = 0, blasts = 0, pending;
-  // Resolve each new batch until no death effect has killed another burning enemy.
+  // Resolve each new batch until no death effect has killed another enemy.
   do {
     pending = sim.enemies.filter(e => e.hp <= 0 && !e.dead);
     for (const e of pending) {
@@ -2485,11 +2841,14 @@ function combatDeaths() {
         combat.nextSalvage = sim.time + 2;
         sound(195, 0.22, 'sine', 68, 0.085);
       }
-      if (e.burn <= 0) continue;
+      if (!(cold ? e.chill > 0 : e.burn > 0)) continue;
       if (arc) {
         const { kills, fired } = combatArc(e.x, e.z, e.charger && thirdArc ? 3 : 2);
         sim.chains += kills;
         if (fired) blasts++;
+      } else if (shards) {
+        sim.chains += combatSplinter(e, shardCount);
+        blasts++;
       } else {
         blasts++;
         sim.chains += combatPulse(e.x, e.z, e.charger && widePulse ? 3.35 : 2.25, 0.83);
@@ -2502,6 +2861,7 @@ function combatDeaths() {
   }
   if (blasts) {
     if (arc) sound(490, 0.16, 'sawtooth', 910, Math.min(0.045 + blasts * 0.012, 0.12));
+    else if (shards) sound(340, 0.13, 'triangle', 110, Math.min(0.055 + blasts * 0.013, 0.13));
     else noise(0.12, Math.min(0.04 + blasts * 0.018, 0.17), 1100);
     shake = Math.max(shake, Math.min(0.10 + blasts * 0.05, 0.45));
   } else sound(190, 0.055, 'triangle', 65, 0.045);
@@ -2546,7 +2906,7 @@ function stepCombat(dt) {
   combatMovePlayer(dt);
   combatWeapons(dt);
   combatMoveEnemies(dt, wave);
-  if (activeProtocol === 'thermal') combatSpreadHeat();
+  if (activeProtocol === 'thermal') combatSpreadMark();
   combatDeaths();
 
   const p = sim.p;
@@ -2575,13 +2935,107 @@ function inventionName(value) {
   return value.replace(/[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu, '').trim().slice(0, 32).toWellFormed().trimEnd();
 }
 
+function readProcurement() {
+  try {
+    const raw = localStorage.getItem(procurementKey);
+    if (raw === null) return { credits: 0, owned: [] };
+    const value = JSON.parse(raw);
+    if (Number.isSafeInteger(value?.credits) && value.credits >= 0 && Array.isArray(value.owned)
+      && value.owned.every(id => typeof id === 'string' && Object.hasOwn(PARTS, id))
+      && new Set(value.owned).size === value.owned.length) {
+      return { credits: value.credits, owned: value.owned };
+    }
+    console.warn('Parts credits: invalid procurement data. The stored record was left untouched.');
+  } catch {
+    console.warn('Parts credits: could not read procurement data.');
+  }
+  return null;
+}
+
+function rememberProcurement(record) {
+  procurement = record;
+  if (record) verifiedParts = record.owned;
+}
+
+function syncProcurement() {
+  if (!FIXED_SEED) rememberProcurement(readProcurement());
+}
+
+async function transactProcurement(operation) {
+  function apply() {
+    const wallet = FIXED_SEED ? procurement : readProcurement();
+    rememberProcurement(wallet);
+    if (!wallet) return { outcome: 'unavailable' };
+
+    const result = operation(wallet);
+    if (typeof result === 'string') return { outcome: result };
+    try {
+      if (!FIXED_SEED) localStorage.setItem(procurementKey, JSON.stringify(result));
+      rememberProcurement(result);
+      return { outcome: 'ok', wallet: result };
+    } catch {
+      console.warn('Parts credits: procurement write failed. No change was applied.');
+      return { outcome: 'unavailable' };
+    }
+  }
+  if (FIXED_SEED) return apply();
+  // Read inside the same-origin lock, so an older window never spends or
+  // awards against a cached balance. Do not fall back to an unlocked write.
+  try {
+    return await navigator.locks.request(procurementKey, apply);
+  } catch {
+    console.warn('Parts credits: could not lock procurement data. No change was applied.');
+    return { outcome: 'unavailable' };
+  }
+}
+
+function buyPart(wallet, id) {
+  if (!Object.hasOwn(PARTS, id)) return 'unavailable';
+  if (wallet.owned.includes(id)) return 'owned';
+  const { price } = PARTS[id];
+  if (price > wallet.credits) return 'insufficient';
+  return { credits: wallet.credits - price, owned: [...wallet.owned, id] };
+}
+
+function creditAward(kills, completedWaves, extracted) {
+  const killsCredit = Math.floor(kills / PART_ECONOMY.killsPerCredit);
+  const waveCredit = completedWaves * PART_ECONOMY.wave;
+  const extractionCredit = extracted ? PART_ECONOMY.extraction : 0;
+  return { killsCredit, waveCredit, extractionCredit, total: killsCredit + waveCredit + extractionCredit };
+}
+
+function creditText(amount) {
+  return `${amount.toLocaleString('en-US')} ${amount === 1 ? 'credit' : 'credits'}`;
+}
+
+function creditRateCopy() {
+  return `Finished tests pay 1 credit per ${PART_ECONOMY.killsPerCredit} kills and ${PART_ECONOMY.wave} per completed wave, even on hull failure. Extraction adds ${PART_ECONOMY.extraction}.`;
+}
+
 function readPrototypeSlots(value) {
   return Array.from({ length: PROTOTYPE_SLOTS }, (_, index) => {
     const record = Array.isArray(value) ? value[index] : null;
     const name = inventionName(record?.name);
-    if (!name || (record.weapon !== 0 && record.weapon !== 1)
-      || typeof record.trail !== 'boolean' || typeof record.arc !== 'boolean') return null;
-    return { name, weapon: record.weapon, trail: record.trail, arc: record.arc };
+    if (!name) return null;
+    const { weapon } = record;
+    let { payload, reaction } = record;
+    if (!Object.hasOwn(record, 'payload') && !Object.hasOwn(record, 'reaction')
+      && typeof record.trail === 'boolean' && typeof record.arc === 'boolean'
+      && (weapon === 0 || weapon === 1)) {
+      payload = record.trail ? 'trail' : 'pool';
+      reaction = record.arc ? 'arc' : 'blast';
+    }
+    if (![0, 1, PARTS['bank-shot'].value].includes(weapon)
+      || !['pool', 'trail', PARTS['cryo-fan'].value].includes(payload)
+      || !['blast', 'arc', PARTS['splinter-pack'].value].includes(reaction)) return null;
+    return { name, weapon, payload, reaction };
+  });
+}
+
+function buildAvailable(build) {
+  return Boolean(build) && partIds.every(id => {
+    const { field, value } = PARTS[id];
+    return build[field] !== value || verifiedParts.includes(id);
   });
 }
 
@@ -2589,19 +3043,21 @@ function buildAt(index) {
   return index < LAB_KITS.length ? LAB_KITS[index] : prototypeSlots[index - LAB_KITS.length];
 }
 
-function usesTrail() { return buildAt(selectedBuild).trail; }
-function usesArc() { return buildAt(selectedBuild).arc; }
+function usesTrail() { return buildAt(selectedBuild).payload === 'trail'; }
+function usesArc() { return buildAt(selectedBuild).reaction === 'arc'; }
+function usesCryo() { return buildAt(selectedBuild).payload === PARTS['cryo-fan'].value; }
+function usesShards() { return buildAt(selectedBuild).reaction === PARTS['splinter-pack'].value; }
 
 function recipeText(build) {
   return [
-    build.weapon === 0 ? 'Gravity well' : 'Piercing rail',
-    build.trail ? 'Fire trail' : 'Fire pools',
-    build.arc ? 'Fork lightning' : 'Death blast',
+    build.weapon === 0 ? 'Gravity well' : build.weapon === 1 ? 'Piercing rail' : PARTS['bank-shot'].name,
+    build.payload === 'trail' ? 'Fire trail' : build.payload === 'pool' ? 'Fire pools' : PARTS['cryo-fan'].name,
+    build.reaction === 'arc' ? 'Fork lightning' : build.reaction === 'blast' ? 'Death blast' : PARTS['splinter-pack'].name,
   ].join(' · ');
 }
 
 function availableBuilds() {
-  return [...LAB_KITS, ...prototypeSlots].flatMap((build, index) => build ? [index] : []);
+  return [...LAB_KITS, ...prototypeSlots].flatMap((build, index) => buildAvailable(build) ? [index] : []);
 }
 
 function paintKit() {
@@ -2614,6 +3070,7 @@ function paintKit() {
 }
 
 function selectBuild(index) {
+  if (!buildAvailable(buildAt(index))) return;
   selectedBuild = index;
   kit = buildAt(index).weapon;
   if (!FIXED_SEED) saved.set('kit', selectedBuild);
@@ -2623,7 +3080,7 @@ function selectBuild(index) {
 function shiftKit(direction) {
   const available = availableBuilds();
   const position = available.indexOf(selectedBuild);
-  selectBuild(available[(position + direction + available.length) % available.length]);
+  selectBuild(position === -1 ? available[0] : available[(position + direction + available.length) % available.length]);
 }
 
 const bench = $('engineering-bench');
@@ -2638,13 +3095,18 @@ let openLabModal = null;
 let benchSource = null;
 let benchOriginal = null;
 let benchPending = null;
+let pendingPart = null;
+let purchaseInFlight = false;
+const catalogStock = $('catalog-stock');
+const catalogConfirm = $('catalog-confirm');
+const catalogBuy = $('catalog-buy');
 
 function benchRecipe() {
   return {
     name: inventionName(benchName.value),
     weapon: Number(benchForm.elements.weapon.value),
-    trail: benchForm.elements.heat.value === 'trail',
-    arc: benchForm.elements.reaction.value === 'arc',
+    payload: benchForm.elements.payload.value,
+    reaction: benchForm.elements.reaction.value,
   };
 }
 
@@ -2652,23 +3114,199 @@ function paintBenchPreview() {
   const recipe = benchRecipe();
   const preview = $('bench-preview');
   preview.dataset.weapon = recipe.weapon;
-  preview.dataset.trail = recipe.trail;
-  preview.dataset.arc = recipe.arc;
+  preview.dataset.payload = recipe.payload;
+  preview.dataset.reaction = recipe.reaction;
+  const trail = recipe.payload === 'trail';
+  const cryo = recipe.payload === PARTS['cryo-fan'].value;
+  const mark = cryo ? 'chilled' : 'burning';
+  const apply = cryo ? 'chill' : 'ignite';
+  $('bench-reaction-legend').textContent = `When a ${mark} enemy falls`;
   const delivery = recipe.weapon === 1 ? 'Rails pierce enemies in a line.'
-    : recipe.trail ? 'Wells bunch enemies and ignite them on collapse.' : 'Wells bunch enemies together.';
-  const heat = recipe.trail ? 'Moving leaves fire behind you.'
+    : recipe.weapon === PARTS['bank-shot'].value ? 'The kinetic shot bounces between up to three enemies.'
+    : trail ? 'Wells bunch enemies and ignite them on collapse.' : 'Wells bunch enemies together.';
+  const heat = cryo ? 'Directional bursts damage, slow and chill nearby enemies.'
+    : trail ? 'Moving leaves fire behind you.'
     : recipe.weapon === 0 ? 'Fire pools can ignite the cluster.' : 'Fire pools ignite enemies at the target.';
-  const reaction = recipe.arc ? 'Burning defeats shock and ignite up to two nearby enemies.'
-    : 'Burning defeats blast and ignite nearby enemies.';
+  const reaction = recipe.reaction === 'arc' ? `Defeated ${mark} enemies shock and ${apply} up to two nearby enemies.`
+    : recipe.reaction === PARTS['splinter-pack'].value ? `Defeated ${mark} enemies send out three piercing shards.`
+    : `Defeated ${mark} enemies blast and ${apply} nearby enemies.`;
   $('bench-preview-text').textContent = `${delivery} ${heat} ${reaction}`;
 }
 
-function paintBenchSlots() {
+function buildCatalog() {
+  catalogStock.replaceChildren(...partIds.map(id => {
+    const part = PARTS[id];
+    const row = fieldText('article', '', 'catalog-part');
+    row.dataset.partId = id;
+    const svgNS = 'http://www.w3.org/2000/svg';
+    const diagram = document.createElementNS(svgNS, 'svg');
+    diagram.classList.add('catalog-diagram');
+    diagram.setAttribute('viewBox', '0 0 62 40');
+    diagram.setAttribute('aria-hidden', 'true');
+    const path = document.createElementNS(svgNS, 'path');
+    path.setAttribute('d', part.diagram);
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1.15');
+    path.setAttribute('fill', 'none');
+    diagram.append(path);
+    const copy = fieldText('div', '', 'catalog-copy');
+    const title = fieldText('h3', part.name);
+    title.id = `part-${id}-title`;
+    const detail = fieldText('p', part.detail);
+    detail.id = `part-${id}-detail`;
+    copy.append(fieldText('span', part.family, 'label'), title, detail);
+    row.setAttribute('aria-labelledby', title.id);
+    const controls = fieldText('div', '', 'catalog-action');
+    const price = fieldText('strong', '');
+    price.id = `part-${id}-price`;
+    const button = fieldText('button', '');
+    button.type = 'button';
+    button.dataset.partAction = id;
+    button.setAttribute('aria-describedby', `${price.id} ${detail.id}`);
+    controls.append(price, button);
+    row.append(diagram, copy, controls);
+    return row;
+  }));
+}
+
+function partActionButton(id) {
+  return catalogStock.querySelector(`[data-part-action="${id}"]`);
+}
+
+function paintCatalog() {
+  readout('bench-balance', procurement ? `${creditText(procurement.credits)}${FIXED_SEED ? ' · sandbox' : ''}` : 'Balance unavailable');
+  $('catalog-unavailable').hidden = Boolean(procurement);
+  const credits = procurement?.credits;
+  for (const id of partIds) {
+    const { name, price } = PARTS[id];
+    const owned = verifiedParts.includes(id);
+    const option = bench.querySelector(`[data-owned-option="${id}"]`);
+    const radio = option.querySelector('input');
+    option.hidden = !owned && !radio.checked;
+    radio.disabled = !owned;
+    const button = partActionButton(id);
+    const cost = $(`part-${id}-price`);
+    const label = owned ? 'Fit' : 'Review purchase';
+    button.textContent = owned ? `Fit ${name}` : label;
+    button.setAttribute('aria-label', owned ? button.textContent : `${label}: ${name}`);
+    button.setAttribute('aria-disabled', String(purchaseInFlight || !owned && (pendingPart === id || credits === undefined || credits < price)));
+    cost.textContent = owned ? 'Owned'
+      : `${creditText(price)}${credits !== undefined && credits < price ? ` · ${creditText(price - credits)} short` : ''}`;
+  }
+  if (pendingPart) {
+    const { name, price } = PARTS[pendingPart];
+    const canBuy = credits !== undefined && credits >= price && !verifiedParts.includes(pendingPart);
+    const after = canBuy ? `${creditText(credits - price)} left. ` : '';
+    $('catalog-confirm-text').textContent = `Buy ${name} for ${creditText(price)}? ${after}${FIXED_SEED ? 'Sandbox only.' : 'Keep this part permanently.'}`;
+    catalogBuy.textContent = purchaseInFlight ? 'Buying…' : `Buy ${name}`;
+    catalogBuy.setAttribute('aria-disabled', String(purchaseInFlight || !canBuy));
+    $('catalog-cancel').setAttribute('aria-disabled', String(purchaseInFlight));
+  }
+}
+
+function dismissPurchase(restoreFocus = true) {
+  const id = pendingPart;
+  pendingPart = null;
+  catalogConfirm.hidden = true;
+  paintCatalog();
+  if (restoreFocus && id) partActionButton(id).focus();
+}
+
+function showBenchView(catalog) {
+  dismissPurchase(false);
+  if (catalog) syncProcurement();
+  $('bench-build').hidden = $('bench-footer').hidden = catalog;
+  $('bench-catalog').hidden = $('catalog-footer').hidden = !catalog;
+  $('bench-build-toggle').setAttribute('aria-pressed', String(!catalog));
+  $('bench-catalog-toggle').setAttribute('aria-pressed', String(catalog));
+  $('bench-save').disabled = catalog;
+  bench.querySelector('.bench-work').scrollTop = 0;
+  paintCatalog();
+}
+
+function inspectPart(id) {
+  if (purchaseInFlight) return;
+  const part = PARTS[id];
+  if (verifiedParts.includes(id)) {
+    showBenchView(false);
+    benchForm.elements[part.field].value = String(part.value);
+    benchPending = null;
+    paintBenchPreview();
+    paintBenchActions();
+    $('bench-status').textContent = `${part.name} fitted. Save & select to use this build in your next test.`;
+    bench.querySelector(`[data-owned-option="${id}"] input`).focus();
+    return;
+  }
+  if (partActionButton(id).getAttribute('aria-disabled') === 'true') return;
+  pendingPart = id;
+  $('catalog-status').textContent = '';
+  catalogConfirm.hidden = false;
+  partActionButton(id).closest('.catalog-part').append(catalogConfirm);
+  paintCatalog();
+  $('catalog-cancel').focus();
+}
+
+async function confirmPurchase() {
+  if (purchaseInFlight || !pendingPart || catalogBuy.getAttribute('aria-disabled') === 'true') return;
+  const id = pendingPart;
+  const { name } = PARTS[id];
+  purchaseInFlight = true;
+  paintCatalog();
+  const { outcome } = await transactProcurement(wallet => buyPart(wallet, id));
+  purchaseInFlight = false;
+  const showingCatalog = pendingPart === id && openLabModal?.dialog === bench && !$('bench-catalog').hidden;
+  dismissPurchase(showingCatalog);
+  $('catalog-status').textContent = outcome === 'ok'
+    ? `${name} purchased. Fit it to this draft whenever you’re ready.`
+    : outcome === 'owned' ? `${name} is already owned. No credits spent.`
+    : outcome === 'insufficient' ? 'Not enough credits. No credits spent.'
+    : 'Purchase could not be saved. No credits spent.';
+  paintBenchSlotLabels();
+}
+
+function bindCatalog() {
+  buildCatalog();
+  $('catalog-count').textContent = `${partIds.length} parts`;
+  $('parts-help').textContent = `${creditRateCopy()} Spend credits in Engineer’s Parts catalog. Owned parts can be fitted to any prototype.`;
+  $('catalog-intro').textContent = `${creditRateCopy()}${FIXED_SEED ? ' Sandbox purchases are not saved.' : ''}`;
+  $('bench-build-toggle').addEventListener('click', () => showBenchView(false));
+  $('bench-catalog-toggle').addEventListener('click', () => showBenchView(true));
+  catalogStock.addEventListener('click', event => {
+    const action = event.target.closest('[data-part-action]');
+    if (action) inspectPart(action.dataset.partAction);
+  });
+  $('catalog-cancel').addEventListener('click', () => {
+    if (!purchaseInFlight) dismissPurchase();
+  });
+  catalogBuy.addEventListener('click', confirmPurchase);
+  if (!FIXED_SEED) addEventListener('storage', event => {
+    if (event.key !== null && event.key !== procurementKey) return;
+    syncProcurement();
+    paintCatalog();
+    paintBenchSlotLabels();
+    if (isBetweenTests()) ensureAvailableKit();
+  });
+}
+
+function isBetweenTests() {
+  return state === 'title' || state === 'won' || state === 'over';
+}
+
+function ensureAvailableKit() {
+  if (buildAvailable(buildAt(selectedBuild))) paintKit();
+  else selectBuild(0);
+}
+
+function paintBenchSlotLabels() {
   for (const [index, button] of benchSlotButtons.entries()) {
     const prototype = prototypeSlots[index];
     button.querySelector('strong').textContent = prototype?.name ?? 'Empty';
-    button.querySelector('small').textContent = prototype ? 'Edit build' : 'Use slot';
+    button.querySelector('small').textContent = !prototype ? 'Use slot' : buildAvailable(prototype) ? 'Edit build' : 'Part unavailable';
   }
+}
+
+function paintBenchSlots() {
+  paintBenchSlotLabels();
   benchDestination.replaceChildren(...prototypeSlots.map((prototype, index) =>
     new Option(`0${index + 1} · ${prototype?.name ?? 'Empty'}`, index)));
   $('bench-slot-count').textContent = `${prototypeSlots.filter(Boolean).length} / ${PROTOTYPE_SLOTS} saved`;
@@ -2680,8 +3318,8 @@ function setBenchRecipe(build, slot, destination) {
   benchName.value = benchOriginal.name;
   benchName.setCustomValidity('');
   benchForm.elements.weapon.value = String(build.weapon);
-  benchForm.elements.heat.value = build.trail ? 'trail' : 'pool';
-  benchForm.elements.reaction.value = build.arc ? 'arc' : 'blast';
+  benchForm.elements.payload.value = build.payload;
+  benchForm.elements.reaction.value = build.reaction;
   benchDestination.value = destination;
   benchPending = null;
   paintBenchPreview();
@@ -2728,6 +3366,10 @@ function confirmBenchAction(action) {
 
 function loadBenchSlot(index) {
   const prototype = prototypeSlots[index];
+  if (prototype && !buildAvailable(prototype)) {
+    $('bench-status').textContent = 'A part in this saved build is unavailable. Check the Parts catalog.';
+    return;
+  }
   if (!prototype) {
     benchDestination.value = index;
     benchPending = null;
@@ -2750,6 +3392,12 @@ function editBenchSlot(index) {
 }
 
 function saveBenchPrototype(slot, recipe) {
+  if (!buildAvailable(recipe)) {
+    benchPending = null;
+    paintBenchActions();
+    $('bench-status').textContent = 'Only owned parts can be saved. Check the Parts catalog.';
+    return;
+  }
   prototypeSlots[slot] = recipe;
   if (!FIXED_SEED) {
     saved.set('custom-kits', prototypeSlots);
@@ -2791,6 +3439,7 @@ function showLabDialog(request) {
 
 function closeLabDialog() {
   const { dialog, trigger } = openLabModal;
+  if (dialog === bench) dismissPurchase(false);
   trigger.closest('.screen').classList.replace('lab-modal-backdrop', 'show');
   dialog.close();
   openLabModal = null;
@@ -2798,10 +3447,15 @@ function closeLabDialog() {
 }
 
 function paintBench() {
+  syncProcurement();
+  ensureAvailableKit();
+  showBenchView(false);
+  if (!purchaseInFlight) $('catalog-status').textContent = '';
   paintBenchSlots();
   const slot = selectedBuild < LAB_KITS.length ? null : selectedBuild - LAB_KITS.length;
   const vacant = prototypeSlots.indexOf(null);
   setBenchRecipe(buildAt(selectedBuild), slot, slot ?? Math.max(0, vacant));
+  paintCatalog();
 }
 
 function bindLabDialogs() {
@@ -2826,7 +3480,8 @@ function bindLabDialogs() {
     dismiss.addEventListener('click', closeLabDialog);
     dialog.addEventListener('cancel', event => {
       event.preventDefault();
-      closeLabDialog();
+      if (dialog === bench && pendingPart && !purchaseInFlight) dismissPurchase();
+      else closeLabDialog();
     });
     dialog.addEventListener('mousedown', event => event.stopPropagation());
   }
@@ -2864,7 +3519,9 @@ function bindLabDialogs() {
     event.stopPropagation();
     if (event.code === 'Escape' && !event.isComposing) {
       event.preventDefault();
-      closeLabDialog();
+      if (openLabModal.dialog === bench && pendingPart && !purchaseInFlight) {
+        if (!event.repeat) dismissPurchase();
+      } else if (!event.repeat) closeLabDialog();
     }
   });
   addEventListener('keyup', event => {
@@ -2891,7 +3548,7 @@ function bindBench() {
   });
   benchForm.addEventListener('submit', event => {
     event.preventDefault();
-    if (benchPending) return;
+    if (benchPending || !$('bench-catalog').hidden) return;
     const slot = Number(benchDestination.value);
     const recipe = benchRecipe();
     if (!recipe.name) {
@@ -3114,7 +3771,7 @@ function bindResearchDept() {
 }
 
 function bindPanelScrollCues() {
-  const panels = ['lab-work', 'debrief-work', 'research-work'].map($);
+  const panels = ['lab-work', 'debrief-work', 'research-work', 'bench-work'].map($);
   const observer = new ResizeObserver(() => {
     for (const panel of panels) {
       const overflow = panel.clientHeight > 0 && panel.scrollHeight > panel.clientHeight + 1;
@@ -3156,11 +3813,11 @@ function syncCascadeResearch() {
 
 function paintResearch(unlockedNow = false) {
   const status = research === CASCADE_KILL_GOAL
-    ? 'Unlocked. Dash starts with an igniting pulse.'
-    : `${research} / ${CASCADE_KILL_GOAL} total kills to unlock an igniting dash pulse.`;
+    ? 'Unlocked. Dash starts with a pulse that ignites, or chills with Cryo Fan.'
+    : `${research} / ${CASCADE_KILL_GOAL} total kills to unlock a dash pulse.`;
   $('lab-research-status').textContent = status;
   $('over-research-status').textContent = unlockedNow
-    ? 'New unlock. Your dash gains an igniting pulse next run.'
+    ? 'New unlock. Your dash gains a pulse next run: ignition, or chill with Cryo Fan.'
     : status;
 }
 
@@ -3183,6 +3840,7 @@ function build() {
   }
   bindLabDialogs();
   bindBench();
+  bindCatalog();
   bindResearchDept();
   bindPanelScrollCues();
   for (const id of ['deploy', 'retry']) $(id).addEventListener('click', () => {
@@ -3197,6 +3855,8 @@ let fieldDecision = null;
 
 function reset() {
   fieldDecision = null;
+  syncProcurement();
+  ensureAvailableKit();
   if (!FIXED_SEED) {
     syncCascadeResearch();
     paintResearch();
@@ -3413,6 +4073,38 @@ function draw(dt) {
   drawWorld(dt);
 }
 
+let latestPartsReceipt = null;
+async function filePartsReceipt(won) {
+  // On extraction the current wave is complete; a loss ends the active wave.
+  const award = creditAward(score, combat.wave + Number(won), won);
+  latestPartsReceipt = award;
+  const { killsCredit, waveCredit, extractionCredit, total } = award;
+  $('parts-earned').textContent = `+${creditText(total)}`;
+  $('parts-breakdown').textContent = `Kills +${killsCredit} · Waves +${waveCredit} · Extraction +${extractionCredit}`;
+  const status = $('parts-receipt-status');
+  const summary = $('parts-earned-summary');
+  summary.textContent = total ? 'Recording credits…' : '0 credits earned';
+  status.textContent = total ? 'Recording credits…' : 'No credits earned this test.';
+  if (!total) return;
+  const { outcome, wallet } = await transactProcurement(wallet => {
+    const credits = wallet.credits + total;
+    return Number.isSafeInteger(credits) ? { ...wallet, credits } : 'unavailable';
+  });
+  if (award === latestPartsReceipt) {
+    if (outcome === 'ok') {
+      summary.textContent = `+${creditText(total)}${FIXED_SEED ? ' · sandbox' : ''}`;
+      status.textContent = FIXED_SEED
+        ? `Sandbox balance: ${creditText(wallet.credits)}. Not saved.`
+        : `Balance: ${creditText(wallet.credits)}. Return to the lab to spend in Engineer [E].`;
+    } else {
+      summary.textContent = 'Credits not saved';
+      $('parts-earned').textContent = 'Not credited';
+      status.textContent = `${creditText(total)} earned but not added.`;
+    }
+  }
+  paintCatalog();
+}
+
 function finish(won) {
   if (state !== 'playing') return;
   if (!FIXED_SEED) {
@@ -3425,6 +4117,7 @@ function finish(won) {
     paintResearch(previous < CASCADE_KILL_GOAL && research === CASCADE_KILL_GOAL);
   }
   fileResearchResults(won);
+  void filePartsReceipt(won);
   const tested = buildAt(selectedBuild);
   $('over-kit-name').textContent = tested.name;
   $('over-recipe').textContent = recipeText(tested);
