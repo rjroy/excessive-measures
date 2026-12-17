@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Excessive Measures</title>
-<meta name="description" content="Field-test experimental mech weapons. Survive 90 seconds. Submit the paperwork.">
+<meta name="description" content="Field-test experimental mech weapons, authorize temporary modifications, and choose extraction or overtime after 90 seconds.">
 <style>
   :root {
     --panel: color-mix(in srgb, var(--background) 93%, var(--foreground));
@@ -104,6 +104,116 @@
   .results div + div { border-left: 1px solid var(--rule); }
   .results dd { margin: 0.18rem 0 0; font-size: clamp(0.8rem, 3vw, 1.35rem); font-weight: 800; }
   #help table { margin: 0.6rem auto; border-spacing: 0.7rem 0.4rem; font-size: 0.82rem; text-align: left; }
+  .screen .mod-record { color: var(--quiet); font-size: 0.76rem; overflow-wrap: anywhere; }
+  .mod-record strong { color: var(--foreground); }
+  #field-auth {
+    --field-bed: color-mix(in srgb, var(--background) 95%, var(--foreground));
+    --field-line: color-mix(in srgb, var(--foreground) 34%, var(--panel));
+    --field-fine-ink: color-mix(in srgb, var(--foreground) 94%, var(--panel));
+    --field-signal: color-mix(in srgb, var(--accent) 60%, var(--foreground));
+    --field-spacing: clamp(0.85rem, 3vw, 2.1rem);
+    position: fixed; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr);
+    place-items: center; padding: clamp(0.5rem, 2vw, 1.6rem);
+    background: color-mix(in srgb, var(--background) 77%, transparent); color-scheme: var(--mode);
+  }
+  #field-auth[hidden] { display: none; }
+  #field-auth ::selection { background: var(--field-signal); color: var(--background); }
+  .field-sheet {
+    display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+    width: min(100%, 57rem); max-height: 100%; min-height: 0; padding: var(--field-spacing);
+    overflow: hidden;
+    background: var(--panel); border-top: 3px solid var(--field-signal);
+    box-shadow: 0 22px 65px color-mix(in srgb, var(--background) 60%, transparent);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    #field-auth:not([hidden]) .field-sheet { animation: field-issued 220ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+    @keyframes field-issued { from { opacity: 0.85; transform: translateY(7px); } }
+  }
+  .field-head {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start;
+    gap: 0.65rem 1rem; padding-bottom: clamp(0.65rem, 2vw, 1.2rem); border-bottom: 1px solid var(--field-line);
+  }
+  #field-heading {
+    margin: 0; font: 950 clamp(2rem, 5.25vw, 4.15rem)/0.94 var(--display);
+    letter-spacing: -0.035em; text-transform: uppercase; text-wrap: balance;
+  }
+  #field-heading:focus { outline: none; }
+  .field-wave-stamp {
+    display: grid; gap: 0.12rem; min-width: 5rem; padding-left: clamp(0.6rem, 1.8vw, 1.1rem);
+    border-left: 1px solid var(--field-line); font-variant-numeric: tabular-nums;
+  }
+  .field-wave-stamp strong { color: var(--field-signal); font: 850 clamp(1.55rem, 4vw, 2.8rem)/1 var(--display); }
+  .field-wave-stamp .label { color: var(--field-fine-ink); font-size: 0.61rem; }
+  #field-instructions {
+    grid-column: 1 / -1; max-width: 67ch; margin: 0;
+    font: 0.95rem/1.45 system-ui, sans-serif;
+  }
+  #field-choices {
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; gap: 0.55rem;
+    min-height: 0; overflow: auto; overscroll-behavior: contain;
+    padding-block: clamp(0.7rem, 2vw, 1.2rem); scroll-padding-block: 0.5rem; scrollbar-gutter: stable;
+    scrollbar-color: color-mix(in srgb, var(--foreground) 62%, var(--panel)) var(--field-bed);
+  }
+  #field-choices:empty { display: none; }
+  .field-choice {
+    --mod-ink: color-mix(in srgb, var(--cyan) 45%, var(--foreground));
+    display: grid; grid-template-rows: auto auto 1fr auto; gap: 0.45rem; min-width: 0;
+    padding: clamp(0.65rem, 1.65vw, 1.05rem); text-align: left; overflow-wrap: anywhere;
+    background: var(--field-bed); border-color: var(--field-line);
+  }
+  .field-choice:nth-child(2) { --mod-ink: color-mix(in srgb, var(--yellow) 45%, var(--foreground)); }
+  .field-choice:nth-child(3) { --mod-ink: color-mix(in srgb, var(--magenta) 45%, var(--foreground)); }
+  .field-choice:is(:hover, :focus-visible) {
+    border-color: var(--mod-ink); background: color-mix(in srgb, var(--mod-ink) 9%, var(--field-bed));
+  }
+  .field-choice:focus-visible { outline-offset: -4px; }
+  .field-option-key {
+    display: grid; place-items: center; width: 1.75rem; height: 1.75rem;
+    color: var(--field-fine-ink); border: 1px solid var(--mod-ink); font-weight: 850; font-variant-numeric: tabular-nums;
+  }
+  .field-choice strong {
+    font: 850 clamp(1.15rem, 2.35vw, 1.7rem)/1.02 var(--display); letter-spacing: -0.015em;
+  }
+  .field-effect { font: 0.89rem/1.42 system-ui, sans-serif; }
+  .field-note {
+    margin-top: 0.25rem; padding-top: 0.45rem; border-top: 1px dashed var(--field-line);
+    color: var(--field-fine-ink); font: 0.77rem/1.4 system-ui, sans-serif;
+  }
+  .field-foot {
+    grid-row: 3; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+    gap: 0.65rem 1rem; padding-top: clamp(0.65rem, 2vw, 1.2rem);
+  }
+  #field-choices:not(:empty) + .field-foot { border-top: 1px solid var(--field-line); }
+  #field-fineprint { flex: 1 1 15rem; max-width: 39ch; margin: 0; color: var(--field-fine-ink); font-size: 0.72rem; line-height: 1.45; }
+  #field-actions { margin-inline-start: auto; }
+  .field-action {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.55rem; min-height: 44px;
+    background: var(--field-bed); border-color: var(--field-line);
+  }
+  .field-action kbd { color: var(--field-signal); }
+  .field-action.primary { background: var(--field-signal); color: var(--background); border-color: var(--field-signal); }
+  .field-action.primary kbd { color: inherit; }
+  .field-action.primary:hover { background: color-mix(in srgb, var(--field-signal) 84%, var(--foreground)); }
+  @media (max-width: 39rem) {
+    #field-choices { grid-template-columns: 1fr; gap: 0.45rem; }
+    .field-choice { grid-template: auto auto auto / auto minmax(0, 1fr); gap: 0.22rem 0.65rem; align-items: start; }
+    .field-option-key { grid-row: 1 / 4; }
+    .field-choice :is(strong, .field-effect, .field-note) { grid-column: 2; }
+    .field-choice strong { line-height: 1.2; }
+    .field-note { margin: 0; padding: 0; border: 0; }
+    #field-actions { margin-inline-start: 0; }
+  }
+  @media (max-height: 31rem) {
+    #field-auth { --field-spacing: 0.75rem; }
+    .field-head { gap: 0.4rem 0.75rem; padding-bottom: 0.5rem; }
+    #field-heading { font-size: clamp(1.65rem, 4.9vw, 3rem); }
+    #field-instructions { font-size: 0.875rem; }
+    .field-foot { gap: 0.45rem 0.75rem; padding-top: 0.5rem; }
+  }
+  @media (max-width: 26rem) {
+    #field-actions:has(.primary) { flex: 1 0 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .field-action { padding-inline: 0.55rem; overflow-wrap: anywhere; }
+  }
   #engineering-bench {
     --bench-inset: color-mix(in srgb, var(--panel) 60%, var(--background));
     --bench-signal: color-mix(in srgb, var(--accent) 60%, var(--foreground));
@@ -236,8 +346,8 @@
     <div class="health-slots" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
   </div>
   <div class="readout"><span class="label">Kills</span><strong id="score">0</strong><small>Best <span id="best">—</span></small></div>
-  <div class="readout"><span class="label">Wave</span><strong id="hud-wave">1 / 3</strong></div>
-  <div class="readout"><span class="label">Extract in</span><strong id="hud-time">1:30</strong></div>
+  <div class="readout"><span class="label">Wave</span><strong id="hud-wave">1</strong></div>
+  <div class="readout"><span class="label">Wave ends</span><strong id="hud-time">0:30</strong></div>
   <div class="readout"><span class="label">Chains</span><strong id="hud-chains">0</strong></div>
   <div class="readout"><span class="label">Dash</span><strong id="hud-dash">Ready</strong></div>
 </div>
@@ -246,7 +356,7 @@
   <div class="lab-hazard" aria-hidden="true"></div>
   <div class="eyebrow">Applied Excess · Test Lab 01</div>
   <h1>Excessive <span>Measures</span></h1>
-  <p class="brief">Stay operational for 90 seconds. Extraction is automatic. Liability is not.</p>
+  <p class="brief">Test optional field mods between waves. Extract after 90 seconds, or stay for overtime. Liability stays with you.</p>
   <div id="lab-kit">
     <div id="kit-picker" class="kit-picker" role="group" aria-label="Select field kit">
       <button type="button" data-kit-shift="-1" aria-label="Previous kit">←</button>
@@ -267,9 +377,25 @@
   <p class="controls dim"><span class="key">A / D</span> select · <span class="key">WASD / Arrows</span> move · <span class="key">Space</span> dash · <span class="key">?</span> help</p>
 </div></div>
 
+<div id="field-auth" role="dialog" aria-modal="true" aria-labelledby="field-heading" aria-describedby="field-instructions" hidden>
+  <div class="field-sheet">
+    <header class="field-head">
+      <h2 id="field-heading" tabindex="-1"></h2>
+      <div class="field-wave-stamp"><span class="label">Wave complete</span><strong id="field-completed-wave"></strong></div>
+      <p id="field-instructions"></p>
+    </header>
+    <div id="field-choices" role="group" aria-label="Field modification choices"></div>
+    <footer class="field-foot">
+      <p id="field-fineprint"></p>
+      <div id="field-actions" class="actions"></div>
+    </footer>
+  </div>
+</div>
+
 <div id="paused" class="screen"><div>
   <div class="eyebrow">Field Test · Hold</div>
   <h2>Test suspended</h2>
+  <p class="mod-record">Field mods · <strong id="paused-mods">None authorized</strong></p>
   <p><span class="key">Esc / P</span> resumes · <span class="key">?</span> shows controls</p>
   <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
 </div></div>
@@ -279,10 +405,11 @@
   <h2 id="over-title">Test concluded</h2>
   <p id="over-detail"></p>
   <p id="over-kit" class="dim">Tested: <strong id="over-kit-name" dir="auto"></strong><span id="over-recipe"></span></p>
+  <p class="mod-record">Field mods · <strong id="over-mods">None authorized</strong></p>
   <dl class="results">
     <div><dt class="label">Kills</dt><dd id="result-kills">0</dd></div>
     <div><dt class="label">Time</dt><dd id="result-time">0:00</dd></div>
-    <div><dt class="label">Wave</dt><dd id="result-wave">1 / 3</dd></div>
+    <div><dt class="label">Wave</dt><dd id="result-wave">1</dd></div>
     <div><dt class="label" title="Kills directly caused by a burning enemy's defeat effect">Chain kills</dt><dd id="result-chains">0</dd></div>
   </dl>
   <p id="over-best" class="key"></p>
@@ -303,6 +430,8 @@
     <tr><td class="key">A D / ← →</td><td>Select kit in the lab or debrief</td></tr>
     <tr><td class="key">E</td><td>Open the engineering bench in the lab</td></tr>
     <tr><td class="key">Space</td><td>Deploy the selected kit, retry, or dash (3s cooldown)</td></tr>
+    <tr><td class="key">1 / 2 / 3</td><td>Authorize a field mod when offered</td></tr>
+    <tr><td class="key">C / X</td><td>Continue without a new mod / extract when available</td></tr>
     <tr><td class="key">L</td><td>Return to the lab from the debrief</td></tr>
     <tr><td class="key">Esc / P</td><td>Pause or resume; leave from lab or debrief. Esc closes the bench first.</td></tr>
     <tr><td class="key">Q</td><td>Leave a paused test for Game Vibes</td></tr>
@@ -313,7 +442,7 @@
   <p>Gravity wells, rails and fire pools aim automatically. Fire trail leaves burning patches as you move and makes gravity wells ignite enemies when they collapse. Both presets use fire pools and death blasts.</p>
   <p>Defeating a burning enemy sets off a blast or forks lightning to up to two nearby enemies. Both damage and ignite. Only kills caused directly by these effects count as chain kills.</p>
   <p class="research" id="help-research" hidden><strong>Cascade:</strong> Earn 25 total kills across finished tests, even failed ones. On later runs, your dash starts with a pulse that damages and ignites nearby enemies.</p>
-  <p>Survive three 30-second waves to extract.</p>
+  <p>Choose one optional mod after each of the first three 30-second waves. From Wave 3 onward, you can extract at each wave end or stay for another wave. Mods last for this test only.</p>
   <p class="dim">Press any key to close</p>
 </div></div>
 
@@ -630,7 +759,6 @@ const LAB_KITS = Object.freeze([
   Object.freeze({ name: 'Line Driver', weapon: 1, trail: false, arc: false }),
 ]);
 const PROTOTYPE_SLOTS = 3;
-const FIELD_TEST_SECONDS = 90;
 const CASCADE_KILL_GOAL = 25;
 const prototypeSlots = readPrototypeSlots(FIXED_SEED ? null : saved.get('custom-kits', null));
 const initialBuild = FIXED_SEED ? 0 : saved.get('kit', 0);
@@ -1424,22 +1552,103 @@ const combatWaves = [
   { interval: 0.77, pack: 4, flankExtras: 2, charger: 0.20, chargerHP: 3.55, speed: 3.55 },
   { interval: 0.65, pack: 5, flankExtras: 4, charger: 0.27, chargerHP: 4.65, speed: 4.05 },
 ];
+const combatLateWaves = Array.from({ length: 8 }, (_, level) => [
+  // Alternate between dense packs, wall flanks, and charger-heavy waves.
+  { interval: 0.58 - 0.021 * level, pack: 7, flankExtras: 4, charger: 0.29 },
+  { interval: 0.56 - 0.018 * level, pack: 6, flankExtras: 7, charger: 0.34 },
+  { interval: 0.62 - 0.017 * level, pack: 6, flankExtras: 5, charger: 0.46 },
+].map(profile => ({
+  ...profile, charger: profile.charger + 0.02 * level,
+  chargerHP: 4.9 + 0.34 * level, speed: 4.2 + 0.16 * level,
+})));
+const fieldModCatalog = {
+  universal: [
+    { id: 'dash-arc', name: 'Live Egress', detail: 'Starting a dash shocks and ignites up to two nearby enemies.',
+      note: 'Grounding is the responsibility of the departing employee.' },
+    { id: 'salvage', name: 'Hostile Acquisition', detail: 'Defeated chargers leave short-lived gravity wells, at most once every two seconds.',
+      note: 'All liabilities transfer with the asset.' },
+  ],
+  gravity: { id: 'drift', name: 'Rolling Blackout', detail: 'Launched gravity wells drift sideways, sweeping through more enemies.',
+    note: 'The exclusion zone is now a moving estimate.' },
+  rail: { id: 'reverse-rail', name: 'Double Entry', detail: 'Every rail shot also sends a shorter, weaker beam in the opposite direction.',
+    note: 'Both ends of the ledger are now reconciled.' },
+  trail: { id: 'flare-trail', name: 'Forklift Flare', detail: 'Every third fire-trail patch leaves a smaller flare beside your route.',
+    note: 'Please use the marked aisles.' },
+  projector: { id: 'splash', name: 'Secondary Ignition', detail: 'Projected fire branches toward a second enemy near the impact.',
+    note: 'The second ignition is covered by the original permit.' },
+  arc: { id: 'third-arc', name: 'Overtime Circuit', detail: 'Burning chargers arc to up to three nearby enemies when defeated.',
+    note: 'The third contact qualifies as unpaid overtime.' },
+  pulse: { id: 'wide-pulse', name: 'Blast Radius Waiver', detail: 'Burning chargers erupt in a larger pulse when defeated.',
+    note: 'The recommended setback is no longer a recommendation.' },
+};
+const fieldMods = [];
+let fieldOffer = null;
 const sim = {
   p: { x: 0, z: 0, hp: 6, inv: 0, dashCD: 0, angle: 0 },
   enemies: [], zones: [], time: 0, chains: 0,
 };
-const combat = { spawn: 0, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false };
-const combatTrail = { x: 0, z: 0, toNext: 0 };
+const combat = { spawn: 0, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false,
+  tuning: combatWaves[0], offerEntropy: 0, nextSalvage: 0 };
+const combatTrail = { x: 0, z: 0, toNext: 0, footprints: 0 };
 const combatTrailLimit = 14;
+const combatZoneLimit = combatTrailLimit + 1;
 const combatDist2 = (x, z, xx, zz) => (x - xx) ** 2 + (z - zz) ** 2;
 const combatClamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
+const combatHasMod = id => fieldMods.some(mod => mod.id === id);
 
 function resetCombat() {
   Object.assign(sim.p, { x: 0, z: 0, hp: 6, inv: 0, dashCD: 0, angle: 0 });
   sim.enemies.length = sim.zones.length = 0;
   sim.time = sim.chains = score = shake = 0;
-  Object.assign(combat, { spawn: 0.15, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false });
-  Object.assign(combatTrail, { x: sim.p.x, z: sim.p.z, toNext: 0 });
+  fieldMods.length = 0;
+  fieldOffer = null;
+  Object.assign(combat, { spawn: 0.15, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false,
+    tuning: combatWaves[0], offerEntropy: 0, nextSalvage: 0 });
+  Object.assign(combatTrail, { x: sim.p.x, z: sim.p.z, toNext: 0, footprints: 0 });
+}
+
+function combatOffer() {
+  const wave = combat.wave + 1;
+  const choices = [];
+  if (wave <= combatWaves.length) {
+    const catalog = fieldModCatalog;
+    const available = [...catalog.universal, kit === 0 ? catalog.gravity : catalog.rail,
+      usesTrail() ? catalog.trail : catalog.projector, usesArc() ? catalog.arc : catalog.pulse]
+      .filter(mod => !combatHasMod(mod.id));
+    // Reuse the latest spawn stride draw without advancing the spawn RNG.
+    let seed = (combat.offerEntropy ^ Math.imul(wave, 0x9e3779b9)) >>> 0;
+    while (choices.length < 3 && available.length) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const index = Math.floor(seed / 4294967296 * available.length);
+      choices.push(available.splice(index, 1)[0]);
+    }
+  }
+  fieldOffer = { wave, choices, canExtract: wave >= combatWaves.length };
+}
+
+function resolveOffer(action) {
+  if (!fieldOffer) return false;
+  if (action === 'extract') {
+    if (!fieldOffer.canExtract) return false;
+    fieldOffer = null;
+    combat.done = true;
+    finish(true);
+    return true;
+  }
+  if (action !== 'skip') {
+    const mod = Number.isInteger(action) && fieldOffer.choices[action];
+    if (!mod) return false;
+    fieldMods.push(mod);
+    sound(510, 0.22, 'triangle', 840, 0.13);
+  }
+  fieldOffer = null;
+  const wave = ++combat.wave;
+  const late = wave - combatWaves.length;
+  combat.tuning = combatWaves[wave]
+    ?? combatLateWaves[Math.min(late, combatLateWaves.length - 1)][late % 3];
+  const pitch = Math.min(550, 220 + 110 * wave);
+  sound(pitch, 0.27, 'triangle', pitch + 220, 0.13);
+  return true;
 }
 
 function combatSpawn(wave) {
@@ -1485,17 +1694,27 @@ function combatSpawn(wave) {
       }
     }
     const charger = sim.time > 5 && random() < (flank ? 0.90 : wave.charger);
+    const chargeCD = 0.45 + random() * 1.2;
+    const strideRoll = random();
+    combat.offerEntropy = strideRoll * 4294967296;
     sim.enemies.push({
       x, z, angle: Math.atan2(sim.p.x - x, sim.p.z - z), charger, warning: false, burn: 0,
       hp: charger ? wave.chargerHP : 1.05, phase: 'pursue', timer: 0,
-      chargeCD: 0.45 + random() * 1.2, stride: 0.87 + random() * 0.25, sx: 0, sz: 0,
+      chargeCD, stride: 0.87 + strideRoll * 0.25, sx: 0, sz: 0,
       bendX, bendZ, bending,
     });
   }
 }
 
-function combatZone(kind, x, z, r, life) {
-  sim.zones.push({ kind, x, z, r, life, max: life });
+function combatZone(kind, x, z, r, life, auxiliary = false) {
+  if (sim.zones.length >= combatZoneLimit) {
+    const oldest = sim.zones.findIndex(zone => zone.kind === 'fire');
+    if (oldest < 0) return null;
+    sim.zones.splice(oldest, 1);
+  }
+  const zone = { kind, x, z, r, life, max: life, auxiliary };
+  sim.zones.push(zone);
+  return zone;
 }
 
 function combatPulse(x, z, r, damage) {
@@ -1516,20 +1735,32 @@ function combatLayTrail() {
   const dx = p.x - trail.x, dz = p.z - trail.z, distance = Math.hypot(dx, dz);
   if (distance === 0) return;
   if (!sim.zones.some(zone => zone.kind === 'fire')) trail.toNext = 0;
-  // Leave a slot for the gravity well; recycle only the oldest footprint.
-  const limit = combatTrailLimit + Number(sim.zones.some(zone => zone.kind === 'gravity'));
+  const flares = combatHasMod('flare-trail');
   while (trail.toNext <= distance) {
     const part = trail.toNext / distance;
-    if (sim.zones.length >= limit) {
-      const oldest = sim.zones.findIndex(zone => zone.kind === 'fire');
-      if (oldest !== -1) sim.zones.splice(oldest, 1);
+    const x = trail.x + dx * part, z = trail.z + dz * part;
+    combatFootprint(x, z, 1.65, 3.2);
+    if (flares && ++trail.footprints % 3 === 0) {
+      const side = trail.footprints % 2 ? 1 : -1;
+      const fxX = combatClamp(x + dz / distance * side * 1.9, 16);
+      const fxZ = combatClamp(z - dx / distance * side * 1.9, 9);
+      combatFootprint(fxX, fxZ, 1.3, 2.0);
+      fx('chain', fxX, fxZ, 1.3);
+      sound(140, 0.08, 'triangle', 78, 0.055);
     }
-    combatZone('fire', trail.x + dx * part, trail.z + dz * part, 1.65, 3.2);
     trail.toNext += 2;
   }
   trail.toNext -= distance;
   trail.x = p.x;
   trail.z = p.z;
+}
+
+function combatFootprint(x, z, r, life) {
+  // Leave room for the primary well even when there isn't one in play.
+  if (sim.zones.length === combatTrailLimit && !sim.zones.some(zone => zone.kind === 'gravity')) {
+    sim.zones.shift();
+  }
+  combatZone('fire', x, z, r, life);
 }
 
 function combatTrailCollapse(zone) {
@@ -1546,31 +1777,25 @@ function combatTrailCollapse(zone) {
   }
 }
 
-function combatArc(x, z) {
-  let first, second, near = Infinity, next = Infinity;
+function combatArc(x, z, contacts = 2) {
+  const targets = [];
   for (const e of sim.enemies) {
     if (e.hp <= 0) continue;
     const d2 = combatDist2(x, z, e.x, e.z);
     if (d2 > 5 ** 2) continue;
-    if (d2 < near) {
-      second = first;
-      next = near;
-      first = e;
-      near = d2;
-    } else if (d2 < next) {
-      second = e;
-      next = d2;
-    }
+    const closer = targets.findIndex(target => d2 < target.d2);
+    if (closer !== -1) targets.splice(closer, 0, { e, d2 });
+    else if (targets.length < contacts) targets.push({ e, d2 });
+    if (targets.length > contacts) targets.pop();
   }
   let kills = 0;
-  for (const e of [first, second]) {
-    if (!e) continue;
+  for (const { e } of targets) {
     fx('arc', x, z, 0.36, e.x, e.z);
     e.burn = Math.max(e.burn, 1.35);
     e.hp -= 1.10;
     if (e.hp <= 0) kills++;
   }
-  return { kills, fired: !!first };
+  return { kills, fired: targets.length > 0 };
 }
 
 function combatMovePlayer(dt) {
@@ -1589,6 +1814,7 @@ function combatMovePlayer(dt) {
     sound(125, 0.17, 'sawtooth', 42, 0.08);
     shake = Math.max(shake, 0.14);
     if (typeof cascade !== 'undefined' && cascade) combatPulse(p.x, p.z, 3.5, 0.92);
+    if (combatHasMod('dash-arc') && combatArc(p.x, p.z).fired) sound(495, 0.15, 'sawtooth', 920, 0.075);
   }
   if (combat.dash > 0) {
     const dashStep = Math.min(dt, combat.dash);
@@ -1604,6 +1830,33 @@ function combatMovePlayer(dt) {
   }
   p.x = combatClamp(p.x, 16);
   p.z = combatClamp(p.z, 9);
+}
+
+function combatRail(ax, az, length, damage) {
+  const p = sim.p;
+  fx('beam', p.x, p.z, 0.36, p.x + ax * length, p.z + az * length);
+  for (const e of sim.enemies) {
+    const dx = e.x - p.x, dz = e.z - p.z;
+    const along = dx * ax + dz * az;
+    if (along >= 0 && along <= length && Math.abs(dx * az - dz * ax) < (e.charger ? 0.84 : 0.61)) e.hp -= damage;
+  }
+}
+
+function combatBranchFire(target) {
+  let branch, nearest = 5 ** 2;
+  for (const e of sim.enemies) {
+    if (e.hp <= 0) continue;
+    const d2 = combatDist2(e.x, e.z, target.x, target.z);
+    if (d2 <= 2.7 ** 2 || d2 >= nearest) continue;
+    if (sim.zones.some(zone => zone.kind === 'fire' && zone.life > 0.32 &&
+      combatDist2(e.x, e.z, zone.x, zone.z) < (zone.r * 0.8) ** 2)) continue;
+    branch = e;
+    nearest = d2;
+  }
+  if (branch && combatZone('fire', branch.x, branch.z, 1.5, 1.55, true)) {
+    fx('chain', branch.x, branch.z, 1.5);
+    sound(190, 0.12, 'triangle', 85, 0.065);
+  }
 }
 
 function combatWeapons(dt) {
@@ -1633,26 +1886,31 @@ function combatWeapons(dt) {
         }
         if (priority > most) { focal = candidate; most = priority; }
       }
-      combatZone('gravity', focal.x, focal.z, 5.8, 2.35);
+      const well = combatZone('gravity', focal.x, focal.z, 5.8, 2.35);
+      if (well && combatHasMod('drift')) {
+        const dx = focal.x - p.x, dz = focal.z - p.z, distance = Math.hypot(dx, dz);
+        well.vx = distance > 0.01 ? 2.1 * dz / distance : 2.1;
+        well.vz = distance > 0.01 ? -2.1 * dx / distance : 0;
+        fx('dash', well.x, well.z, well.r * 0.62);
+      }
       combat.special = 2.9;
       sound(165, 0.25, 'sine', 35, 0.13);
       shake = Math.max(shake, 0.20);
     } else {
       const angle = Math.atan2(closest.x - p.x, closest.z - p.z);
-      const ax = Math.sin(angle), az = Math.cos(angle), length = 24;
-      fx('beam', p.x, p.z, 0.36, p.x + ax * length, p.z + az * length);
-      for (const e of sim.enemies) {
-        const dx = e.x - p.x, dz = e.z - p.z;
-        const along = dx * ax + dz * az;
-        if (along >= 0 && along <= length && Math.abs(dx * az - dz * ax) < (e.charger ? 0.84 : 0.61)) e.hp -= 1.45;
+      const ax = Math.sin(angle), az = Math.cos(angle);
+      if (combatHasMod('reverse-rail')) {
+        combatRail(-ax, -az, 12, 0.9);
+        sound(175, 0.1, 'triangle', 66, 0.055);
       }
+      combatRail(ax, az, 24, 1.45);
       combat.special = 0.62;
       sound(255, 0.11, 'sawtooth', 71, 0.08);
       shake = Math.max(shake, 0.12);
     }
   }
   if (!trail && combat.fire <= 0 && best <= 14 ** 2) {
-    const well = sim.zones.find(z => z.kind === 'gravity' && combatDist2(p.x, p.z, z.x, z.z) <= 14 ** 2 &&
+    const well = sim.zones.find(z => z.kind === 'gravity' && !z.auxiliary && combatDist2(p.x, p.z, z.x, z.z) <= 14 ** 2 &&
       sim.enemies.some(e => e.hp > 0 && combatDist2(e.x, e.z, z.x, z.z) < z.r * z.r));
     const target = well && (best > 5 ** 2 || combatDist2(closest.x, closest.z, well.x, well.z) < well.r ** 2) ? well : closest;
     if (sim.zones.some(z => z.kind === 'fire' && z.life > 0.32 &&
@@ -1665,6 +1923,7 @@ function combatWeapons(dt) {
     }
     combat.fire = 0.63;
     sound(98, 0.10, 'triangle', 58, 0.07);
+    if (combatHasMod('splash')) combatBranchFire(target);
   }
 }
 
@@ -1716,8 +1975,8 @@ function combatMoveEnemies(dt, wave) {
       if (zone.kind !== 'gravity') continue;
       const dx = zone.x - e.x, dz = zone.z - e.z, d2 = dx * dx + dz * dz;
       if (d2 >= zone.r * zone.r) continue;
-      const scale = e.phase === 'charge' ? 0.65 : 0.35;
-      const pull = 8.1 / Math.max(0.85, Math.sqrt(d2));
+      const scale = zone.auxiliary ? 0.78 : e.phase === 'charge' ? 0.65 : 0.35;
+      const pull = (zone.auxiliary ? 4.6 : 8.1) / Math.max(0.85, Math.sqrt(d2));
       vx = vx * scale + dx * pull; vz = vz * scale + dz * pull;
     }
     e.x = combatClamp(e.x + vx * dt, 16);
@@ -1734,6 +1993,9 @@ function combatMoveEnemies(dt, wave) {
 
 function combatDeaths() {
   const arc = usesArc();
+  const salvage = combatHasMod('salvage');
+  const thirdArc = arc && combatHasMod('third-arc');
+  const widePulse = !arc && combatHasMod('wide-pulse');
   let deaths = 0, blasts = 0, pending;
   // Resolve each new batch until no death effect has killed another burning enemy.
   do {
@@ -1743,14 +2005,19 @@ function combatDeaths() {
       deaths++;
       score++;
       fx('burst', e.x, e.z, e.charger ? 1.24 : 0.77);
+      if (e.charger && salvage && sim.time >= combat.nextSalvage &&
+        combatZone('gravity', e.x, e.z, 2.65, 1.35, true)) {
+        combat.nextSalvage = sim.time + 2;
+        sound(195, 0.22, 'sine', 68, 0.085);
+      }
       if (e.burn <= 0) continue;
       if (arc) {
-        const { kills, fired } = combatArc(e.x, e.z);
+        const { kills, fired } = combatArc(e.x, e.z, e.charger && thirdArc ? 3 : 2);
         sim.chains += kills;
         if (fired) blasts++;
       } else {
         blasts++;
-        sim.chains += combatPulse(e.x, e.z, 2.25, 0.83);
+        sim.chains += combatPulse(e.x, e.z, e.charger && widePulse ? 3.35 : 2.25, 0.83);
       }
     }
   } while (pending.length > 0);
@@ -1766,16 +2033,14 @@ function combatDeaths() {
 }
 
 function stepCombat(dt) {
-  if (combat.done) return;
-  dt = Math.min(dt, 90 - sim.time);
+  if (combat.done || fieldOffer || dt <= 0) return;
+  const boundary = (combat.wave + 1) * 30;
+  dt = Math.min(dt, boundary - sim.time);
   sim.time += dt;
-  if (sim.time >= 90 - 1e-8) sim.time = 90;
-  const waveIndex = Math.min(2, Math.floor((sim.time + 1e-8) / 30));
-  const wave = combatWaves[waveIndex];
-  if (waveIndex !== combat.wave) {
-    combat.wave = waveIndex;
-    sound(220 + 110 * waveIndex, 0.27, 'triangle', 440 + 110 * waveIndex, 0.13);
-  }
+  if (sim.time >= boundary - 1e-8) sim.time = boundary;
+  // The original 30s and 60s ticks already used the next wave's tuning.
+  // Preserve that tick without advancing the wave counter ahead of the offer.
+  const wave = sim.time === boundary ? combatWaves[combat.wave + 1] ?? combat.tuning : combat.tuning;
   combat.spawn -= dt;
   if (combat.spawn <= 0) {
     combatSpawn(wave);
@@ -1787,6 +2052,9 @@ function stepCombat(dt) {
     if (zone.life <= 0) {
       if (zone.kind === 'gravity' && usesTrail()) combatTrailCollapse(zone);
       sim.zones.splice(i, 1);
+    } else if (zone.vx || zone.vz) {
+      zone.x = combatClamp(zone.x + zone.vx * dt, 16);
+      zone.z = combatClamp(zone.z + zone.vz * dt, 9);
     }
   }
   combatMovePlayer(dt);
@@ -1805,10 +2073,10 @@ function stepCombat(dt) {
       shake = Math.max(shake, 0.60);
     }
   }
-  if (p.hp === 0 || sim.time >= 90) {
+  if (p.hp <= 0) {
     combat.done = true;
-    finish(p.hp > 0);
-  }
+    finish(false);
+  } else if (sim.time === boundary) combatOffer();
 }
 
 const fieldMaxHP = sim.p.hp;
@@ -2152,12 +2420,145 @@ function build() {
   $('return-lab').addEventListener('click', () => show('title'));
 }
 
+const fieldDialog = $('field-auth');
+let renderedFieldOffer = null;
+let fieldDecision = null;
+
 function reset() {
+  fieldDecision = null;
   cascade = !FIXED_SEED && research === CASCADE_KILL_GOAL;
   resetCombat();
 }
 function resized() { resizeWorld(); }
-function update(dt) { stepCombat(dt); }
+
+function queueFieldDecision(offer, action) {
+  if (state !== 'playing' || fieldDialog.hidden || fieldOffer !== offer
+      || renderedFieldOffer !== offer || fieldDecision) return false;
+  fieldDecision = { offer, action };
+  return true;
+}
+
+function update(dt) {
+  if (wasPressed('pause')) {
+    // The step queue still holds the resume key and any keys pressed alongside it.
+    fieldDecision = null;
+    return;
+  }
+  if (fieldOffer) {
+    const action = fieldDecision?.offer === fieldOffer ? fieldDecision.action : undefined;
+    fieldDecision = null;
+    if (action !== undefined) resolveOffer(action);
+    return; // Never pass authorization input to combat.
+  }
+  stepCombat(dt);
+}
+
+function fieldButton(offer, action, key, classes) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = classes;
+  button.setAttribute('aria-keyshortcuts', key);
+  button.addEventListener('click', () => queueFieldDecision(offer, action));
+  return button;
+}
+
+function fieldText(tag, text, className = '') {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function paintFieldOffer(offer) {
+  const hasMods = offer.choices.length > 0;
+  $('field-heading').textContent = !offer.canExtract ? 'Field authorization'
+    : hasMods ? 'Extraction authorized' : 'Overtime review';
+  $('field-completed-wave').textContent = String(offer.wave).padStart(2, '0');
+  $('field-instructions').textContent = !offer.canExtract
+    ? 'Authorize one temporary mod or decline. Either choice starts the next wave.'
+    : hasMods
+      ? 'Extract now or start overtime. Authorize one final mod to start the next wave with it installed.'
+      : 'Extract now or stay for one more wave. No further mods are available.';
+  $('field-fineprint').textContent = hasMods
+    ? 'Authorizations expire at the end of this test. Your lab kit stays on file unchanged.'
+    : 'Overtime is voluntary. Benefits are unchanged.';
+  $('field-choices').replaceChildren(...offer.choices.map((mod, index) => {
+    const key = String(index + 1);
+    const button = fieldButton(offer, index, key, 'field-choice');
+    const badge = fieldText('kbd', key, 'field-option-key');
+    badge.setAttribute('aria-hidden', 'true');
+    button.append(badge, fieldText('strong', mod.name), fieldText('span', mod.detail, 'field-effect'),
+      fieldText('span', mod.note, 'field-note'));
+    return button;
+  }));
+
+  const skip = fieldButton(offer, 'skip', 'C', 'field-action');
+  const skipLabel = !offer.canExtract ? 'Decline mod' : hasMods ? 'Continue unchanged' : 'Continue overtime';
+  skip.append(skipLabel, fieldText('kbd', '[C]'));
+  const actions = $('field-actions');
+  actions.replaceChildren(skip);
+  if (offer.canExtract) {
+    const extract = fieldButton(offer, 'extract', 'X', 'field-action primary');
+    extract.append('Extract now', fieldText('kbd', '[X]'));
+    actions.append(extract);
+  }
+}
+
+function drawFieldOffer() {
+  if (state !== 'playing' || !fieldOffer) {
+    fieldDecision = null;
+    fieldDialog.hidden = true;
+    if (!fieldOffer) renderedFieldOffer = null;
+    return;
+  }
+  const changed = renderedFieldOffer !== fieldOffer;
+  if (changed) {
+    renderedFieldOffer = fieldOffer;
+    paintFieldOffer(fieldOffer);
+  }
+  if (fieldDialog.hidden || changed) {
+    fieldDialog.hidden = false;
+    $('field-choices').scrollTop = 0;
+    $('field-heading').focus({ preventScroll: true });
+  }
+}
+
+fieldDialog.addEventListener('keydown', event => {
+  if (state !== 'playing' || fieldDialog.hidden) return;
+  if (ACTIONS.action.includes(event.code) && event.target instanceof HTMLButtonElement) {
+    // The frame binds Enter and Space to dash. Keep their normal button role inside the dialog.
+    event.preventDefault();
+    event.stopPropagation();
+    if (!event.repeat) event.target.click();
+  } else if (event.key === 'Tab') {
+    const buttons = fieldDialog.querySelectorAll('button');
+    const first = buttons[0], last = buttons[buttons.length - 1];
+    if (event.shiftKey ? event.target === first || event.target === $('field-heading') : event.target === last) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    }
+  }
+});
+
+document.addEventListener('keydown', event => {
+  const offer = fieldOffer;
+  if (state !== 'playing' || !offer || fieldDialog.hidden || event.defaultPrevented || event.repeat
+      || event.isComposing || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+  const target = event.target;
+  if (target instanceof HTMLElement && (target.isContentEditable || target.closest('input, textarea, select, [role="textbox"]'))) return;
+
+  const digit = /^(?:Digit|Numpad)([1-3])$/.exec(event.code);
+  let action;
+  if (digit) {
+    const index = Number(digit[1]) - 1;
+    if (offer.choices[index]) action = index;
+  } else if (event.code === 'KeyC') {
+    action = 'skip';
+  } else if (event.code === 'KeyX' && offer.canExtract) {
+    action = 'extract';
+  }
+  if (action !== undefined && queueFieldDecision(offer, action)) event.preventDefault();
+});
 
 function screenInput(code) {
   if (benchRequested || bench.open) return true;
@@ -2182,7 +2583,11 @@ function fieldClock(seconds) {
 }
 
 function fieldWave() {
-  return `${combat.wave + 1} / ${combatWaves.length}`;
+  return String(combat.wave + 1);
+}
+
+function fieldModRecord() {
+  return fieldMods.map(mod => mod.name).join(' · ') || 'None authorized';
 }
 
 function readout(id, value) {
@@ -2197,7 +2602,8 @@ function paintHud() {
   $('hud-hp').dataset.low = hp <= 2;
   for (const [index, slot] of hullSlots.entries()) slot.classList.toggle('full', index < hp);
   readout('hud-wave', fieldWave());
-  readout('hud-time', fieldClock(Math.max(0, Math.ceil(FIELD_TEST_SECONDS - sim.time))));
+  const remaining = (combat.wave + 1) * 30 - sim.time;
+  readout('hud-time', fieldClock(Math.max(0, Math.ceil(remaining - 1e-8))));
   readout('hud-chains', formatScore(sim.chains));
   readout('hud-dash', ready ? 'Ready' : `${(Math.ceil(sim.p.dashCD * 10) / 10).toFixed(1)}s`);
   $('hud-dash').dataset.ready = ready;
@@ -2217,6 +2623,8 @@ function draw(dt) {
   const hudVisible = state === 'playing' || state === 'paused';
   $('hud').hidden = !hudVisible;
   if (hudVisible) paintHud();
+  if (state === 'paused') readout('paused-mods', fieldModRecord());
+  drawFieldOffer();
   drawWorld(dt);
 }
 
@@ -2231,13 +2639,15 @@ function finish(won) {
   const tested = buildAt(selectedBuild);
   $('over-kit-name').textContent = tested.name;
   $('over-recipe').textContent = recipeText(tested);
+  $('over-mods').textContent = fieldModRecord();
   $('result-kills').textContent = formatScore(score);
   $('result-time').textContent = fieldClock(Math.floor(sim.time));
   $('result-wave').textContent = fieldWave();
   $('result-chains').textContent = formatScore(sim.chains);
   endRound(won, won
-    ? { title: 'Extraction complete', detail: 'You lasted the full 90 seconds. Risk assessment revised to inconclusive.' }
-    : { title: 'Hull failure', detail: 'The hull gave out before extraction. Please itemize the missing parts.' });
+    ? { title: 'Extraction complete', detail: `Extracted after Wave ${fieldWave()}. Risk assessment remains inconclusive.` }
+    : { title: 'Hull failure', detail: `The hull gave out in Wave ${fieldWave()}. Please itemize the missing parts.` });
+  $('over').firstElementChild.scrollTop = 0;
 }
 
 // =============================================================================
