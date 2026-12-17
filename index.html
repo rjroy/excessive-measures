@@ -32,7 +32,7 @@
   #hud-hp[data-low="true"] { color: var(--red); }
   #hud-dash[data-ready="true"] { color: var(--accent); }
   .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); }
-  .screen.show { display: grid; }
+  .screen.show, #title.bench-backdrop { display: grid; }
   .screen > div {
     width: min(38rem, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem); overflow: auto;
     padding: clamp(16px, 3vw, 36px); border: 1px solid var(--rule); border-top: 3px solid var(--accent);
@@ -2022,10 +2022,14 @@ function openBench() {
   const vacant = prototypeSlots.indexOf(null);
   setBenchRecipe(buildAt(selectedBuild), slot, slot ?? Math.max(0, vacant));
   bench.showModal();
+  // Studio captures R, F and V on #title.show before text inputs receive them.
+  // Keep the lab visible behind the modal without advertising an active title.
+  $('title').classList.replace('show', 'bench-backdrop');
   bench.querySelector('.bench-work').scrollTop = 0;
 }
 
 function closeBench() {
+  $('title').classList.replace('bench-backdrop', 'show');
   bench.close();
   $('engineer').focus({ preventScroll: true });
 }
