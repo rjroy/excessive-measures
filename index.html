@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Excessive Measures</title>
-<meta name="description" content="Field-test experimental mech weapons, authorize temporary modifications, and choose extraction or overtime after 90 seconds.">
+<meta name="description" content="Build experimental mech kits and test them against alien swarms.">
 <style>
   :root {
     --panel: color-mix(in srgb, var(--background) 93%, var(--foreground));
@@ -32,7 +32,7 @@
   #hud-hp[data-low="true"] { color: var(--red); }
   #hud-dash[data-ready="true"] { color: var(--accent); }
   .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); }
-  .screen.show, #title.bench-backdrop { display: grid; }
+  .screen.show, .screen.lab-modal-backdrop { display: grid; }
   .screen > div {
     width: min(38rem, calc(100% - 1.5rem)); max-height: calc(100% - 1.5rem); overflow: auto;
     padding: clamp(16px, 3vw, 36px); border: 1px solid var(--rule); border-top: 3px solid var(--accent);
@@ -66,16 +66,25 @@
     background: linear-gradient(90deg, var(--background) 8%, color-mix(in srgb, var(--background) 96%, transparent) 56%, transparent);
   }
   #title > .lab {
-    width: 100%; max-height: 100%; border: 0; background: transparent;
+    width: 100%; max-height: 100dvh; border: 0; background: transparent;
     padding: clamp(14px, 3vw, 48px) clamp(16px, 4vw, 72px);
   }
+  #title > .lab, .debrief-work {
+    min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 0.35rem;
+    scrollbar-width: thin; scrollbar-color: var(--quiet) transparent;
+  }
+  :is(.debrief-work, .research-work):focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
+  .lab-footer { padding-top: 0.25rem; }
+  .lab-action-row, .debrief-kit-caption { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
+  .scroll-cue { color: var(--quiet); font-size: 0.71rem; line-height: 1.3; }
+  .lab-action-row .scroll-cue { text-align: end; }
   .lab-hazard {
     width: 3.4rem; height: 0.33rem; margin-bottom: 0.65rem;
     background: repeating-linear-gradient(125deg, var(--accent) 0 4px, transparent 4px 7px);
   }
   #title h1 { margin: 0.68rem 0; font-size: clamp(2.45rem, 6.5vw, 7.2rem); letter-spacing: -0.065em; }
   #title h1 span { display: block; color: var(--accent); }
-  #title .brief { max-width: 33ch; font-size: clamp(0.78rem, 1.28vw, 1rem); }
+  #title .brief { max-width: 42ch; font-size: clamp(0.78rem, 1.28vw, 1rem); }
   .kit-picker {
     display: grid; grid-template-columns: 2.45rem minmax(0, 1fr) 2.45rem; align-items: stretch;
     margin: 1rem 0; border-block: 1px solid var(--rule); background: color-mix(in srgb, var(--panel) 72%, transparent);
@@ -94,6 +103,16 @@
   #title .controls { max-width: 40ch; font-size: 0.73rem; }
   .screen .research { font-size: 0.76rem; color: var(--quiet); }
   .research strong { color: var(--accent); }
+  #over > .debrief {
+    --debrief-gutter: clamp(0.85rem, 3vw, 2rem);
+    display: grid; grid-template-rows: minmax(0, 1fr) auto;
+    max-height: calc(100dvh - 1.5rem); overflow: hidden; padding: 0;
+  }
+  .debrief-work { padding: clamp(0.7rem, 2vw, 1.45rem) var(--debrief-gutter) 0; }
+  .debrief-footer { padding: 0.55rem var(--debrief-gutter) clamp(0.7rem, 2vw, 1.45rem); border-top: 1px solid var(--rule); }
+  .debrief-footer .kit-picker { margin-block: 0.25rem 0.6rem; }
+  #over .debrief-footer .controls { margin: 0.4rem 0 0; font-size: 0.73rem; }
+  #over .debrief-footer .protocol-news { margin: 0 0 0.55rem; }
   #over .actions { justify-content: center; }
   #over-kit { overflow-wrap: anywhere; }
   #over-kit strong { color: var(--foreground); }
@@ -298,6 +317,105 @@
   #bench-status { flex: 1 1 18rem; margin: 0; color: var(--quiet); font-size: 0.73rem; line-height: 1.45; }
   #bench-status[data-confirm="true"] { color: var(--foreground); }
   .bench-footer .actions { margin-inline-start: auto; }
+  .protocol-strip {
+    margin-block: 0.7rem; padding-block: 0.55rem; border-block: 1px solid var(--rule);
+    text-align: start;
+  }
+  .protocol-strip-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.3rem 0.7rem; }
+  .screen .protocol-equipped { margin: 0; color: var(--quiet); font-size: 0.75rem; }
+  .protocol-equipped strong { color: var(--foreground); }
+  #research-button {
+    border-color: color-mix(in srgb, var(--accent) 55%, var(--rule));
+    background: color-mix(in srgb, var(--accent) 9%, var(--panel));
+  }
+  #research-button:hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 17%, var(--panel)); }
+  :is(#research-button, #debrief-research-button, #research-close) kbd { color: var(--accent); }
+  .protocol-metrics {
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0.4rem;
+    margin-top: 0.35rem; font-size: 0.71rem; font-variant-numeric: tabular-nums;
+  }
+  .protocol-metric { display: grid; gap: 0.08rem; min-width: 0; }
+  .protocol-metric .label { letter-spacing: 0.035em; }
+  .protocol-metric small { color: var(--quiet); font-size: 0.65rem; }
+  .protocol-metric[data-unlocked="true"] strong { color: var(--research-ink); }
+  .screen :is(.protocol-note, .protocol-news, .protocol-warning) { margin: 0.37rem 0 0; font-size: 0.72rem; }
+  .protocol-note { color: var(--quiet); }
+  .protocol-news { color: color-mix(in srgb, var(--accent) 62%, var(--foreground)); font-weight: 800; }
+  .protocol-warning { color: var(--foreground); border-inline-start: 1px solid var(--yellow); padding-inline-start: 0.5rem; }
+  [data-research-id="gravity"] { --research-ink: color-mix(in srgb, var(--magenta) 57%, var(--foreground)); }
+  [data-research-id="thermal"] { --research-ink: color-mix(in srgb, var(--orange) 57%, var(--foreground)); }
+  [data-research-id="electrical"] { --research-ink: color-mix(in srgb, var(--cyan) 57%, var(--foreground)); }
+  [data-research-id="fusion"] { --research-ink: color-mix(in srgb, var(--accent) 57%, var(--foreground)); }
+  #research-dept {
+    --research-height: calc(100dvh - 1.5rem);
+    --research-stock: color-mix(in srgb, var(--panel) 60%, var(--background));
+    width: min(49rem, calc(100% - 1.5rem)); max-width: none; max-height: var(--research-height);
+    padding: 0; overflow: hidden; color: var(--foreground); background: var(--panel); color-scheme: var(--mode);
+    border: 1px solid var(--rule); border-top: 3px solid var(--accent);
+  }
+  #research-dept::backdrop { background: color-mix(in srgb, var(--background) 78%, transparent); }
+  #research-dept ::selection { background: var(--accent); color: var(--background); }
+  @media (prefers-reduced-motion: no-preference) {
+    #research-dept[open] { animation: bench-arrival 180ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  }
+  .research-sheet {
+    display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
+    max-height: calc(var(--research-height) - 4px); padding: clamp(0.75rem, 2.7vw, 1.6rem);
+  }
+  .research-head { display: flex; justify-content: space-between; align-items: start; gap: 0.5rem 1rem; }
+  .research-head-actions { flex: none; display: grid; justify-items: end; gap: 0.3rem; }
+  #research-heading {
+    margin: 0; font: 950 clamp(1.65rem, 4.5vw, 3rem)/1 var(--display);
+    letter-spacing: -0.025em; text-transform: uppercase;
+  }
+  #research-heading:focus { outline: none; }
+  #research-intro { margin: 0.35rem 0 0; color: var(--quiet); font-size: 0.78rem; line-height: 1.4; }
+  .research-work {
+    display: grid; grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr); align-items: start;
+    gap: clamp(0.75rem, 2.8vw, 1.5rem); margin: 0.9rem -4px 0.6rem; padding: 4px;
+    min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 0.5rem;
+    scrollbar-width: thin; scrollbar-color: var(--quiet) var(--research-stock);
+  }
+  .research-ledger { display: grid; border-bottom: 1px solid var(--rule); }
+  .research-file {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+    gap: 0.2rem 0.45rem; min-height: 3.1rem; padding: 0.45rem 0.55rem;
+    border-width: 1px 0 0; text-align: start; background: none;
+  }
+  .research-file:hover { border-color: var(--rule); background: var(--research-stock); }
+  .research-file[aria-pressed="true"] { background: var(--research-stock); box-shadow: inset 1px 0 var(--research-ink); }
+  .research-file:focus-visible { outline-offset: -2px; }
+  .research-file strong { font: 850 1rem/1.1 var(--display); }
+  .research-file[aria-pressed="true"] strong { color: var(--research-ink); }
+  .research-file .research-file-count { color: var(--quiet); font-size: 0.73rem; font-variant-numeric: tabular-nums; }
+  .research-file .research-file-state { grid-column: 2; grid-row: 2; text-align: end; }
+  .research-file:not([data-locked="true"]) .research-file-state { color: var(--research-ink); }
+  .research-meter { grid-column: 1; grid-row: 2; height: 2px; margin-inline-end: 0.9rem; background: var(--rule); }
+  .research-meter span { display: block; height: 100%; background: var(--research-ink); }
+  .research-readout { min-width: 0; }
+  #research-file-type { color: var(--research-ink); }
+  #research-file-title { margin: 0.17rem 0 0.35rem; font: 900 1.55rem/1.02 var(--display); letter-spacing: -0.02em; }
+  .research-readout p { margin: 0.38rem 0; font: 0.87rem/1.4 system-ui, sans-serif; }
+  .research-readout .protocol-note { font-size: 0.8rem; }
+  .research-requirements { margin: 0.45rem 0; padding: 0; list-style: none; font-size: 0.73rem; line-height: 1.5; }
+  .research-requirements li { display: flex; justify-content: space-between; gap: 0.25rem 0.55rem; }
+  .research-requirements strong { color: var(--research-ink); }
+  .research-memo { margin-top: 0.65rem; padding: 0.55rem 0.7rem; border-block: 1px solid var(--rule); background: var(--research-stock); }
+  #research-memo-subject { margin: 0.15rem 0 0; font: 800 0.88rem/1.2 system-ui, sans-serif; }
+  .research-memo p { margin-bottom: 0; }
+  .research-footer {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 0.4rem 0.8rem; padding-top: 0.55rem; border-top: 1px solid var(--rule);
+  }
+  #research-equipped { margin: 0; font-size: 0.76rem; }
+  #research-equipped strong { display: block; }
+  #research-storage-warning { margin-top: 0.28rem; font-size: 0.71rem; }
+  #research-equip[aria-disabled="true"] { cursor: default; color: var(--quiet); background: var(--research-stock); border-color: var(--rule); }
+  @media (max-width: 31rem) {
+    .research-work { grid-template-columns: 1fr; }
+    .research-file { min-height: 2.7rem; }
+    .protocol-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
   @media (max-width: 620px) {
     .bench-body { grid-template-columns: 1fr; gap: 0.8rem; }
     .bench-preview svg { max-height: 6.6rem; }
@@ -317,10 +435,20 @@
   @media (max-height: 540px) and (orientation: landscape) {
     #title { --lab-width: min(65vw, 30rem); }
     #title > .lab { padding-block: 0.75rem; }
-    #title .lab-hazard { margin-bottom: 0.35rem; }
-    #title h1 { margin-block: 0.45rem; font-size: clamp(2rem, min(7vw, 9vh), 4.1rem); }
-    #title :is(.brief, .research, .controls) { margin-block: 0.4rem; }
+    #title .lab-work :is(.lab-hazard, .eyebrow, .brief) { display: none; }
+    #title h1 {
+      margin-block: 0.2rem 0.35rem; font-size: clamp(1.45rem, min(5.4vw, 7vh), 3rem);
+      line-height: 1.05; letter-spacing: -0.035em;
+    }
+    #title h1 span { display: inline; }
+    #title :is(.research, .controls) { margin-block: 0.4rem; }
     #title .kit-picker { margin-block: 0.55rem; }
+    #title .protocol-strip { margin-block: 0.5rem; padding-block: 0.35rem; }
+    #title .protocol-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    #over :is(h2, .results, .kit-picker, .protocol-strip) { margin-block: 0.42rem; }
+    #over p { margin-block: 0.28rem; }
+    .debrief-work { padding-top: 0.6rem; }
+    .research-work { margin-block: 0.55rem 0.35rem; }
     #engineering-bench form { padding: 0.7rem 0.85rem; }
     .bench-body { margin-block: 0.65rem; }
     .bench-footer { margin-top: 0.3rem; padding-top: 0.45rem; border-top: 1px solid var(--rule); }
@@ -353,28 +481,45 @@
 </div>
 
 <div id="title" class="screen show"><div class="lab">
-  <div class="lab-hazard" aria-hidden="true"></div>
-  <div class="eyebrow">Applied Excess · Test Lab 01</div>
-  <h1>Excessive <span>Measures</span></h1>
-  <p class="brief">Test optional field mods between waves. Extract after 90 seconds, or stay for overtime. Liability stays with you.</p>
-  <div id="lab-kit">
-    <div id="kit-picker" class="kit-picker" role="group" aria-label="Select field kit">
-      <button type="button" data-kit-shift="-1" aria-label="Previous kit">←</button>
-      <div class="kit-copy" aria-live="polite">
-        <span class="label" id="kit-position">Preset · 01 / 02</span>
-        <strong id="kit-name" dir="auto">The Compactor</strong>
-        <span id="kit-detail">Gravity well · Fire pools · Death blast</span>
-        <span class="prototype-warning" id="prototype-storage-warning" hidden>Session only: browser storage failed. Build changes may be lost on reload.</span>
-      </div>
-      <button type="button" data-kit-shift="1" aria-label="Next kit">→</button>
+  <div class="lab-work" id="lab-work">
+    <div>
+      <div class="lab-hazard" aria-hidden="true"></div>
+      <div class="eyebrow">Applied Excess · Test Lab 01</div>
+      <h1>Excessive <span>Measures</span></h1>
+      <p class="brief">Extract after 90 seconds or stay for overtime. Liability stays with you.</p>
     </div>
   </div>
-  <p class="research" id="lab-research" hidden><strong>Cascade research</strong> · <span id="lab-research-status"></span></p>
-  <div class="actions">
-    <button type="button" class="primary" id="deploy">Deploy <kbd>[Space]</kbd></button>
-    <button type="button" id="engineer" aria-haspopup="dialog" aria-controls="engineering-bench">Engineer <kbd>[E]</kbd></button>
+  <div class="lab-footer">
+    <div id="lab-kit">
+      <div id="kit-picker" class="kit-picker" role="group" aria-label="Select field kit">
+        <button type="button" data-kit-shift="-1" aria-label="Previous kit">←</button>
+        <div class="kit-copy" aria-live="polite">
+          <span class="label" id="kit-position">Preset · 01 / 02</span>
+          <strong id="kit-name" dir="auto">The Compactor</strong>
+          <span id="kit-detail">Gravity well · Fire pools · Death blast</span>
+          <span class="prototype-warning" id="prototype-storage-warning" hidden>Session only: browser storage failed. Build changes may be lost on reload.</span>
+        </div>
+        <button type="button" data-kit-shift="1" aria-label="Next kit">→</button>
+      </div>
+    </div>
+    <p class="research" id="lab-research" hidden><strong>Cascade research</strong> · <span id="lab-research-status"></span></p>
+    <div class="lab-action-row">
+      <div class="actions">
+        <button type="button" class="primary" id="deploy">Deploy <kbd>[Space]</kbd></button>
+        <button type="button" id="engineer" aria-haspopup="dialog" aria-controls="engineering-bench">Engineer <kbd>[E]</kbd></button>
+      </div>
+      <span class="scroll-cue" id="lab-work-cue" hidden>Scroll for brief</span>
+    </div>
+    <section class="protocol-strip" aria-label="Research Dept">
+      <div class="protocol-strip-head">
+        <p class="protocol-equipped">Protocol · <strong id="lab-protocol">None</strong></p>
+        <button type="button" id="research-button" aria-haspopup="dialog" aria-controls="research-dept" aria-keyshortcuts="B">Research Dept <kbd>[B]</kbd></button>
+      </div>
+      <div class="protocol-metrics" id="lab-disciplines" aria-label="Research progress"></div>
+      <p class="protocol-warning" id="lab-discipline-warning" role="status" hidden>Session only: research could not be saved. Progress and your equipped protocol may be lost on reload.</p>
+    </section>
+    <p class="controls dim"><span class="key">A / D</span> select · <span class="key">WASD / Arrows</span> move · <span class="key">Space</span> dash · <span class="key">?</span> help</p>
   </div>
-  <p class="controls dim"><span class="key">A / D</span> select · <span class="key">WASD / Arrows</span> move · <span class="key">Space</span> dash · <span class="key">?</span> help</p>
 </div></div>
 
 <div id="field-auth" role="dialog" aria-modal="true" aria-labelledby="field-heading" aria-describedby="field-instructions" hidden>
@@ -396,44 +541,75 @@
   <div class="eyebrow">Field Test · Hold</div>
   <h2>Test suspended</h2>
   <p class="mod-record">Field mods · <strong id="paused-mods">None authorized</strong></p>
+  <section class="protocol-strip" aria-label="Research Dept">
+    <p class="protocol-equipped">Active protocol · <strong id="paused-protocol">None</strong></p>
+    <div class="protocol-metrics" id="paused-disciplines" aria-label="Research progress"></div>
+    <p class="protocol-note" id="paused-discipline-note">New observations count at debrief.</p>
+  </section>
   <p><span class="key">Esc / P</span> resumes · <span class="key">?</span> shows controls</p>
   <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
 </div></div>
 
-<div id="over" class="screen"><div>
-  <div class="eyebrow">Field Test · Debrief</div>
-  <h2 id="over-title">Test concluded</h2>
-  <p id="over-detail"></p>
-  <p id="over-kit" class="dim">Tested: <strong id="over-kit-name" dir="auto"></strong><span id="over-recipe"></span></p>
-  <p class="mod-record">Field mods · <strong id="over-mods">None authorized</strong></p>
-  <dl class="results">
-    <div><dt class="label">Kills</dt><dd id="result-kills">0</dd></div>
-    <div><dt class="label">Time</dt><dd id="result-time">0:00</dd></div>
-    <div><dt class="label">Wave</dt><dd id="result-wave">1</dd></div>
-    <div><dt class="label" title="Kills directly caused by a burning enemy's defeat effect">Chain kills</dt><dd id="result-chains">0</dd></div>
-  </dl>
-  <p id="over-best" class="key"></p>
-  <p class="research" id="over-research" hidden><strong>Cascade research</strong> · <span id="over-research-status"></span></p>
-  <div id="debrief-kit"><span class="label">Next test</span></div>
-  <div class="actions">
-    <button type="button" class="primary" id="retry">Retry <kbd>[Space]</kbd></button>
-    <button type="button" id="return-lab">Return to lab <kbd>[L]</kbd></button>
+<div id="over" class="screen"><div class="debrief">
+  <div class="debrief-work" id="debrief-work" tabindex="0" role="region" aria-labelledby="over-title">
+    <div>
+      <div class="eyebrow">Field Test · Debrief</div>
+      <h2 id="over-title">Test concluded</h2>
+      <p id="over-detail"></p>
+      <p id="over-kit" class="dim">Tested: <strong id="over-kit-name" dir="auto"></strong><span id="over-recipe"></span></p>
+      <p class="mod-record">Field mods · <strong id="over-mods">None authorized</strong></p>
+      <dl class="results">
+        <div><dt class="label">Kills</dt><dd id="result-kills">0</dd></div>
+        <div><dt class="label">Time</dt><dd id="result-time">0:00</dd></div>
+        <div><dt class="label">Wave</dt><dd id="result-wave">1</dd></div>
+        <div><dt class="label" title="Kills directly caused by a burning enemy's defeat effect">Chain kills</dt><dd id="result-chains">0</dd></div>
+      </dl>
+      <p id="over-best" class="key"></p>
+      <p class="research" id="over-research" hidden><strong>Cascade research</strong> · <span id="over-research-status"></span></p>
+      <section class="protocol-strip" aria-label="Research Dept">
+        <div class="protocol-strip-head">
+          <span class="label">Research Dept</span>
+          <p class="protocol-equipped">Tested protocol · <strong id="over-protocol">None</strong></p>
+        </div>
+        <div class="protocol-metrics" id="over-disciplines" aria-label="Research progress"></div>
+        <p class="protocol-warning" id="over-discipline-warning" role="status" hidden>Session only: research could not be saved. Progress and your equipped protocol may be lost on reload.</p>
+      </section>
+    </div>
   </div>
-  <p class="controls dim"><span class="key">A / D</span> or <span class="key">← / →</span> selects the next kit.</p>
+  <footer class="debrief-footer">
+    <p class="protocol-news" id="research-unlocks" role="status" hidden></p>
+    <div id="debrief-kit">
+      <div class="debrief-kit-caption">
+        <span class="label">Next test</span><span class="scroll-cue" id="debrief-work-cue" hidden>Scroll for report</span>
+      </div>
+    </div>
+    <div class="actions">
+      <button type="button" class="primary" id="retry">Retry <kbd>[Space]</kbd></button>
+      <button type="button" id="return-lab">Return to lab <kbd>[L]</kbd></button>
+      <button type="button" id="debrief-research-button" aria-haspopup="dialog" aria-controls="research-dept" aria-keyshortcuts="B"><span>Research Dept</span> <kbd>[B]</kbd></button>
+    </div>
+    <p class="controls dim"><span class="key">A / D</span> or <span class="key">← / →</span> selects the next kit.</p>
+  </footer>
 </div></div>
 
 <div id="help" class="screen"><div>
   <div class="eyebrow">Operator Reference</div>
   <h2>Controls</h2>
+  <section class="protocol-strip" aria-label="Research Dept">
+    <p class="protocol-equipped">Equipped protocol · <strong id="help-protocol">None</strong></p>
+    <div class="protocol-metrics" id="help-disciplines" aria-label="Research progress"></div>
+    <p class="protocol-note">Finish tests, even losses, to earn permanent discoveries. Equip one protocol or None for your next test. Kits and temporary field mods are separate.</p>
+  </section>
   <table>
     <tr><td class="key">WASD / Arrows</td><td>Move in the field</td></tr>
     <tr><td class="key">A D / ← →</td><td>Select kit in the lab or debrief</td></tr>
     <tr><td class="key">E</td><td>Open the engineering bench in the lab</td></tr>
+    <tr><td class="key">B</td><td>Open Research Dept in the lab or debrief</td></tr>
     <tr><td class="key">Space</td><td>Deploy the selected kit, retry, or dash (3s cooldown)</td></tr>
     <tr><td class="key">1 / 2 / 3</td><td>Authorize a field mod when offered</td></tr>
     <tr><td class="key">C / X</td><td>Continue without a new mod / extract when available</td></tr>
     <tr><td class="key">L</td><td>Return to the lab from the debrief</td></tr>
-    <tr><td class="key">Esc / P</td><td>Pause or resume; leave from lab or debrief. Esc closes the bench first.</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause or resume; leave from lab or debrief. Esc closes either lab window first.</td></tr>
     <tr><td class="key">Q</td><td>Leave a paused test for Game Vibes</td></tr>
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">?</td><td>This help</td></tr>
@@ -551,6 +727,46 @@
       </div>
     </footer>
   </form>
+</dialog>
+
+<dialog id="research-dept" aria-labelledby="research-heading" aria-describedby="research-intro">
+  <div class="research-sheet">
+    <header class="research-head">
+      <div>
+        <h2 id="research-heading" tabindex="-1" autofocus>Research Dept</h2>
+        <p id="research-intro">Observations from finished tests earn discoveries, even on hull failure. Equip one permanent protocol for your next test.</p>
+      </div>
+      <div class="research-head-actions">
+        <button type="button" id="research-close">Close <kbd>[Esc]</kbd></button>
+        <span class="scroll-cue" id="research-work-cue" hidden>Scroll for file</span>
+      </div>
+    </header>
+    <div class="research-work" id="research-work" tabindex="0" role="region" aria-label="Research files">
+      <div class="research-ledger" id="research-ledger" role="group" aria-label="Discovery files"></div>
+      <section class="research-readout" id="research-file-detail" aria-labelledby="research-file-title">
+        <span class="label" id="research-file-type"></span>
+        <h3 id="research-file-title"></h3>
+        <p id="research-file-effect"></p>
+        <p class="protocol-note" id="research-file-goal"></p>
+        <ul class="research-requirements" id="research-fusion-requirements" aria-label="Fusion requirements" hidden></ul>
+        <article class="research-memo" id="research-memo" aria-labelledby="research-memo-subject" hidden>
+          <div class="label" id="research-memo-from"></div>
+          <h4 id="research-memo-subject"></h4>
+          <p id="research-memo-body"></p>
+        </article>
+      </section>
+    </div>
+    <footer class="research-footer">
+      <div>
+        <p id="research-equipped" role="status"><span class="label">Equipped for next test</span><strong id="research-equipped-name">None</strong></p>
+        <p class="protocol-warning" id="research-storage-warning" role="status" hidden>Session only: research could not be saved. Progress and your equipped protocol may be lost on reload.</p>
+      </div>
+      <div class="actions">
+        <button type="button" id="research-clear" hidden>Equip None</button>
+        <button type="button" class="primary" id="research-equip" hidden>Equip protocol</button>
+      </div>
+    </footer>
+  </div>
 </dialog>
 
 <script type="module">
@@ -760,12 +976,48 @@ const LAB_KITS = Object.freeze([
 ]);
 const PROTOTYPE_SLOTS = 3;
 const CASCADE_KILL_GOAL = 25;
+const DISCIPLINE_GOALS = Object.freeze({ gravity: 20, thermal: 12, electrical: 15 });
+const DISCIPLINE_IDS = Object.keys(DISCIPLINE_GOALS);
+const RESEARCH_FILES = Object.freeze({
+  gravity: {
+    label: 'Gravity', title: 'Gravimetric Wake',
+    goal: `Defeat ${DISCIPLINE_GOALS.gravity} enemies inside gravity wells. Try The Compactor.`,
+    effect: 'Dashing leaves a short-lived gravity well where you started.',
+    from: 'Facilities', subject: 'The dent is now an approved feature',
+    memo: 'We checked the floor plan. The floor did not check back. You may now leave a temporary well at the start of a dash, provided you do not refer to this as “moving the floor.”',
+  },
+  thermal: {
+    label: 'Thermal', title: 'Contact Combustion',
+    goal: `Defeat ${DISCIPLINE_GOALS.thermal} chargers while they are burning.`,
+    effect: 'Living, burning enemies periodically ignite nearby enemies.',
+    from: 'Workplace Safety', subject: 'Re: keeping the fire to yourself',
+    memo: 'The chargers have demonstrated a willingness to share. Safety is revising the induction video. Until then, please stop describing ignited personnel as “peer instructors.”',
+  },
+  electrical: {
+    label: 'Electrical', title: 'Residual Voltage',
+    goal: `Defeat ${DISCIPLINE_GOALS.electrical} enemies directly with lightning. Fit Fork Lightning in Engineer to get started.`,
+    effect: 'Expiring fire patches discharge lightning, with a brief cooldown between discharges.',
+    from: 'Electrical Compliance', subject: 'A fire can outlive its paperwork',
+    memo: 'We marked an extinguished patch “no longer a hazard.” It objected. The form now includes a box for “could still be lightning.”',
+  },
+  fusion: {
+    label: 'Fusion', title: 'Gravitational Lightning',
+    goal: 'Complete Gravity and Electrical research and extract successfully once, in any order.',
+    effect: 'Your dash fires lightning on landing. All lightning arcs pull surviving targets toward the point where the arc began.',
+    from: 'Office of Risk', subject: 'Gravity and Electrical are now on the same email',
+    memo: 'Both departments denied pulling the incident toward themselves. The incident was then observed moving toward both departments. Please arrange a smaller meeting.',
+  },
+});
 const prototypeSlots = readPrototypeSlots(FIXED_SEED ? null : saved.get('custom-kits', null));
 const initialBuild = FIXED_SEED ? 0 : saved.get('kit', 0);
 let selectedBuild = Number.isInteger(initialBuild) && buildAt(initialBuild) ? initialBuild : 0;
 let kit = buildAt(selectedBuild).weapon;
 let cascade = false;
 let research = 0;
+let savedCascadeKills = 0;
+let pendingCascadeKills = 0;
+let equippedProtocol = 'none';
+let activeProtocol = 'none';
 
 // Test Range 07: procedural scenery, rigs, creatures and pooled field effects.
 const rangeArt = { time: 0, built: false, title: null, effects: [], effectCursor: 0, fields: [], sparks: 0 };
@@ -986,6 +1238,117 @@ function rangeArena() {
   return root;
 }
 
+function rangeMechFittings() {
+  const { mat: m, tint } = rangeArt;
+  const heat = rangeEmber(tint.helio, .79), flare = rangeEmber(tint.red, .88);
+  const coil = rangeEmber(rangeTone('blue', .83, .67), .94);
+  const salvage = rangeEmber(rangeTone('green', .62, .57), .66);
+  // Each fitting is baked once. The display and field rigs share its geometry and materials.
+  const fitting = (pivot, ...parts) => {
+    const group = new THREE.Group();
+    for (const [material, size, pos, shape = 'bevel', rot] of parts)
+      rangePart(group, material, size, pos, shape, rot);
+    return { pivot, model: rangeBake(group) };
+  };
+  const crown = [m.hem, [.52, .10, .35], [0, 2.571, .225], 'bevel', [.45, 0, 0]];
+  const forkBase = [m.joint, [.43, .13, .40], [.76, 2.24, .037]];
+  const heatBar = s => [heat, [.11, .094, .57], [-1.04 + s * .094, 1.458, .55]];
+  const fork = s => [coil, [.11, .24, .39], [.76 + s * .157, 2.33, .105], 'bevel', [-.21, 0, s * -.17]];
+  const heel = (pivot, s) => fitting(pivot,
+    [coil, [.33, .25, .72], [s * .36, -.58, -.24], 'bevel', [.28, s * .39, s * .22]]);
+
+  return {
+    heat: [
+      fitting('core',
+        [m.joint, [.46, .29, .46], [-1.04, 1.365, .53], 'piston'],
+        [m.amber, [.32, .085, .32], [-1.04, 1.526, .53], 'piston']),
+      fitting('core',
+        [m.joint, [.43, .20, .65], [-1.04, 1.34, .52]], heatBar(-1), heatBar(1)),
+    ],
+    discharge: [
+      fitting('core',
+        [m.joint, [.41, .156, .41], [.76, 2.23, .037], 'piston'],
+        [m.bright, [.27, .075, .27], [.76, 2.32, .037], 'piston']),
+      fitting('core', forkBase, fork(-1), fork(1)),
+    ],
+    protocol: {
+      gravity: fitting('core', crown,
+        [m.violet, [.37, .077, .37], [0, 2.646, .259], 'piston', [.45, 0, 0]],
+        [m.hem, [.21, .081, .21], [0, 2.659, .265], 'piston', [.45, 0, 0]]),
+      thermal: fitting('core', crown,
+        ...[-1, 1].map(s => [heat, [.11, .088, .31], [s * .117, 2.642, .26], 'bevel', [.45, s * -.48, 0]])),
+      electrical: fitting('core', crown,
+        [coil, [.31, .08, .093], [-.064, 2.61, .343], 'bevel', [.45, 0, 0]],
+        [coil, [.31, .08, .093], [.064, 2.68, .188], 'bevel', [.45, 0, 0]],
+        [coil, [.13, .076, .17], [0, 2.646, .26], 'bevel', [.45, .50, 0]]),
+      fusion: fitting('core', crown,
+        [m.violet, [.25, .23, .34], [-.108, 2.65, .255], 'gem', [.45, .48, 0]],
+        [heat, [.25, .23, .34], [.108, 2.65, .255], 'gem', [.45, -.48, 0]]),
+    },
+    mods: {
+      'dash-arc': [heel('leftLeg', -1), heel('rightLeg', 1)],
+      salvage: [fitting('core',
+        [m.joint, [.78, .23, .52], [0, 2.19, -.79]],
+        [salvage, [.64, .46, .67], [-.06, 2.30, -.87], 'gem', [.28, -.45, -.20]])],
+      drift: [fitting('gun',
+        [m.joint, [1.01, .18, .38], [0, .14, .99]],
+        ...[-1, 1].map(s => [m.violet, [.31, .23, .65], [s * .43, .24, 1.05], 'bevel', [-.10, s * .50, s * -.13]]))],
+      'reverse-rail': [fitting('gun',
+        [m.joint, [.59, .29, .68], [.28, .07, -.48]],
+        ...[.15, .43].map(x => [m.bright, [.18, .12, .59], [x, .24, -.55]]))],
+      'flare-trail': [fitting('core',
+        [m.joint, [.34, .18, .53], [-1.25, 1.33, .48]],
+        [flare, [.30, .25, .68], [-1.37, 1.46, .39], 'bevel', [.27, .44, -.29]])],
+      splash: [fitting('core',
+        [m.joint, [.63, .20, .40], [-1.06, 1.36, .70]],
+        ...[-1, 1].map(s => [heat, [.24, .22, .58], [-1.06 + s * .20, 1.51, .83], 'bevel', [-.16, s * .32, 0]]))],
+      'third-arc': [fitting('core',
+        [m.hem, [.25, .30, .36], [.76, 2.34, -.19]],
+        [m.lamp, [.23, .15, .33], [.76, 2.52, -.21]])],
+      'wide-pulse': [fitting('core',
+        [m.joint, [.96, .20, .88], [.88, 2.23, .037], 'piston'],
+        [m.amber, [.92, .13, .84], [.88, 2.36, .037], 'piston'],
+        [m.joint, [.49, .15, .46], [.88, 2.374, .037], 'piston'],
+        [m.bright, [.21, .078, .21], [.88, 2.438, .037], 'piston'])],
+    },
+  };
+}
+
+function rangeMountFittings(pivots, demo) {
+  const { heat, discharge, protocol, mods } = rangeArt.fittings;
+  const attach = ({ pivot, model }) => {
+    const group = model.clone();
+    group.visible = false;
+    pivots[pivot].add(group);
+    return group;
+  };
+  return {
+    heat: heat.map(attach),
+    discharge: discharge.map(attach),
+    protocol: Object.fromEntries(Object.entries(protocol).map(([id, fit]) => [id, attach(fit)])),
+    mods: demo ? [] : Object.entries(mods).map(([id, fits]) => [id, fits.map(attach)]),
+  };
+}
+
+function rangeDressMech({ cell, fittings }, protocol) {
+  const { mat } = rangeArt, trail = usesTrail(), arc = usesArc();
+  cell.material = kit === 1 ? mat.bright : mat.violet;
+  fittings.heat[0].visible = !trail;
+  fittings.heat[1].visible = trail;
+  fittings.discharge[0].visible = !arc;
+  fittings.discharge[1].visible = arc;
+  const crown = fittings.protocol[protocol];
+  if (fittings.wornCrown !== crown) {
+    if (fittings.wornCrown) fittings.wornCrown.visible = false;
+    if (crown) crown.visible = true;
+    fittings.wornCrown = crown;
+  }
+  for (const [id, mounts] of fittings.mods) {
+    const acquired = combatHasMod(id);
+    for (const mount of mounts) mount.visible = acquired;
+  }
+}
+
 function rangeMech(demo) {
   const a = rangeArt, m = a.mat, root = new THREE.Group(), core = new THREE.Group(), legs = [], gun = new THREE.Group();
   const part = (mat, size, pos, shape = 'bevel', rot) => rangePart(core, mat, size, pos, shape, rot);
@@ -1058,7 +1421,8 @@ function rangeMech(demo) {
     root.add(rangeStencil('07', a.tint.base, .30, .18, [-.34, 1.86, .505], [0, 0, 0]));
     root.add(rangeStencil('EM–07', a.tint.pearl, .31, .09, [-.278, 1.35, .35], [0, -Math.PI / 2, 0]));
   }
-  return { root, core, legs, gun, cell };
+  const fittings = rangeMountFittings({ core, gun, leftLeg: legs[0], rightLeg: legs[1] }, demo);
+  return { root, core, legs, gun, cell, fittings };
 }
 
 function rangeStage() {
@@ -1267,6 +1631,62 @@ function rangeSpark(x, y, z, size, color, alpha) {
   arrays.width[i] = size; arrays.alpha[i] = alpha;
 }
 
+const RANGE_LOCATOR_SIZE = 2.67;
+
+function rangeFieldFrame(rig) {
+  const vertex = new THREE.Vector3(), corners = [];
+  let reach = RANGE_LOCATOR_SIZE / 2, top = 0;
+  rig.root.updateMatrixWorld(true);
+  // Include every fitting, even when hidden. Turning and aiming preserve its radius around the rig.
+  rig.root.traverse(node => {
+    if (!node.isMesh) return;
+    const positions = node.geometry.attributes.position;
+    for (let i = 0; i < positions.count; i++) {
+      vertex.fromBufferAttribute(positions, i).applyMatrix4(node.matrixWorld);
+      reach = Math.max(reach, Math.hypot(vertex.x, vertex.z));
+      top = Math.max(top, vertex.y);
+    }
+  });
+  // Rig centers can reach ±16 by ±9. The small vertical allowance covers the walking pose.
+  for (const x of [-16 - reach, 16 + reach]) for (const z of [-9 - reach, 9 + reach]) {
+    corners.push(new THREE.Vector3(x, -.16, z), new THREE.Vector3(x, top + .05, z));
+  }
+  return { corners, centerY: top / 2 };
+}
+
+function rangeFitField(camera, { corners, centerY }, width, height, hudBottom) {
+  const pad = rangeClamp(height * .014, 6, 12), tilt = 1.39;
+  const horizontal = 1 - 2 * pad / width;
+  const vertical = 2 * (1 - (hudBottom + 2 * pad) / height);
+  const point = new THREE.Vector3();
+  let top, bottom, right;
+  const project = distance => {
+    camera.position.set(0, centerY + Math.sin(tilt) * distance, Math.cos(tilt) * distance);
+    camera.lookAt(0, centerY, 0);
+    camera.updateMatrixWorld();
+    top = -Infinity;
+    bottom = Infinity;
+    right = 0;
+    for (const corner of corners) {
+      point.copy(corner).project(camera);
+      top = Math.max(top, point.y);
+      bottom = Math.min(bottom, point.y);
+      right = Math.max(right, Math.abs(point.x));
+    }
+  };
+  let near = 5, far = camera.far * .8;
+  for (let i = 0; i < 24; i++) {
+    const distance = (near + far) / 2;
+    project(distance);
+    if (right <= horizontal && top - bottom <= vertical) far = distance;
+    else near = distance;
+  }
+  project(far);
+  // Center the projected envelope in the canvas area below the HUD, not in the full window.
+  const offset = -(hudBottom + height * (top + bottom) / 2) / 2;
+  camera.setViewOffset(width, height, 0, offset, width, height);
+}
+
 function buildWorld() {
   const a = rangeArt;
   rangeAssets();
@@ -1278,9 +1698,12 @@ function buildWorld() {
   a.stageFog = new THREE.Fog(a.tint.base, 9, 24);
   a.arena = rangeArena();
   a.stage = rangeStage();
+  a.fittings = rangeMechFittings();
   a.rig = rangeMech(false);
   a.hero = rangeMech(true);
+  a.fieldFrame = rangeFieldFrame(a.rig);
   a.locator = rangeEffect(a.arena, 2, a.tint.cold);
+  a.locator.scale.setScalar(RANGE_LOCATOR_SIZE);
   a.shadow = rangeSoft(a.arena, a.tint.base, 0, .020, 0, 2.35, 2.1, .80);
   a.arena.add(a.rig.root);
   a.stage.add(a.hero.root);
@@ -1313,6 +1736,10 @@ function buildWorld() {
   a.stage.add(kicker);
   sun.shadow.normalBias = .026;
   a.built = true;
+  const hud = $('hud');
+  new ResizeObserver(() => {
+    if (!a.title && !hud.hidden && hud.getBoundingClientRect().bottom !== a.hudBottom) resizeWorld();
+  }).observe(hud, { box: 'border-box' });
   resizeWorld();
 }
 
@@ -1336,7 +1763,9 @@ function resizeWorld() {
   } else {
     camera.fov = a.fov;
     camera.updateProjectionMatrix();
-    fitCamera(33.4, 19, { tilt: 1.39, target: [0, 0, -.76], margin: .93 });
+    const hud = $('hud');
+    if (!hud.hidden) a.hudBottom = hud.getBoundingClientRect().bottom;
+    rangeFitField(camera, a.fieldFrame, innerWidth, innerHeight, a.hudBottom ?? 0);
     if (a.fog) {
       a.fog.near = Math.max(a.fogNear, camera.position.length() * 1.25);
       a.fog.far = a.fog.near + a.fogSpan;
@@ -1505,7 +1934,7 @@ function drawWorld(dt) {
     hero.root.rotation.y = -.18 + Math.sin(t * .53) * .12;
     hero.core.position.y = Math.sin(t * 1.65) * .018;
     hero.gun.rotation.x = -.08 + Math.sin(t * 1.51) * .037;
-    hero.cell.material = kit === 1 ? a.mat.bright : a.mat.violet;
+    rangeDressMech(hero, equippedProtocol);
     for (let i = 0; i < 42; i++) {
       const spin = i * 2.39996 + t * .1, cycle = (t * .15 + i * .619) % 1, r = 1.72 + i % 6 * .26;
       rangeSpark(Math.cos(spin) * r, -.44 + 3.85 * cycle, Math.sin(spin) * r - .7,
@@ -1533,10 +1962,9 @@ function drawWorld(dt) {
     rig.gun.position.x = .88 * Math.cos(turn) + .30 * Math.sin(turn);
     rig.gun.position.z = .30 * Math.cos(turn) - .88 * Math.sin(turn);
     rig.root.visible = !p.inv || Math.sin(sim.time * 38) > -.56;
-    rig.cell.material = kit === 1 ? a.mat.bright : a.mat.violet;
+    rangeDressMech(rig, activeProtocol);
     a.shadow.position.set(p.x + .14, .025, p.z - .09);
     a.locator.position.set(p.x, .068, p.z);
-    a.locator.scale.setScalar(2.67);
     a.locator.rotation.z = Math.PI + p.angle;
     rangeDrawFields();
     rangeDrawEnemies();
@@ -1587,8 +2015,9 @@ const sim = {
   p: { x: 0, z: 0, hp: 6, inv: 0, dashCD: 0, angle: 0 },
   enemies: [], zones: [], time: 0, chains: 0,
 };
+const observations = { gravity: 0, thermal: 0, electrical: 0 };
 const combat = { spawn: 0, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false,
-  tuning: combatWaves[0], offerEntropy: 0, nextSalvage: 0 };
+  tuning: combatWaves[0], offerEntropy: 0, nextSalvage: 0, nextHeat: 0, nextDischarge: 0 };
 const combatTrail = { x: 0, z: 0, toNext: 0, footprints: 0 };
 const combatTrailLimit = 14;
 const combatZoneLimit = combatTrailLimit + 1;
@@ -1600,10 +2029,11 @@ function resetCombat() {
   Object.assign(sim.p, { x: 0, z: 0, hp: 6, inv: 0, dashCD: 0, angle: 0 });
   sim.enemies.length = sim.zones.length = 0;
   sim.time = sim.chains = score = shake = 0;
+  observations.gravity = observations.thermal = observations.electrical = 0;
   fieldMods.length = 0;
   fieldOffer = null;
   Object.assign(combat, { spawn: 0.15, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false,
-    tuning: combatWaves[0], offerEntropy: 0, nextSalvage: 0 });
+    tuning: combatWaves[0], offerEntropy: 0, nextSalvage: 0, nextHeat: 0, nextDischarge: 0 });
   Object.assign(combatTrail, { x: sim.p.x, z: sim.p.z, toNext: 0, footprints: 0 });
 }
 
@@ -1717,6 +2147,18 @@ function combatZone(kind, x, z, r, life, auxiliary = false) {
   return zone;
 }
 
+function combatDamage(e, damage, arc = false) {
+  const alive = e.hp > 0;
+  e.hp -= damage;
+  if (!alive || e.hp > 0) return false;
+  // Attribute the lethal hit before a later shot or death effect changes the wells.
+  if (sim.zones.some(zone => zone.kind === 'gravity' && zone.life > 0 &&
+    combatDist2(e.x, e.z, zone.x, zone.z) < zone.r ** 2)) observations.gravity++;
+  if (e.charger && e.burn > 0) observations.thermal++;
+  if (arc) observations.electrical++;
+  return true;
+}
+
 function combatPulse(x, z, r, damage) {
   fx('chain', x, z, r);
   let kills = 0;
@@ -1724,8 +2166,7 @@ function combatPulse(x, z, r, damage) {
     const d2 = combatDist2(x, z, e.x, e.z);
     if (e.hp <= 0 || d2 > r * r) continue;
     e.burn = Math.max(e.burn, 1.35);
-    e.hp -= damage;
-    if (e.hp <= 0) kills++;
+    if (combatDamage(e, damage)) kills++;
   }
   return kills;
 }
@@ -1768,13 +2209,37 @@ function combatTrailCollapse(zone) {
   for (const e of sim.enemies) {
     if (e.hp <= 0 || combatDist2(e.x, e.z, zone.x, zone.z) > 2.3 ** 2) continue;
     e.burn = Math.max(e.burn, 1.35);
-    e.hp -= 0.55;
+    combatDamage(e, 0.55);
     ignited = true;
   }
   if (ignited) {
     fx('chain', zone.x, zone.z, 2.3);
     sound(135, 0.14, 'triangle', 55, 0.08);
   }
+}
+
+function combatSpreadHeat() {
+  if (sim.time < combat.nextHeat) return;
+  combat.nextHeat = sim.time + 0.55;
+  let spread = false;
+  for (const source of sim.enemies) {
+    // Newly ignited enemies can spread fire on the next beat, not this one.
+    if (source.hp <= 0 || source.burn <= 0 || source.ignitedAt === sim.time) continue;
+    let neighbor, nearest = 2.25 ** 2;
+    for (const e of sim.enemies) {
+      if (e.hp <= 0 || e.burn > 0) continue;
+      const d2 = combatDist2(e.x, e.z, source.x, source.z);
+      if (d2 >= nearest) continue;
+      neighbor = e;
+      nearest = d2;
+    }
+    if (!neighbor) continue;
+    neighbor.burn = 1.35;
+    neighbor.ignitedAt = sim.time;
+    fx('chain', neighbor.x, neighbor.z, 0.85);
+    spread = true;
+  }
+  if (spread) sound(208, 0.12, 'triangle', 83, 0.065);
 }
 
 function combatArc(x, z, contacts = 2) {
@@ -1789,11 +2254,15 @@ function combatArc(x, z, contacts = 2) {
     if (targets.length > contacts) targets.pop();
   }
   let kills = 0;
-  for (const { e } of targets) {
+  for (const { e, d2 } of targets) {
     fx('arc', x, z, 0.36, e.x, e.z);
     e.burn = Math.max(e.burn, 1.35);
-    e.hp -= 1.10;
-    if (e.hp <= 0) kills++;
+    if (combatDamage(e, 1.10, true)) kills++;
+    else if (activeProtocol === 'fusion' && d2 > 0) {
+      const pull = Math.min(1, 1.35 / Math.sqrt(d2));
+      e.x += (x - e.x) * pull;
+      e.z += (z - e.z) * pull;
+    }
   }
   return { kills, fired: targets.length > 0 };
 }
@@ -1813,6 +2282,10 @@ function combatMovePlayer(dt) {
     fx('dash', p.x, p.z, 2.2);
     sound(125, 0.17, 'sawtooth', 42, 0.08);
     shake = Math.max(shake, 0.14);
+    if (activeProtocol === 'gravity' && combatZone('gravity', p.x, p.z, 2.8, 1.0, true)) {
+      fx('dash', p.x, p.z, 2.8);
+      sound(152, 0.19, 'sine', 39, 0.10);
+    }
     if (typeof cascade !== 'undefined' && cascade) combatPulse(p.x, p.z, 3.5, 0.92);
     if (combatHasMod('dash-arc') && combatArc(p.x, p.z).fired) sound(495, 0.15, 'sawtooth', 920, 0.075);
   }
@@ -1822,6 +2295,8 @@ function combatMovePlayer(dt) {
     p.x += Math.sin(combat.dashAngle) * 25 * dashStep;
     p.z += Math.cos(combat.dashAngle) * 25 * dashStep;
     dt -= dashStep;
+    if (combat.dash === 0 && activeProtocol === 'fusion' &&
+      combatArc(combatClamp(p.x, 16), combatClamp(p.z, 9)).fired) sound(420, 0.18, 'sawtooth', 770, 0.095);
   }
   if (mx || mz) {
     const walk = 7.0 * dt / Math.hypot(mx, mz);
@@ -1838,7 +2313,7 @@ function combatRail(ax, az, length, damage) {
   for (const e of sim.enemies) {
     const dx = e.x - p.x, dz = e.z - p.z;
     const along = dx * ax + dz * az;
-    if (along >= 0 && along <= length && Math.abs(dx * az - dz * ax) < (e.charger ? 0.84 : 0.61)) e.hp -= damage;
+    if (along >= 0 && along <= length && Math.abs(dx * az - dz * ax) < (e.charger ? 0.84 : 0.61)) combatDamage(e, damage);
   }
 }
 
@@ -1919,7 +2394,7 @@ function combatWeapons(dt) {
     combatZone('fire', target.x, target.z, 2.35, 2.35);
     if (target === closest && closest.hp > 0) {
       closest.burn = 1.0;
-      closest.hp -= 0.44;
+      combatDamage(closest, 0.44);
     }
     combat.fire = 0.63;
     sound(98, 0.10, 'triangle', 58, 0.07);
@@ -1984,9 +2459,9 @@ function combatMoveEnemies(dt, wave) {
     e.burn = Math.max(0, e.burn - dt);
     if (sim.zones.some(z => z.kind === 'fire' && combatDist2(e.x, e.z, z.x, z.z) < z.r * z.r)) {
       e.burn = Math.max(e.burn, 1.0);
-      e.hp -= 2.15 * dt;
+      combatDamage(e, 2.15 * dt);
     } else if (e.burn > 0) {
-      e.hp -= 0.46 * dt;
+      combatDamage(e, 0.46 * dt);
     }
   }
 }
@@ -2046,20 +2521,32 @@ function stepCombat(dt) {
     combatSpawn(wave);
     combat.spawn += wave.interval;
   }
-  for (let i = sim.zones.length - 1; i >= 0; i--) {
+  let lastExpired = -1;
+  for (let i = 0; i < sim.zones.length; i++) {
     const zone = sim.zones[i];
     zone.life -= dt;
-    if (zone.life <= 0) {
-      if (zone.kind === 'gravity' && usesTrail()) combatTrailCollapse(zone);
-      sim.zones.splice(i, 1);
-    } else if (zone.vx || zone.vz) {
+    if (zone.life <= 0) lastExpired = i;
+    else if (zone.vx || zone.vz) {
       zone.x = combatClamp(zone.x + zone.vx * dt, 16);
       zone.z = combatClamp(zone.z + zone.vz * dt, 9);
     }
   }
+  // Age all wells before resolving expiry hits so simultaneous expirations do not count.
+  for (let i = lastExpired; i >= 0; i--) {
+    const zone = sim.zones[i];
+    if (zone.life > 0) continue;
+    if (zone.kind === 'gravity' && usesTrail()) combatTrailCollapse(zone);
+    if (zone.kind === 'fire' && activeProtocol === 'electrical' && sim.time >= combat.nextDischarge &&
+      combatArc(zone.x, zone.z, 1).fired) {
+      combat.nextDischarge = sim.time + 0.50;
+      sound(540, 0.13, 'sawtooth', 830, 0.070);
+    }
+    sim.zones.splice(i, 1);
+  }
   combatMovePlayer(dt);
   combatWeapons(dt);
   combatMoveEnemies(dt, wave);
+  if (activeProtocol === 'thermal') combatSpreadHeat();
   combatDeaths();
 
   const p = sim.p;
@@ -2145,8 +2632,9 @@ const benchName = $('bench-name');
 const benchDestination = $('bench-destination');
 const benchSlotButtons = [...bench.querySelectorAll('[data-bench-slot]')];
 const frameHeld = new Set();
-const benchHeld = new Set();
-let benchRequested = false;
+const labModalHeld = new Set();
+let labModalRequest = null;
+let openLabModal = null;
 let benchSource = null;
 let benchOriginal = null;
 let benchPending = null;
@@ -2270,87 +2758,126 @@ function saveBenchPrototype(slot, recipe) {
     for (const id of ['prototype-storage-warning', 'bench-storage-warning']) $(id).hidden = stored;
   }
   selectBuild(LAB_KITS.length + slot);
-  closeBench();
+  closeLabDialog();
 }
 
-function requestBench() {
-  if (state === 'title' && !bench.open) benchRequested = true;
+function requestLabDialog(dialog, trigger) {
+  if (!labModalRequest && !openLabModal) labModalRequest = { dialog, trigger, from: state };
 }
 
-function openBench() {
-  if (state !== 'title' || bench.open) return;
+function showLabDialog(request) {
+  const { dialog, from } = request;
+  if (state !== from) return;
   // Release keys the game saw before the modal took focus. Their repeats stay
   // isolated until the matching physical key is released.
   for (const code of [...frameHeld]) {
     window.dispatchEvent(new KeyboardEvent('keyup', { code }));
-    benchHeld.add(code);
+    labModalHeld.add(code);
   }
+  if (dialog === bench) paintBench();
+  else {
+    if (!FIXED_SEED) syncDisciplines();
+    paintLabResearchSummaries();
+    if (from !== 'title' && newlyUnlocked.length) researchFile = newlyUnlocked[0];
+    paintResearchDept();
+  }
+  openLabModal = request;
+  // Studio captures R, F and V on #title.show before text inputs receive them.
+  // Keep the screen visible behind the modal without advertising an active title.
+  request.trigger.closest('.screen').classList.replace('show', 'lab-modal-backdrop');
+  dialog.showModal();
+  dialog.querySelector('.bench-work, .research-work').scrollTop = 0;
+}
+
+function closeLabDialog() {
+  const { dialog, trigger } = openLabModal;
+  trigger.closest('.screen').classList.replace('lab-modal-backdrop', 'show');
+  dialog.close();
+  openLabModal = null;
+  trigger.focus({ preventScroll: true });
+}
+
+function paintBench() {
   paintBenchSlots();
   const slot = selectedBuild < LAB_KITS.length ? null : selectedBuild - LAB_KITS.length;
   const vacant = prototypeSlots.indexOf(null);
   setBenchRecipe(buildAt(selectedBuild), slot, slot ?? Math.max(0, vacant));
-  bench.showModal();
-  // Studio captures R, F and V on #title.show before text inputs receive them.
-  // Keep the lab visible behind the modal without advertising an active title.
-  $('title').classList.replace('show', 'bench-backdrop');
-  bench.querySelector('.bench-work').scrollTop = 0;
 }
 
-function closeBench() {
-  $('title').classList.replace('bench-backdrop', 'show');
-  bench.close();
-  $('engineer').focus({ preventScroll: true });
-}
-
-function bindBench() {
-  $('engineer').addEventListener('click', requestBench);
-  $('bench-close').addEventListener('click', closeBench);
-  bench.addEventListener('cancel', event => {
-    event.preventDefault();
-    closeBench();
-  });
-  bench.addEventListener('mousedown', event => event.stopPropagation());
+function bindLabDialogs() {
+  const engineer = $('engineer');
+  const labResearch = $('research-button');
+  const debriefResearch = $('debrief-research-button');
+  const researchDept = $('research-dept');
+  const hotkeys = {
+    title: { KeyE: engineer, KeyB: labResearch },
+    over: { KeyB: debriefResearch },
+    won: { KeyB: debriefResearch },
+  };
+  for (const [trigger, dialog, dismiss] of [
+    [engineer, bench, $('bench-close')],
+    [labResearch, researchDept, $('research-close')],
+    [debriefResearch, researchDept],
+  ]) {
+    trigger.addEventListener('click', () => {
+      if (Object.values(hotkeys[state] ?? {}).includes(trigger)) requestLabDialog(dialog, trigger);
+    });
+    if (!dismiss) continue;
+    dismiss.addEventListener('click', closeLabDialog);
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault();
+      closeLabDialog();
+    });
+    dialog.addEventListener('mousedown', event => event.stopPropagation());
+  }
   addEventListener('keydown', event => {
-    if (bench.open) {
-      benchHeld.add(event.code);
-    } else if (benchRequested) {
+    if (openLabModal) {
+      labModalHeld.add(event.code);
+      if (!event.composedPath().includes(openLabModal.dialog)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    } else if (labModalRequest) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      benchHeld.add(event.code);
-      if (event.code === 'Escape' && !event.repeat && !event.isComposing) benchRequested = false;
-    } else if (benchHeld.has(event.code) && event.repeat) {
+      labModalHeld.add(event.code);
+      if (event.code === 'Escape' && !event.repeat && !event.isComposing) labModalRequest = null;
+    } else if (labModalHeld.has(event.code) && event.repeat) {
       event.preventDefault();
       event.stopImmediatePropagation();
-    } else if (event.code === 'KeyE' && !event.repeat && state === 'title'
+    } else if (hotkeys[state]?.[event.code] && !event.repeat
       && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      benchHeld.add(event.code);
-      requestBench();
+      labModalHeld.add(event.code);
+      hotkeys[state][event.code].click();
     } else {
       frameHeld.add(event.code);
     }
   }, true);
   renderer.domElement.addEventListener('pointerdown', event => {
-    if (benchRequested) event.stopImmediatePropagation();
+    if (labModalRequest || openLabModal) event.stopImmediatePropagation();
   }, true);
   document.addEventListener('keydown', event => {
-    if (!bench.open) return;
+    if (!openLabModal) return;
     // Keep native text, radio, and button controls without feeding the game.
     event.stopPropagation();
     if (event.code === 'Escape' && !event.isComposing) {
       event.preventDefault();
-      closeBench();
+      closeLabDialog();
     }
   });
   addEventListener('keyup', event => {
     frameHeld.delete(event.code);
-    benchHeld.delete(event.code);
+    labModalHeld.delete(event.code);
   }, true);
   addEventListener('blur', () => {
     frameHeld.clear();
-    benchHeld.clear();
+    labModalHeld.clear();
   });
+}
+
+function bindBench() {
   for (const [index, button] of benchSlotButtons.entries()) {
     button.addEventListener('click', () => loadBenchSlot(index));
   }
@@ -2389,6 +2916,244 @@ function bindBench() {
   });
 }
 
+const researchFileIds = Object.keys(RESEARCH_FILES);
+const researchLedger = $('research-ledger');
+const emptyDisciplineProgress = readDisciplines(null).progress;
+let savedDisciplineProgress = emptyDisciplineProgress;
+let pendingDisciplineProgress = emptyDisciplineProgress;
+let disciplineProgress = emptyDisciplineProgress;
+let pendingProtocol = null;
+let researchFile = 'gravity';
+let newlyUnlocked = [];
+
+function researchCount(value, max) {
+  return Number.isSafeInteger(value) ? Math.max(0, Math.min(max, value)) : 0;
+}
+
+function fusionRequirements(progress) {
+  return [
+    ['Gravity research', protocolUnlocked('gravity', progress)],
+    ['Electrical research', protocolUnlocked('electrical', progress)],
+    ['Successful extraction', progress.extracted],
+  ];
+}
+
+function protocolUnlocked(id, progress) {
+  if (id === 'fusion') return fusionRequirements(progress).every(([, complete]) => complete);
+  return typeof id === 'string' && Object.hasOwn(DISCIPLINE_GOALS, id) && progress[id] === DISCIPLINE_GOALS[id];
+}
+
+function readDisciplines(value) {
+  const progress = { extracted: value?.extracted === true };
+  for (const id of DISCIPLINE_IDS) progress[id] = researchCount(value?.[id], DISCIPLINE_GOALS[id]);
+  return { progress, equipped: protocolUnlocked(value?.equipped, progress) ? value.equipped : 'none' };
+}
+
+function researchRunProgress(previous, run, extracted) {
+  const progress = { extracted: previous.extracted || extracted };
+  for (const id of DISCIPLINE_IDS) {
+    progress[id] = Math.min(DISCIPLINE_GOALS[id], previous[id] + researchCount(run[id], DISCIPLINE_GOALS[id]));
+  }
+  return progress;
+}
+
+function syncDisciplines() {
+  const record = saved.get('disciplines', null);
+  if (record && typeof record === 'object' && !Array.isArray(record)) {
+    const { progress, equipped } = readDisciplines(record);
+    const merged = { extracted: savedDisciplineProgress.extracted || progress.extracted };
+    for (const id of DISCIPLINE_IDS) merged[id] = Math.max(savedDisciplineProgress[id], progress[id]);
+    savedDisciplineProgress = merged;
+    equippedProtocol = pendingProtocol ?? equipped;
+  }
+  // Only unconfirmed observations are additive. A stale tab's saved totals
+  // already include observations that other tabs may have read.
+  disciplineProgress = researchRunProgress(savedDisciplineProgress, pendingDisciplineProgress, pendingDisciplineProgress.extracted);
+}
+
+function hasPendingDisciplines() {
+  return pendingProtocol !== null || pendingDisciplineProgress.extracted
+    || DISCIPLINE_IDS.some(id => pendingDisciplineProgress[id] > 0);
+}
+
+function writeResearchSave(key, value) {
+  try {
+    localStorage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function storeDisciplines() {
+  const record = { ...disciplineProgress, equipped: equippedProtocol };
+  const stored = writeResearchSave('disciplines', record);
+  if (stored) {
+    savedDisciplineProgress = disciplineProgress;
+    pendingDisciplineProgress = emptyDisciplineProgress;
+    pendingProtocol = null;
+  }
+  for (const id of ['lab-discipline-warning', 'over-discipline-warning', 'research-storage-warning']) {
+    $(id).hidden = stored;
+  }
+}
+
+function protocolName(id) { return id === 'none' ? 'None' : RESEARCH_FILES[id].title; }
+
+function researchProgress(id, progress) {
+  return id === 'fusion'
+    ? [fusionRequirements(progress).filter(([, complete]) => complete).length, 3]
+    : [progress[id], DISCIPLINE_GOALS[id]];
+}
+
+function paintProtocolSummary(surface, protocol, comparison = null, pending = false) {
+  $(`${surface}-protocol`).textContent = protocolName(protocol);
+  $(`${surface}-disciplines`).replaceChildren(...researchFileIds.map(id => {
+    const [count, goal] = researchProgress(id, disciplineProgress);
+    const measure = fieldText('span', '', 'protocol-metric');
+    measure.dataset.researchId = id;
+    measure.dataset.unlocked = protocolUnlocked(id, disciplineProgress);
+    const delta = comparison ? Math.abs(researchProgress(id, comparison)[0] - count) : 0;
+    measure.append(fieldText('span', RESEARCH_FILES[id].label, 'label'), fieldText('strong', `${count}/${goal}`));
+    if (delta) measure.append(fieldText('small', `+${delta}${pending ? ' pending' : ' this test'}`));
+    return measure;
+  }));
+}
+
+function paintLabResearchSummaries() {
+  paintProtocolSummary('lab', equippedProtocol);
+  paintProtocolSummary('help', equippedProtocol);
+}
+
+function buildResearchLedger() {
+  researchLedger.replaceChildren(...researchFileIds.map(id => {
+    const button = fieldText('button', '', 'research-file');
+    button.type = 'button';
+    button.dataset.researchId = id;
+    button.setAttribute('aria-controls', 'research-file-detail');
+    const meter = fieldText('span', '', 'research-meter');
+    meter.append(fieldText('span', ''));
+    meter.setAttribute('aria-hidden', 'true');
+    button.append(fieldText('strong', RESEARCH_FILES[id].label), fieldText('span', '', 'research-file-count'),
+      meter, fieldText('span', '', 'label research-file-state'));
+    return button;
+  }));
+}
+
+function paintResearchDept() {
+  for (const button of researchLedger.children) {
+    const id = button.dataset.researchId;
+    const unlocked = protocolUnlocked(id, disciplineProgress);
+    const [count, goal] = researchProgress(id, disciplineProgress);
+    button.dataset.locked = !unlocked;
+    button.setAttribute('aria-pressed', id === researchFile);
+    button.querySelector('.research-file-count').textContent = `${count}/${goal}`;
+    button.querySelector('.research-file-state').textContent = id === equippedProtocol ? 'Equipped' : unlocked ? 'Unlocked' : 'Locked';
+    button.querySelector('.research-meter span').style.width = `${100 * count / goal}%`;
+  }
+  const file = RESEARCH_FILES[researchFile];
+  const unlocked = protocolUnlocked(researchFile, disciplineProgress);
+  $('research-file-detail').dataset.researchId = researchFile;
+  $('research-file-type').textContent = `${file.label} · ${unlocked ? 'Discovery on file' : 'Discovery pending'}`;
+  $('research-file-title').textContent = file.title;
+  $('research-file-effect').textContent = file.effect;
+  $('research-file-goal').textContent = file.goal;
+  $('research-file-goal').hidden = unlocked;
+  const requirements = $('research-fusion-requirements');
+  requirements.hidden = researchFile !== 'fusion' || unlocked;
+  if (!requirements.hidden) {
+    requirements.replaceChildren(...fusionRequirements(disciplineProgress).map(([label, complete]) => {
+      const item = fieldText('li', label);
+      item.append(fieldText(complete ? 'strong' : 'span', complete ? 'Complete' : 'Pending'));
+      return item;
+    }));
+  }
+  $('research-memo').hidden = !unlocked;
+  if (unlocked) {
+    $('research-memo-from').textContent = `Memo from ${file.from}`;
+    $('research-memo-subject').textContent = file.subject;
+    $('research-memo-body').textContent = file.memo;
+  }
+  $('research-equipped-name').textContent = protocolName(equippedProtocol);
+  const equip = $('research-equip');
+  const equipped = equippedProtocol === researchFile;
+  equip.hidden = !unlocked;
+  equip.setAttribute('aria-disabled', String(equipped));
+  equip.textContent = equipped ? 'Equipped' : 'Equip protocol';
+  $('research-clear').hidden = equippedProtocol === 'none';
+}
+
+function equipResearchProtocol(id) {
+  if (FIXED_SEED) return;
+  syncDisciplines();
+  const canEquip = id === 'none' || protocolUnlocked(id, disciplineProgress);
+  if (canEquip && id !== equippedProtocol) {
+    pendingProtocol = equippedProtocol = id;
+  }
+  if (canEquip && hasPendingDisciplines()) storeDisciplines();
+  paintResearchDept();
+  paintLabResearchSummaries();
+  if (id === 'none') {
+    (protocolUnlocked(researchFile, disciplineProgress) ? $('research-equip') : $('research-close')).focus();
+  }
+}
+
+function bindResearchDept() {
+  buildResearchLedger();
+  researchLedger.addEventListener('click', event => {
+    const file = event.target.closest('.research-file');
+    if (!file) return;
+    researchFile = file.dataset.researchId;
+    paintResearchDept();
+    if (matchMedia('(max-width: 31rem)').matches) $('research-file-detail').scrollIntoView({ block: 'nearest' });
+  });
+  $('research-equip').addEventListener('click', event => {
+    if (event.currentTarget.getAttribute('aria-disabled') !== 'true') equipResearchProtocol(researchFile);
+  });
+  $('research-clear').addEventListener('click', () => equipResearchProtocol('none'));
+}
+
+function bindPanelScrollCues() {
+  const panels = ['lab-work', 'debrief-work', 'research-work'].map($);
+  const observer = new ResizeObserver(() => {
+    for (const panel of panels) {
+      const overflow = panel.clientHeight > 0 && panel.scrollHeight > panel.clientHeight + 1;
+      $(`${panel.id}-cue`).hidden = !overflow;
+    }
+  });
+  for (const panel of panels) {
+    observer.observe(panel);
+    for (const content of panel.children) observer.observe(content);
+  }
+}
+
+function fileResearchResults(won) {
+  if (!FIXED_SEED) syncDisciplines();
+  const previous = disciplineProgress;
+  if (!FIXED_SEED) {
+    disciplineProgress = researchRunProgress(previous, observations, won);
+    const earned = {};
+    for (const id of DISCIPLINE_IDS) earned[id] = disciplineProgress[id] - previous[id];
+    pendingDisciplineProgress = researchRunProgress(pendingDisciplineProgress, earned, !previous.extracted && won);
+    if (hasPendingDisciplines()) storeDisciplines();
+  }
+  newlyUnlocked = researchFileIds.filter(id => !protocolUnlocked(id, previous) && protocolUnlocked(id, disciplineProgress));
+  const news = $('research-unlocks');
+  news.hidden = newlyUnlocked.length === 0;
+  news.textContent = newlyUnlocked.length ? `New ${newlyUnlocked.length === 1 ? 'discovery' : 'discoveries'}: ${newlyUnlocked.map(protocolName).join(' · ')}` : '';
+  $('debrief-research-button').querySelector('span').textContent = newlyUnlocked.length ? 'Read lab mail' : 'Research Dept';
+  paintProtocolSummary('over', activeProtocol, previous);
+  paintLabResearchSummaries();
+}
+
+function syncCascadeResearch() {
+  const stored = saved.get('research', 0);
+  if (Number.isFinite(stored)) {
+    savedCascadeKills = Math.min(CASCADE_KILL_GOAL, Math.max(savedCascadeKills, Math.floor(stored)));
+  }
+  research = Math.min(CASCADE_KILL_GOAL, savedCascadeKills + pendingCascadeKills);
+}
+
 function paintResearch(unlockedNow = false) {
   const status = research === CASCADE_KILL_GOAL
     ? 'Unlocked. Dash starts with an igniting pulse.'
@@ -2400,22 +3165,28 @@ function paintResearch(unlockedNow = false) {
 }
 
 function build() {
-  buildWorld();
-  paintKit();
   if (!FIXED_SEED) {
-    const storedResearch = saved.get('research', 0);
-    if (Number.isFinite(storedResearch)) {
-      research = Math.max(0, Math.min(CASCADE_KILL_GOAL, Math.floor(storedResearch)));
-    }
+    syncCascadeResearch();
     for (const id of ['lab-research', 'over-research', 'help-research']) $(id).hidden = false;
     paintResearch();
+    syncDisciplines();
+    if (equippedProtocol !== 'none') researchFile = equippedProtocol;
+  } else {
+    $('research-intro').textContent = 'Seeded test: Research Dept is reference only. Research progress and protocols are disabled.';
+    $('paused-discipline-note').textContent = 'Research is disabled in seeded tests.';
   }
+  buildWorld();
+  paintKit();
+  paintLabResearchSummaries();
   for (const button of labKitPicker.querySelectorAll('[data-kit-shift]')) {
     button.addEventListener('click', () => shiftKit(Number(button.dataset.kitShift)));
   }
+  bindLabDialogs();
   bindBench();
+  bindResearchDept();
+  bindPanelScrollCues();
   for (const id of ['deploy', 'retry']) $(id).addEventListener('click', () => {
-    if (!benchRequested && !bench.open) startRound();
+    if (!labModalRequest && !openLabModal) startRound();
   });
   $('return-lab').addEventListener('click', () => show('title'));
 }
@@ -2426,7 +3197,14 @@ let fieldDecision = null;
 
 function reset() {
   fieldDecision = null;
+  if (!FIXED_SEED) {
+    syncCascadeResearch();
+    paintResearch();
+    syncDisciplines();
+    paintLabResearchSummaries();
+  }
   cascade = !FIXED_SEED && research === CASCADE_KILL_GOAL;
+  activeProtocol = FIXED_SEED ? 'none' : equippedProtocol;
   resetCombat();
 }
 function resized() { resizeWorld(); }
@@ -2561,7 +3339,7 @@ document.addEventListener('keydown', event => {
 });
 
 function screenInput(code) {
-  if (benchRequested || bench.open) return true;
+  if (labModalRequest || openLabModal) return true;
   if (ACTIONS.left.includes(code) || ACTIONS.right.includes(code)) {
     shiftKit(ACTIONS.left.includes(code) ? -1 : 1);
     return true;
@@ -2609,11 +3387,13 @@ function paintHud() {
   $('hud-dash').dataset.ready = ready;
 }
 
+let previousDrawState = null;
 function draw(dt) {
-  if (benchRequested) {
+  if (labModalRequest) {
     // Take focus after the frame has resolved and drained the current input.
-    benchRequested = false;
-    openBench();
+    const request = labModalRequest;
+    labModalRequest = null;
+    showLabDialog(request);
   }
   const debrief = state === 'won' || state === 'over';
   if (state === 'title' || debrief) {
@@ -2623,7 +3403,12 @@ function draw(dt) {
   const hudVisible = state === 'playing' || state === 'paused';
   $('hud').hidden = !hudVisible;
   if (hudVisible) paintHud();
-  if (state === 'paused') readout('paused-mods', fieldModRecord());
+  if (state === 'paused' && previousDrawState !== 'paused') {
+    readout('paused-mods', fieldModRecord());
+    const pending = FIXED_SEED ? null : researchRunProgress(disciplineProgress, observations, false);
+    paintProtocolSummary('paused', activeProtocol, pending, true);
+  }
+  previousDrawState = state;
   drawFieldOffer();
   drawWorld(dt);
 }
@@ -2631,11 +3416,15 @@ function draw(dt) {
 function finish(won) {
   if (state !== 'playing') return;
   if (!FIXED_SEED) {
+    syncCascadeResearch();
     const previous = research;
     research = Math.min(CASCADE_KILL_GOAL, previous + score);
-    if (research !== previous) saved.set('research', research);
+    pendingCascadeKills += research - previous;
+    if (research > savedCascadeKills && writeResearchSave('research', research)) savedCascadeKills = research;
+    if (research === savedCascadeKills) pendingCascadeKills = 0;
     paintResearch(previous < CASCADE_KILL_GOAL && research === CASCADE_KILL_GOAL);
   }
+  fileResearchResults(won);
   const tested = buildAt(selectedBuild);
   $('over-kit-name').textContent = tested.name;
   $('over-recipe').textContent = recipeText(tested);
@@ -2647,7 +3436,7 @@ function finish(won) {
   endRound(won, won
     ? { title: 'Extraction complete', detail: `Extracted after Wave ${fieldWave()}. Risk assessment remains inconclusive.` }
     : { title: 'Hull failure', detail: `The hull gave out in Wave ${fieldWave()}. Please itemize the missing parts.` });
-  $('over').firstElementChild.scrollTop = 0;
+  $('debrief-work').scrollTop = 0;
 }
 
 // =============================================================================
