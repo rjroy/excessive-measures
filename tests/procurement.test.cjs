@@ -89,12 +89,14 @@ test('a missing wallet starts empty, and debrief credits only completed waves', 
   assert.equal(game.elements['parts-breakdown'].textContent, 'Kills +45 · Waves +15 · Extraction +20');
 });
 
-test('seeded games use a 95-credit sandbox without reading or writing real parts or kits', async () => {
+test('seeded games can buy the entire catalog exactly without reading or writing real parts or kits', async () => {
   const store = storage({ credits: 1, owned: [] });
   const game = harness({ store, seed: true });
-  assert.deepEqual(game.value('procurement'), { credits: 95, owned: [] });
-  for (const id of ['cryo-fan', 'bank-shot', 'splinter-pack']) assert.equal((await game.buy(id)).outcome, 'ok');
-  assert.equal(game.run('procurement.credits'), 0);
+  const catalog = Object.entries(game.value('PARTS'));
+  const total = catalog.reduce((credits, [, part]) => credits + part.price, 0);
+  assert.deepEqual(game.value('procurement'), { credits: total, owned: [] });
+  for (const [id] of catalog) assert.equal((await game.buy(id)).outcome, 'ok', id);
+  assert.deepEqual(game.value('procurement'), { credits: 0, owned: catalog.map(([id]) => id) });
   await game.run('score = 19; filePartsReceipt(false)');
   assert.equal(game.run('procurement.credits'), 1);
   assert.equal(game.elements['parts-receipt-status'].textContent, 'Sandbox balance: 1 credit. Not saved.');
@@ -104,7 +106,9 @@ test('seeded games use a 95-credit sandbox without reading or writing real parts
 });
 
 test('stale windows neither buy an owned part twice nor overspend the updated balance', async () => {
-  const store = storage({ credits: 50, owned: [] });
+  const parts = harness().value('PARTS');
+  const credits = parts['cryo-fan'].price + parts['bank-shot'].price;
+  const store = storage({ credits, owned: [] });
   const locks = serialLock();
   const first = harness({ store, locks });
   const stale = harness({ store, locks });
@@ -115,7 +119,8 @@ test('stale windows neither buy an owned part twice nor overspend the updated ba
 });
 
 test('an award adds to the latest wallet atomically, and a missing lock fails closed', async () => {
-  const store = storage({ credits: 35, owned: [] });
+  const credits = harness().run("PARTS['bank-shot'].price");
+  const store = storage({ credits, owned: [] });
   const locks = serialLock();
   const first = harness({ store, locks });
   const stale = harness({ store, locks });
@@ -130,7 +135,7 @@ test('an award adds to the latest wallet atomically, and a missing lock fails cl
 test('invalid records and storage failures never mint ownership or report a deposit', async () => {
   for (const record of [
     { credits: -1, owned: [] }, { credits: 32.5, owned: [] },
-    { credits: 95, owned: ['bank-shot', 'bank-shot'] }, { credits: 95, owned: ['unknown'] },
+    { credits: 0, owned: ['bank-shot', 'bank-shot'] }, { credits: 0, owned: ['unknown'] },
   ]) {
     const store = storage(record);
     const game = harness({ store });
@@ -139,7 +144,8 @@ test('invalid records and storage failures never mint ownership or report a depo
     assert.equal(store.writes, 0);
     assert.deepEqual(store.record(), record);
   }
-  const store = storage({ credits: 95, owned: [] });
+  const wallet = { credits: harness().run("PARTS['cryo-fan'].price"), owned: [] };
+  const store = storage(wallet);
   const game = harness({ store });
   store.failRead = true;
   assert.equal((await game.buy('cryo-fan')).outcome, 'unavailable');
@@ -149,8 +155,8 @@ test('invalid records and storage failures never mint ownership or report a depo
   assert.equal((await game.buy('cryo-fan')).outcome, 'unavailable');
   await game.run('score = 15; filePartsReceipt(false)');
   assert.equal(game.elements['parts-earned'].textContent, 'Not credited');
-  assert.deepEqual(game.value('procurement'), { credits: 95, owned: [] });
-  assert.deepEqual(store.record(), { credits: 95, owned: [] });
+  assert.deepEqual(game.value('procurement'), wallet);
+  assert.deepEqual(store.record(), wallet);
   assert.ok(game.warnings.length > 0);
 });
 
@@ -160,6 +166,7 @@ test('all eight legacy recipes migrate; new parts combine without enabling trail
     const game = harness({ records: [old], kit: 2 });
     assert.deepEqual(game.value('buildAt(selectedBuild)'), {
       name: 'Field ７', weapon, payload: trail ? 'trail' : 'pool', reaction: arc ? 'arc' : 'blast',
+      targeting: 'proximity',
     });
     assert.deepEqual(game.value('[kit, usesTrail(), usesArc(), usesCryo(), usesShards()]'), [weapon, trail, arc, false, false]);
   }
@@ -168,9 +175,38 @@ test('all eight legacy recipes migrate; new parts combine without enabling trail
     store: storage({ credits: 0, owned: ['bank-shot', 'cryo-fan', 'splinter-pack'] }),
     records: [stocked], kit: 2,
   });
-  assert.deepEqual(game.value('buildAt(selectedBuild)'), stocked);
+  assert.deepEqual(game.value('buildAt(selectedBuild)'), { ...stocked, targeting: 'proximity' });
   assert.deepEqual(game.value('[kit, usesTrail(), usesArc(), usesCryo(), usesShards()]'), [2, false, false, true, true]);
   const unowned = harness({ records: [stocked], kit: 2 });
   assert.equal(unowned.run('selectedBuild'), 0);
   assert.equal(unowned.run('buildAvailable(buildAt(2))'), false);
 });
+
+test('presets and explicitly saved proximity recipes need no purchased targeting part', () => {
+  const recipe = { name: 'Default aim', weapon: 0, payload: 'pool', reaction: 'blast', targeting: 'proximity' };
+  const game = harness({ records: [recipe], kit: 2 });
+  assert.deepEqual(game.value('LAB_KITS.map(build => build.targeting)'), ['proximity', 'proximity']);
+  assert.equal(game.run('selectedBuild'), 2);
+  assert.deepEqual(game.value('buildAt(selectedBuild)'), recipe);
+});
+
+const premiumTargeting = ['crowd', 'threat', 'rear', 'predictive'];
+for (const targeting of premiumTargeting) {
+  test(`a saved ${targeting} slot equips only when its matching catalog part is owned`, () => {
+    const recipe = { name: 'Custom aim', weapon: 1, payload: 'trail', reaction: 'arc', targeting };
+    const records = [null, recipe];
+    const owned = harness({ store: storage({ credits: 0, owned: [targeting] }), records, kit: 3 });
+    const part = owned.value('PARTS')[targeting];
+    assert.ok(part, `Expected catalog part ${targeting}`);
+    assert.equal(part.field, 'targeting');
+    assert.equal(part.value, targeting);
+    assert.equal(owned.run('selectedBuild'), 3);
+    assert.deepEqual(owned.value('buildAt(selectedBuild)'), recipe);
+
+    const otherParts = premiumTargeting.filter(id => id !== targeting);
+    const unowned = harness({ store: storage({ credits: 0, owned: otherParts }), records, kit: 3 });
+    assert.deepEqual(unowned.value('buildAt(3)'), recipe);
+    assert.equal(unowned.run('buildAvailable(buildAt(3))'), false);
+    assert.equal(unowned.run('selectedBuild'), 0);
+  });
+}

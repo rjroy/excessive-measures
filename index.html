@@ -10,6 +10,7 @@
     --panel: color-mix(in srgb, var(--background) 93%, var(--foreground));
     --rule: color-mix(in srgb, var(--foreground) 25%, transparent);
     --quiet: color-mix(in srgb, var(--foreground) 72%, var(--background));
+    --gold-text: color-mix(in srgb, var(--foreground) 80%, var(--yellow));
     --display: "Barlow Condensed", "DejaVu Sans Condensed", "Arial Narrow", system-ui, sans-serif;
   }
   * { box-sizing: border-box; }
@@ -77,6 +78,7 @@
   .lab-footer { padding-top: 0.25rem; }
   .lab-action-row, .debrief-kit-caption { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
   .scroll-cue { color: var(--quiet); font-size: 0.71rem; line-height: 1.3; }
+  :is(#engineering-bench, #over) .scroll-cue { color: var(--foreground); }
   .lab-action-row .scroll-cue { text-align: end; }
   .lab-hazard {
     width: 3.4rem; height: 0.33rem; margin-bottom: 0.65rem;
@@ -95,6 +97,8 @@
   .kit-copy { padding: 0.5rem clamp(6px, 1vw, 12px); }
   #kit-name { display: block; margin: 0.12rem 0; font: 850 clamp(1rem, 2vw, 1.75rem)/1.05 var(--display); overflow-wrap: anywhere; }
   #kit-detail { display: block; color: var(--quiet); font-size: clamp(0.68rem, 1vw, 0.8rem); line-height: 1.4; }
+  .kit-targeting { display: block; margin-top: 0.18rem; color: var(--quiet); font-size: 0.7rem; line-height: 1.35; }
+  .kit-targeting strong { color: var(--foreground); }
   .prototype-warning:not([hidden]) {
     display: block; margin-top: 0.35rem; padding-inline-start: 0.45rem;
     border-inline-start: 1px solid var(--yellow); color: var(--foreground); font-size: 0.73rem; line-height: 1.35;
@@ -130,7 +134,7 @@
     margin-block: 0.7rem; padding: 0.45rem 0.65rem; border-block: 1px solid var(--rule);
     text-align: start; background: color-mix(in srgb, var(--yellow) 6%, var(--panel));
   }
-  .parts-receipt strong { color: color-mix(in srgb, var(--yellow) 60%, var(--foreground)); font-variant-numeric: tabular-nums; }
+  .parts-receipt strong { color: var(--gold-text); font-variant-numeric: tabular-nums; }
   .parts-receipt .label { display: block; font-size: 0.7rem; }
   .screen .parts-receipt p { margin: 0; font-size: 0.75rem; }
   #help table { margin: 0.6rem auto; border-spacing: 0.7rem 0.4rem; font-size: 0.82rem; text-align: left; }
@@ -250,6 +254,7 @@
     --bench-fire: color-mix(in srgb, var(--orange) 74%, var(--foreground));
     --bench-gravity: color-mix(in srgb, var(--magenta) 78%, var(--foreground));
     --bench-arc: color-mix(in srgb, var(--cyan) 70%, var(--foreground));
+    --bench-target: color-mix(in srgb, var(--yellow) 62%, var(--foreground));
     --bench-height: calc(100dvh - 1.5rem);
     width: min(52rem, calc(100% - 1.5rem)); max-width: none; max-height: var(--bench-height);
     padding: 0; overflow: hidden; color: var(--foreground); background: var(--panel); border: 1px solid var(--rule);
@@ -285,7 +290,7 @@
   .bench-nav button { min-height: 2.45rem; padding: 0.45rem 0.7rem; }
   .bench-nav [aria-pressed="true"] { border-color: var(--accent); color: var(--bench-signal); background: var(--bench-inset); }
   #bench-balance {
-    margin-inline-start: auto; color: color-mix(in srgb, var(--yellow) 58%, var(--foreground));
+    margin-inline-start: auto; color: var(--gold-text);
     font-size: 0.78rem; font-weight: 800; font-variant-numeric: tabular-nums;
   }
   .bench-catalog { padding-block: 0.7rem 0.3rem; }
@@ -299,6 +304,7 @@
   .catalog-part[data-part-id="cryo-fan"] { --part-ink: var(--bench-arc); }
   .catalog-part[data-part-id="bank-shot"] { --part-ink: var(--bench-signal); }
   .catalog-part[data-part-id="splinter-pack"] { --part-ink: var(--bench-gravity); }
+  .catalog-part[data-field="targeting"] { --part-ink: var(--bench-target); }
   .catalog-diagram {
     grid-area: diagram; display: block; width: 100%; background: var(--bench-inset); border: 1px solid var(--rule);
     color: var(--part-ink);
@@ -338,6 +344,7 @@
   .bench-switch label:hover, .bench-slot:hover { background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
   .bench-switch label:has(:focus-visible) { z-index: 2; outline: 2px solid var(--accent); outline-offset: 2px; }
   .bench-switch input { flex: none; margin: 0; accent-color: var(--accent); }
+  .bench-targeting { display: grid; gap: 0.25rem; }
   .bench-preview {
     display: grid; grid-template-rows: auto 1fr auto; min-width: 0; margin: 0; border: 1px solid var(--rule);
     padding: 0.64rem 0.75rem; background: var(--bench-inset);
@@ -354,7 +361,9 @@
   .bench-preview[data-reaction="blast"] [data-choice="blast"], .bench-preview[data-reaction="arc"] [data-choice="arc"],
   .bench-preview[data-reaction="shards"] [data-choice="shards"] { display: inline; }
   .bench-preview[data-payload="cryo"] [data-choice="blast"] { stroke: var(--bench-arc); }
-  #bench-preview-text { min-height: 3.15em; margin: 0.3rem 0 0; font-size: 0.75rem; line-height: 1.4; }
+  #bench-preview-text, #bench-preview-targeting { margin: 0.3rem 0 0; font-size: 0.75rem; line-height: 1.4; }
+  #bench-preview-targeting { border-top: 1px solid var(--rule); padding-top: 0.4rem; color: var(--foreground); }
+  #bench-preview-mode { color: var(--gold-text); }
   .bench-rack { border-top: 1px solid var(--rule); padding-top: 0.7rem; }
   .bench-rack h3 { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 0.4rem; font-size: 0.78rem; }
   #bench-slot-count { font-variant-numeric: tabular-nums; }
@@ -369,16 +378,19 @@
   .bench-slot small { color: var(--bench-signal); }
   .bench-register { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr); gap: 0.6rem 1.2rem; margin-top: 0.85rem; }
   .bench-register label { display: grid; gap: 0.28rem; min-width: 0; }
-  .bench-register :is(input, select) {
+  .bench-register :is(input, select), #bench-targeting {
     min-width: 0; width: 100%; min-height: 2.55rem; padding: 0.46rem 0.58rem; border: 1px solid var(--rule);
     border-radius: 0; background: var(--bench-inset); color: var(--foreground); font: inherit; font-size: 0.875rem;
     caret-color: var(--accent);
   }
+  #bench-targeting { font-size: 0.75rem; }
   .bench-register input::placeholder { opacity: 1; color: var(--quiet); }
-  .bench-register :is(input, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .bench-register :is(input, select):focus-visible, #bench-targeting:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .bench-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.65rem 1rem; margin-top: 0.8rem; }
-  #bench-status { flex: 1 1 18rem; margin: 0; color: var(--quiet); font-size: 0.73rem; line-height: 1.45; }
+  .bench-footer-copy { flex: 1 1 18rem; min-width: 0; }
+  #bench-status { margin: 0; color: var(--quiet); font-size: 0.73rem; line-height: 1.45; }
   #bench-status[data-confirm="true"] { color: var(--foreground); }
+  #bench-build-cue:not([hidden]) { display: block; margin-top: 0.2rem; font-weight: 750; }
   .bench-footer .actions { margin-inline-start: auto; }
   .protocol-strip {
     margin-block: 0.7rem; padding-block: 0.55rem; border-block: 1px solid var(--rule);
@@ -511,13 +523,18 @@
     #title .kit-picker { margin-block: 0.55rem; }
     #title .protocol-strip { margin-block: 0.5rem; padding-block: 0.35rem; }
     #title .protocol-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
-    #over :is(h2, .results, .kit-picker, .protocol-strip) { margin-block: 0.42rem; }
+    #over :is(h2, .results, .protocol-strip) { margin-block: 0.42rem; }
+    #over .kit-picker { margin-block: 0.25rem 0.4rem; }
+    #over .kit-copy { padding-block: 0.35rem; }
     #over p { margin-block: 0.28rem; }
     .debrief-work { padding-top: 0.6rem; }
+    .debrief-footer { padding-block: 0.45rem 0.55rem; }
     .research-work { margin-block: 0.55rem 0.35rem; }
     #engineering-bench form { padding: 0.7rem 0.85rem; }
     .bench-nav { margin-top: 0.45rem; }
     .bench-body { margin-block: 0.65rem; }
+    .bench-modules { gap: 0.45rem; }
+    .bench-switch label, #bench-targeting { min-height: 2.4rem; }
     .bench-footer { margin-top: 0.3rem; padding-top: 0.45rem; border-top: 1px solid var(--rule); }
   }
   @media (max-height: 540px) and (min-width: 520px) and (max-width: 620px) {
@@ -564,6 +581,7 @@
           <span class="label" id="kit-position">Preset · 01 / 02</span>
           <strong id="kit-name" dir="auto">The Compactor</strong>
           <span id="kit-detail">Gravity well · Fire pools · Death blast</span>
+          <span class="kit-targeting">Targeting · <strong id="kit-targeting">Proximity</strong></span>
           <span class="prototype-warning" id="prototype-storage-warning" hidden>Session only: browser storage failed. Build changes may be lost on reload.</span>
         </div>
         <button type="button" data-kit-shift="1" aria-label="Next kit">→</button>
@@ -607,6 +625,7 @@
 <div id="paused" class="screen"><div>
   <div class="eyebrow">Field Test · Hold</div>
   <h2>Test suspended</h2>
+  <p class="mod-record">Targeting · <strong id="paused-targeting">Proximity</strong></p>
   <p class="mod-record">Field mods · <strong id="paused-mods">None authorized</strong></p>
   <section class="protocol-strip" aria-label="Research Dept">
     <p class="protocol-equipped">Active protocol · <strong id="paused-protocol">None</strong></p>
@@ -622,15 +641,15 @@
     <div>
       <div class="eyebrow">Field Test · Debrief</div>
       <h2 id="over-title">Test concluded</h2>
-      <p id="over-detail"></p>
-      <p id="over-kit" class="dim">Tested: <strong id="over-kit-name" dir="auto"></strong><span id="over-recipe"></span></p>
-      <p class="mod-record">Field mods · <strong id="over-mods">None authorized</strong></p>
       <dl class="results">
         <div><dt class="label">Kills</dt><dd id="result-kills">0</dd></div>
         <div><dt class="label">Time</dt><dd id="result-time">0:00</dd></div>
         <div><dt class="label">Wave</dt><dd id="result-wave">1</dd></div>
         <div><dt class="label" title="Kills caused directly by a burning or chilled enemy's defeat reaction">Chain kills</dt><dd id="result-chains">0</dd></div>
       </dl>
+      <p id="over-detail"></p>
+      <p id="over-kit" class="dim">Tested: <strong id="over-kit-name" dir="auto"></strong><span id="over-recipe"></span></p>
+      <p class="mod-record">Field mods · <strong id="over-mods">None authorized</strong></p>
       <section id="parts-receipt" class="parts-receipt" aria-labelledby="parts-receipt-heading">
         <div><span class="label" id="parts-receipt-heading">Parts credits</span><strong id="parts-earned"></strong></div>
         <div><p id="parts-breakdown"></p><p class="dim" id="parts-receipt-status" role="status"></p></div>
@@ -687,12 +706,13 @@
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">?</td><td>This help</td></tr>
   </table>
-  <p>At the bench, mix three components and save a named prototype. Tab moves between controls; arrow keys change a focused component.</p>
+  <p>At the bench, choose delivery, payload, defeat reaction and targeting. Save the build as a named prototype. Tab moves between controls; arrow keys change a focused component.</p>
   <p id="parts-help"></p>
-  <p>Gravity wells, rails and fire pools aim automatically. Fire trail leaves burning patches as you move and makes gravity wells ignite enemies when they collapse. Both presets use fire pools and death blasts.</p>
+  <p>Attacks aim automatically. Both presets use Proximity: the nearest enemy by default, but wells seek clusters and fire pools can follow them. Other targeting systems are in the Parts catalog.</p>
+  <p>Fire trail leaves fire behind you and makes gravity wells ignite enemies on collapse. Both presets use fire pools and death blasts.</p>
   <p>Defeating a burning or chilled enemy triggers your fitted reaction: a blast, fork lightning that jumps to up to two targets, or three piercing shards. Only kills caused directly by these reactions count as chain kills.</p>
   <p>Cryo Fan replaces all ignition with chill, including from Cascade and Contact Combustion. Chilled enemies move slower; they do not count for Thermal research. Residual Voltage can discharge lightning when an enemy thaws.</p>
-  <p class="research" id="help-research" hidden><strong>Cascade:</strong> Earn 25 total kills across finished tests, even failed ones. On later runs, your dash starts with a pulse that damages and ignites nearby enemies, or chills them with Cryo Fan.</p>
+  <p class="research" id="help-research" hidden><strong>Cascade:</strong> Earn <span id="help-research-goal"></span> total kills across finished tests, even failed ones. On later runs, your dash starts with a pulse that damages and ignites nearby enemies, or chills them with Cryo Fan.</p>
   <p>Choose one optional mod after each of the first three 30-second waves. From Wave 3 onward, you can extract at each wave end or stay for another wave. Mods last for this test only.</p>
   <p class="dim">Press any key to close</p>
 </div></div>
@@ -740,6 +760,16 @@
             <label data-owned-option="splinter-pack" hidden><input type="radio" name="reaction" value="shards" disabled>Splinter Pack</label>
           </div>
         </fieldset>
+        <label class="bench-targeting" for="bench-targeting">
+          <span class="label">Targeting Systems</span>
+          <select name="targeting" id="bench-targeting" aria-describedby="bench-preview-aim">
+            <option value="proximity">Proximity</option>
+            <option value="crowd" data-owned-option="crowd" hidden disabled>Crowd Control</option>
+            <option value="threat" data-owned-option="threat" hidden disabled>Threat Assessment</option>
+            <option value="rear" data-owned-option="rear" hidden disabled>Rear Guard</option>
+            <option value="predictive" data-owned-option="predictive" hidden disabled>Predictive Interception</option>
+          </select>
+        </label>
       </div>
       <figure class="bench-preview" id="bench-preview">
         <figcaption><strong class="label">Interaction preview</strong><small>Top view · not to scale</small></figcaption>
@@ -797,7 +827,10 @@
           <path d="M80 62H87M80 72H87" stroke="var(--bench-signal)"/>
           <path d="M164 62l5 5-5 5-5-5ZM139 63l4 4-4 4-4-4Zm50 0 4 4-4 4-4-4Z" fill="var(--bench-inset)" stroke="var(--quiet)"/>
         </svg>
-        <p id="bench-preview-text" aria-live="polite"></p>
+        <div>
+          <p id="bench-preview-text" aria-live="polite"></p>
+          <p id="bench-preview-targeting" aria-live="polite"><strong id="bench-preview-mode"></strong> <span id="bench-preview-aim"></span></p>
+        </div>
       </figure>
     </div>
     <section class="bench-rack" aria-labelledby="bench-slots-heading">
@@ -832,7 +865,10 @@
       <span class="scroll-cue" id="bench-work-cue" hidden>Scroll for more parts</span>
     </footer>
     <footer class="bench-footer" id="bench-footer">
-      <p id="bench-status" role="status"></p>
+      <div class="bench-footer-copy">
+        <p id="bench-status" role="status"></p>
+        <span class="scroll-cue" id="bench-build-cue" hidden>Scroll for prototype name and save slot</span>
+      </div>
       <div class="actions">
         <button type="button" id="bench-keep" hidden>Keep editing</button>
         <button type="button" id="bench-confirm" class="primary" hidden>Replace &amp; select</button>
@@ -1084,34 +1120,59 @@ let _helpFrom = 'title';
 // THE GAME
 // =============================================================================
 const LAB_KITS = Object.freeze([
-  Object.freeze({ name: 'The Compactor', weapon: 0, payload: 'pool', reaction: 'blast' }),
-  Object.freeze({ name: 'Line Driver', weapon: 1, payload: 'pool', reaction: 'blast' }),
+  Object.freeze({ name: 'The Compactor', weapon: 0, payload: 'pool', reaction: 'blast', targeting: 'proximity' }),
+  Object.freeze({ name: 'Line Driver', weapon: 1, payload: 'pool', reaction: 'blast', targeting: 'proximity' }),
 ]);
-const PART_ECONOMY = Object.freeze({ killsPerCredit: 10, wave: 5, extraction: 20, sandbox: 95 });
+const PART_ECONOMY = Object.freeze({ killsPerCredit: 10, wave: 5, extraction: 20 });
 const PARTS = Object.freeze({
   'cryo-fan': {
-    name: 'Cryo Fan', family: 'Payload', field: 'payload', value: 'cryo', price: 15,
+    name: 'Cryo Fan', family: 'Payload', field: 'payload', value: 'cryo', price: 75,
     detail: 'Directional bursts damage and chill nearby enemies, slowing them. All fire effects that ignite instead apply chill.',
     diagram: 'M9 20h7m2 0L43 6a29 29 0 0 1 0 28Zm6 0h19m-8-7 8 3m-8 11 8-3',
   },
   'bank-shot': {
-    name: 'Bank Shot', family: 'Delivery', field: 'weapon', value: 2, price: 35,
+    name: 'Bank Shot', family: 'Delivery', field: 'weapon', value: 2, price: 175,
     detail: 'A kinetic shot bounces between up to three enemies.',
     diagram: 'M8 28l14-13 14 10L53 9m-8 2 8-2-2 8M22 12l3 3-3 3-3-3Zm14 10 3 3-3 3-3-3Z',
   },
   'splinter-pack': {
-    name: 'Splinter Pack', family: 'Defeat reaction', field: 'reaction', value: 'shards', price: 45,
+    name: 'Splinter Pack', family: 'Defeat reaction', field: 'reaction', value: 'shards', price: 225,
     detail: 'When a burning or chilled enemy falls, it sends out three piercing shards.',
     diagram: 'M13 20 49 7l-8 7-8 1Zm0 0 40 0-10 4-8-3Zm0 0 36 13-11-1-6-5Z',
+  },
+  crowd: {
+    name: 'Crowd Control', family: 'Targeting Systems', field: 'targeting', value: 'crowd', price: 75,
+    detail: 'Aims at the densest group in range.',
+    diagram: 'M10 17V8h10m22 0h10v9m0 6v9H42m-22 0H10v-9M23 15l4 4-4 4-4-4Zm13-5 4 4-4 4-4-4Zm3 12 4 4-4 4-4-4Zm-12 1 3 3-3 3-3-3Z',
+  },
+  threat: {
+    name: 'Threat Assessment', family: 'Targeting Systems', field: 'targeting', value: 'threat', price: 100,
+    detail: 'Targets chargers first.',
+    diagram: 'M31 7l14 24H17Zm0 8v8m0 3v2M8 20h6m34 0h6M31 3v3m0 26v5',
+  },
+  rear: {
+    name: 'Rear Guard', family: 'Targeting Systems', field: 'targeting', value: 'rear', price: 125,
+    detail: 'Favors enemies behind your direction of travel.',
+    diagram: 'M27 13h9l6 7-6 7h-9ZM46 20h9m-3-3 3 3-3 3M23 20H8m5-5-5 5 5 5M18 11l-3 3m3 15-3-3',
+  },
+  predictive: {
+    name: 'Predictive Interception', family: 'Targeting Systems', field: 'targeting', value: 'predictive', price: 175,
+    detail: 'Favors approaching enemies and places wells and pools ahead of them.',
+    diagram: 'M47 10l4 4-4 4-4-4Zm-7 7-4 3m-4 2-4 3m-4 2-4 3m1-5-1 5 5 1m-9-9v5h-5m0 6h5v5m6 0v-5h5m0-6h-5v-5',
   },
 });
 const partIds = Object.keys(PARTS);
 const procurementKey = `omarchy-game:${NAME}:procurement`;
-let procurement = FIXED_SEED ? { credits: PART_ECONOMY.sandbox, owned: [] } : readProcurement();
+let procurement = FIXED_SEED
+  ? { credits: partIds.reduce((total, id) => total + PARTS[id].price, 0), owned: [] }
+  : readProcurement();
 let verifiedParts = procurement?.owned ?? [];
 const PROTOTYPE_SLOTS = 3;
-const CASCADE_KILL_GOAL = 25;
-const DISCIPLINE_GOALS = Object.freeze({ gravity: 20, thermal: 12, electrical: 15 });
+const CASCADE_KILL_GOAL = 125;
+const DISCIPLINE_GOALS = Object.freeze({ gravity: 100, thermal: 60, electrical: 75 });
+const RESEARCH_SAVE_VERSION = 2;
+const LEGACY_CASCADE_KILL_GOAL = 25;
+const LEGACY_DISCIPLINE_GOALS = Object.freeze({ gravity: 20, thermal: 12, electrical: 15 });
 const DISCIPLINE_IDS = Object.keys(DISCIPLINE_GOALS);
 const RESEARCH_FILES = Object.freeze({
   gravity: {
@@ -1406,6 +1467,9 @@ function rangeMechFittings() {
   ];
   const bankMark = (y, z) => [-1, 1].map(s =>
     [kinetic, [.085, .045, .32], [s * .102, y, z], 'bevel', [0, -s * .68, 0]]);
+  // The front hardpoint keeps the scanner clear of the roof crown, vents and gun fittings.
+  const scannerMount = [m.joint, [.54, .14, .34], [0, 2.02, .58]];
+  const scanGreen = rangeEmber(rangeTone('green', .78, .70), .88);
 
   return {
     bank: fitting('gun',
@@ -1446,6 +1510,27 @@ function rangeMechFittings() {
         [m.violet, [.25, .23, .34], [-.108, 2.65, .255], 'gem', [.45, .48, 0]],
         [heat, [.25, .23, .34], [.108, 2.65, .255], 'gem', [.45, -.48, 0]]),
     },
+    targeting: {
+      crowd: fitting('core', scannerMount,
+        [m.hem, [.77, .17, .35], [0, 2.13, .719], 'bevel', [.24, 0, 0]],
+        ...[-1, 0, 1].map(s => [scanGreen, [.158, .069, .158],
+          [s * .23, 2.219, s ? .807 : .859], 'piston', [.63, 0, -s * .24]])),
+      threat: fitting('core', scannerMount,
+        [m.hem, [.50, .216, .50], [0, 2.151, .712], 'piston', [.71, 0, 0]],
+        [m.black, [.41, .075, .41], [0, 2.247, .795], 'piston', [.71, 0, 0]],
+        [m.amber, [.31, .053, .31], [0, 2.28, .823], 'piston', [.71, 0, 0]]),
+      rear: fitting('core', scannerMount,
+        ...[-1, 1].flatMap(s => [
+          [m.hem, [.275, .19, .41], [s * .305, 2.13, .693], 'bevel', [0, -s * .54, 0]],
+          [m.bright, [.18, .064, .25], [s * .337, 2.231, .644], 'bevel', [0, -s * .54, 0]],
+        ])),
+      predictive: fitting('core', scannerMount,
+        ...[-1, 1].map(s =>
+          [m.hem, [.097, .17, .54], [s * .19, 2.126, .81], 'bevel', [-.18, s * .21, 0]]),
+        [m.black, [.28, .15, .40], [0, 2.13, .76]],
+        [m.violet, [.29, .15, .52], [0, 2.217, .829], 'gem', [-.22, 0, 0]],
+        [m.lamp, [.145, .045, .152], [0, 2.243, .971], 'bevel', [-.22, 0, 0]]),
+    },
     mods: {
       'dash-arc': [heel('leftLeg', -1), heel('rightLeg', 1)],
       salvage: [fitting('core',
@@ -1484,7 +1569,7 @@ function rangeMechFittings() {
 }
 
 function rangeMountFittings(pivots, demo) {
-  const { bank, heat, discharge, protocol, mods } = rangeArt.fittings;
+  const { bank, heat, discharge, protocol, targeting, mods } = rangeArt.fittings;
   const attach = ({ pivot, model }) => {
     const group = model.clone();
     group.visible = false;
@@ -1496,6 +1581,7 @@ function rangeMountFittings(pivots, demo) {
     heat: heat.map(attach),
     discharge: discharge.map(attach),
     protocol: Object.fromEntries(Object.entries(protocol).map(([id, fit]) => [id, attach(fit)])),
+    targeting: Object.fromEntries(Object.entries(targeting).map(([id, fit]) => [id, attach(fit)])),
     mods: demo ? [] : Object.entries(mods).map(([id, fits]) => [id, fits.map(attach)]),
   };
 }
@@ -1514,6 +1600,12 @@ function rangeDressMech({ barrel, cell, fittings }, protocol) {
     if (fittings.wornCrown) fittings.wornCrown.visible = false;
     if (crown) crown.visible = true;
     fittings.wornCrown = crown;
+  }
+  const scanner = fittings.targeting[targetingMode()];
+  if (fittings.wornScanner !== scanner) {
+    if (fittings.wornScanner) fittings.wornScanner.visible = false;
+    if (scanner) scanner.visible = true;
+    fittings.wornScanner = scanner;
   }
   for (const [id, mounts] of fittings.mods) {
     const acquired = combatHasMod(id);
@@ -1754,7 +1846,7 @@ const rangeFxFrag = `
       float core=band(p.y,0.,.10+.23*lead), rim=band(p.y,0.,.42+.49*lead);
       alpha=(core*(.67+.33*lead)+rim*(.20*cut+.42*lead))*tail*tip*life;
       white=core*(.42+.56*lead);
-    }else{
+    }else if(mode<8.5){
       float radius=.24+t*.70;
       float face=cos(mod(a+.5235988,1.0471976)-.5235988);
       float shell=band(r*face,radius,.024+life*.065);
@@ -1763,6 +1855,13 @@ const rangeFxFrag = `
       float flash=exp(-r*7.)*life;
       alpha=(shell*.72+crack*.83+flash)*life*edge;
       white=shell*.55+crack*.70+flash;
+    }else{
+      vec2 q=abs(p);
+      vec2 leg=smoothstep(vec2(.34),vec2(.45),q)*(1.-smoothstep(vec2(.73),vec2(.80),q));
+      float corner=max(band(q.x,.73,.078)*leg.y,band(q.y,.73,.078)*leg.x);
+      float pin=1.-smoothstep(.055,.13,r);
+      alpha=(corner*.86+pin*.49)*life;
+      white=.68;
     }
     gl_FragColor=vec4(mix(tint,hot,clamp(white,0.,1.)),clamp(alpha,0.,1.));
     #include <colorspace_fragment>
@@ -1905,6 +2004,11 @@ function buildWorld() {
   a.fieldFrame = rangeFieldFrame(a.rig);
   a.locator = rangeEffect(a.arena, 2, a.tint.cold);
   a.locator.scale.setScalar(RANGE_LOCATOR_SIZE);
+  a.lock = rangeEffect(a.arena, 9, a.tint.cold);
+  a.lock.scale.setScalar(1.64);
+  a.lock.material.depthTest = false;
+  a.lock.renderOrder = 5;
+  a.lock.visible = false;
   a.shadow = rangeSoft(a.arena, a.tint.base, 0, .020, 0, 2.35, 2.1, .80);
   a.arena.add(a.rig.root);
   a.stage.add(a.hero.root);
@@ -2160,6 +2264,16 @@ function rangeDrawEnemies() {
   }
 }
 
+function rangeDrawLock() {
+  const { lock, rig } = rangeArt;
+  const aim = state === 'playing' && !fieldOffer && rig.fittings.wornScanner ? sim.lock : null;
+  const left = aim ? aim.until - sim.time : 0;
+  lock.visible = left > 0;
+  if (!lock.visible) return;
+  lock.position.set(aim.x, .08, aim.z);
+  lock.material.uniforms.life.value = .64 * rangeClamp(left / .14);
+}
+
 function drawWorld(dt) {
   const a = rangeArt;
   if (a.title !== (state === 'title')) resizeWorld();
@@ -2206,6 +2320,7 @@ function drawWorld(dt) {
     rangeDrawEnemies();
     rangeDrawEffects(state === 'paused' ? 0 : dt);
   }
+  rangeDrawLock();
   const { points } = a.particles;
   points.geometry.setDrawRange(0, a.sparks);
   for (const attr of Object.values(points.geometry.attributes)) attr.needsUpdate = a.sparks > 0;
@@ -2260,7 +2375,7 @@ const fieldMods = [];
 let fieldOffer = null;
 const sim = {
   p: { x: 0, z: 0, hp: 6, inv: 0, dashCD: 0, angle: 0 },
-  enemies: [], zones: [], time: 0, chains: 0,
+  enemies: [], zones: [], time: 0, chains: 0, lock: null,
 };
 const observations = { gravity: 0, thermal: 0, electrical: 0 };
 const combat = { spawn: 0, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false,
@@ -2276,6 +2391,7 @@ function resetCombat() {
   Object.assign(sim.p, { x: 0, z: 0, hp: 6, inv: 0, dashCD: 0, angle: 0 });
   sim.enemies.length = sim.zones.length = 0;
   sim.time = sim.chains = score = shake = 0;
+  sim.lock = null;
   observations.gravity = observations.thermal = observations.electrical = 0;
   fieldMods.length = 0;
   fieldOffer = null;
@@ -2385,7 +2501,7 @@ function combatSpawn(wave) {
     sim.enemies.push({
       x, z, angle: Math.atan2(sim.p.x - x, sim.p.z - z), charger, warning: false, burn: 0,
       hp: charger ? wave.chargerHP : 1.05, phase: 'pursue', timer: 0,
-      chargeCD, stride: 0.87 + strideRoll * 0.25, sx: 0, sz: 0,
+      chargeCD, stride: 0.87 + strideRoll * 0.25, sx: 0, sz: 0, vx: 0, vz: 0,
       bendX, bendZ, bending,
     });
   }
@@ -2644,6 +2760,117 @@ function combatBranchFire(target) {
   }
 }
 
+function combatAim(mode, range, eligible) {
+  const p = sim.p;
+  const heading = combat.dash > 0 ? combat.dashAngle : p.angle;
+  const facingX = Math.sin(heading), facingZ = Math.cos(heading);
+  let target, best = Infinity, highest = -Infinity;
+  for (const e of sim.enemies) {
+    if (e.hp <= 0) continue;
+    const dx = e.x - p.x, dz = e.z - p.z;
+    const distance = dx * dx + dz * dz;
+    if (distance > range ** 2 || (eligible && !eligible(e))) continue;
+    let priority = 0;
+    if (mode === 'crowd') {
+      for (const neighbor of sim.enemies) {
+        if (neighbor.hp > 0 && combatDist2(e.x, e.z, neighbor.x, neighbor.z) < 4.5 ** 2) priority++;
+      }
+    } else if (mode === 'threat') {
+      priority = e.phase === 'charge' || e.phase === 'tell' || e.warning ? 2 : e.charger ? 1 : 0;
+    } else if (mode === 'rear') {
+      priority = dx * facingX + dz * facingZ < -1e-8 ? 1 : 0;
+    } else if (mode === 'predictive') {
+      const vx = e.vx ?? 0, vz = e.vz ?? 0, speed2 = vx * vx + vz * vz;
+      const t = speed2 > 0 ? Math.min(0.65, Math.max(0, -(dx * vx + dz * vz) / speed2)) : 0;
+      priority = -((dx + vx * t) ** 2 + (dz + vz * t) ** 2);
+    }
+    if (priority > highest || (priority === highest && distance < best)) {
+      target = e;
+      best = distance;
+      highest = priority;
+    }
+  }
+  return target;
+}
+
+function combatGroundAim(target, mode, range) {
+  if (mode !== 'predictive') return target;
+  const p = sim.p, vx = target.vx ?? 0, vz = target.vz ?? 0;
+  // Keep the lead inside the projected fire's footprint at the moment of impact.
+  const lead = Math.min(0.25, 2 / Math.hypot(vx, vz));
+  const dx = combatClamp(target.x + vx * lead, 16) - p.x;
+  const dz = combatClamp(target.z + vz * lead, 9) - p.z;
+  const scale = Math.min(1, range / Math.hypot(dx, dz));
+  return { x: p.x + dx * scale, z: p.z + dz * scale };
+}
+
+function combatLock({ x, z }) {
+  sim.lock = { x, z, until: sim.time + 0.32 };
+}
+
+function combatGravityFocus(closest) {
+  const p = sim.p;
+  let focal = closest, most = -Infinity;
+  for (const candidate of sim.enemies) {
+    const d2 = combatDist2(p.x, p.z, candidate.x, candidate.z);
+    if (candidate.hp <= 0 || d2 > 12 ** 2) continue;
+    let priority = -Math.sqrt(d2) * 0.40;
+    for (const e of sim.enemies) {
+      if (e.hp > 0 && combatDist2(candidate.x, candidate.z, e.x, e.z) < 4.5 ** 2) priority++;
+    }
+    if (priority > most) { focal = candidate; most = priority; }
+  }
+  return focal;
+}
+
+function combatPrimary(target) {
+  const p = sim.p;
+  combatLock(target);
+  if (kit === 0) {
+    const well = combatZone('gravity', target.x, target.z, 5.8, 2.35);
+    if (well && combatHasMod('drift')) {
+      const dx = target.x - p.x, dz = target.z - p.z, distance = Math.hypot(dx, dz);
+      well.vx = distance > 0.01 ? 2.1 * dz / distance : 2.1;
+      well.vz = distance > 0.01 ? -2.1 * dx / distance : 0;
+      fx('dash', well.x, well.z, well.r * 0.62);
+    }
+    combat.special = 2.9;
+    sound(165, 0.25, 'sine', 35, 0.13);
+    shake = Math.max(shake, 0.20);
+  } else if (kit === 2) {
+    combatBankShot(target);
+  } else {
+    const angle = Math.atan2(target.x - p.x, target.z - p.z);
+    const ax = Math.sin(angle), az = Math.cos(angle);
+    if (combatHasMod('reverse-rail')) {
+      combatRail(-ax, -az, 12, 0.9);
+      sound(175, 0.1, 'triangle', 66, 0.055);
+    }
+    combatRail(ax, az, 24, 1.45);
+    combat.special = 0.62;
+    sound(255, 0.11, 'sawtooth', 71, 0.08);
+    shake = Math.max(shake, 0.12);
+  }
+}
+
+function combatPoolCovered(target) {
+  return sim.zones.some(z => z.kind === 'fire' && z.life > 0.32 &&
+    combatDist2(target.x, target.z, z.x, z.z) < (z.r * 0.8) ** 2);
+}
+
+function combatProjectFire(aim, contact) {
+  combatLock(aim);
+  fx('beam', sim.p.x, sim.p.z, 0.12, aim.x, aim.z);
+  combatZone('fire', aim.x, aim.z, 2.35, 2.35);
+  if (contact && contact.hp > 0) {
+    contact.burn = 1.0;
+    combatDamage(contact, 0.44);
+  }
+  combat.fire = 0.63;
+  sound(98, 0.10, 'triangle', 58, 0.07);
+  if (combatHasMod('splash')) combatBranchFire(aim);
+}
+
 function combatWeapons(dt) {
   const p = sim.p;
   const cold = usesCryo(), trail = usesTrail();
@@ -2651,69 +2878,43 @@ function combatWeapons(dt) {
   else combat.fire -= dt;
   combat.special -= dt;
   if ((trail || combat.fire > 0) && combat.special > 0) return;
-  let { enemy: closest, distance: best } = combatNearest(p.x, p.z);
-  if (cold && closest && combat.fire <= 0 && best <= 10 ** 2) {
-    const angle = Math.atan2(closest.x - p.x, closest.z - p.z);
-    combatCryoFan(p.x, p.z, angle, 10, 0.84);
-    if (combatHasMod('cold-front')) combatCryoFan(p.x, p.z, angle + Math.PI, 7.5, 0.62);
-    combat.fire = 0.84;
-    sound(575, 0.16, 'triangle', 220, 0.08);
-    if (closest.hp <= 0) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z));
-  }
-  if (!closest) return;
 
-  if (combat.special <= 0 && best <= 15 ** 2) {
-    if (kit === 0) {
-      let focal = closest, most = -Infinity;
-      for (const candidate of sim.enemies) {
-        const d2 = combatDist2(p.x, p.z, candidate.x, candidate.z);
-        if (candidate.hp <= 0 || d2 > 12 ** 2) continue;
-        let priority = -Math.sqrt(d2) * 0.40;
-        for (const e of sim.enemies) {
-          if (e.hp > 0 && combatDist2(candidate.x, candidate.z, e.x, e.z) < 4.5 ** 2) priority++;
-        }
-        if (priority > most) { focal = candidate; most = priority; }
-      }
-      const well = combatZone('gravity', focal.x, focal.z, 5.8, 2.35);
-      if (well && combatHasMod('drift')) {
-        const dx = focal.x - p.x, dz = focal.z - p.z, distance = Math.hypot(dx, dz);
-        well.vx = distance > 0.01 ? 2.1 * dz / distance : 2.1;
-        well.vz = distance > 0.01 ? -2.1 * dx / distance : 0;
-        fx('dash', well.x, well.z, well.r * 0.62);
-      }
-      combat.special = 2.9;
-      sound(165, 0.25, 'sine', 35, 0.13);
-      shake = Math.max(shake, 0.20);
-    } else if (kit === 2) {
-      combatBankShot(closest);
-    } else {
-      const angle = Math.atan2(closest.x - p.x, closest.z - p.z);
-      const ax = Math.sin(angle), az = Math.cos(angle);
-      if (combatHasMod('reverse-rail')) {
-        combatRail(-ax, -az, 12, 0.9);
-        sound(175, 0.1, 'triangle', 66, 0.055);
-      }
-      combatRail(ax, az, 24, 1.45);
-      combat.special = 0.62;
-      sound(255, 0.11, 'sawtooth', 71, 0.08);
-      shake = Math.max(shake, 0.12);
+  const mode = targetingMode();
+  const proximity = mode === 'proximity';
+  let closest, best;
+  if (proximity) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z));
+  if (cold && combat.fire <= 0) {
+    const target = proximity ? (best <= 10 ** 2 ? closest : null) : combatAim(mode, 10);
+    if (target) {
+      combatLock(target);
+      const angle = Math.atan2(target.x - p.x, target.z - p.z);
+      combatCryoFan(p.x, p.z, angle, 10, 0.84);
+      if (combatHasMod('cold-front')) combatCryoFan(p.x, p.z, angle + Math.PI, 7.5, 0.62);
+      combat.fire = 0.84;
+      sound(575, 0.16, 'triangle', 220, 0.08);
+      if (proximity && target.hp <= 0) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z));
     }
   }
-  if (!cold && !trail && combat.fire <= 0 && best <= 14 ** 2) {
+  if (combat.special <= 0) {
+    const target = proximity ? (best <= 15 ** 2 ? closest : null) : combatAim(mode, 15);
+    if (target) {
+      const aim = kit !== 0 ? target : proximity ? combatGravityFocus(target) : combatGroundAim(target, mode, 15);
+      combatPrimary(aim);
+    }
+  }
+  if (cold || trail || combat.fire > 0) return;
+  if (proximity) {
+    if (!closest || best > 14 ** 2) return;
+    // Stock fire keeps the pre-primary target and still prefers an occupied well.
     const well = sim.zones.find(z => z.kind === 'gravity' && !z.auxiliary && combatDist2(p.x, p.z, z.x, z.z) <= 14 ** 2 &&
       sim.enemies.some(e => e.hp > 0 && combatDist2(e.x, e.z, z.x, z.z) < z.r * z.r));
     const target = well && (best > 5 ** 2 || combatDist2(closest.x, closest.z, well.x, well.z) < well.r ** 2) ? well : closest;
-    if (sim.zones.some(z => z.kind === 'fire' && z.life > 0.32 &&
-      combatDist2(target.x, target.z, z.x, z.z) < (z.r * 0.8) ** 2)) return;
-    fx('beam', p.x, p.z, 0.12, target.x, target.z);
-    combatZone('fire', target.x, target.z, 2.35, 2.35);
-    if (target === closest && closest.hp > 0) {
-      closest.burn = 1.0;
-      combatDamage(closest, 0.44);
-    }
-    combat.fire = 0.63;
-    sound(98, 0.10, 'triangle', 58, 0.07);
-    if (combatHasMod('splash')) combatBranchFire(target);
+    if (!combatPoolCovered(target)) combatProjectFire(target, target === closest ? closest : null);
+  } else {
+    const aim = target => combatGroundAim(target, mode, 14);
+    // Reject covered impact points before scoring crowds, including when no shot is available.
+    const target = combatAim(mode, 14, enemy => !combatPoolCovered(aim(enemy)));
+    if (target) combatProjectFire(aim(target), target);
   }
 }
 
@@ -2772,8 +2973,11 @@ function combatMoveEnemies(dt, wave) {
       const pull = (zone.auxiliary ? 4.6 : 8.1) / Math.max(0.85, Math.sqrt(d2));
       vx = vx * scale + dx * pull; vz = vz * scale + dz * pull;
     }
-    e.x = combatClamp(e.x + vx * dt, 16);
-    e.z = combatClamp(e.z + vz * dt, 9);
+    const x = combatClamp(e.x + vx * dt, 16), z = combatClamp(e.z + vz * dt, 9);
+    e.vx = dt > 0 ? (x - e.x) / dt : 0;
+    e.vz = dt > 0 ? (z - e.z) / dt : 0;
+    e.x = x;
+    e.z = z;
     if (cold) {
       if (e.chill > 0) {
         e.chill = Math.max(0, e.chill - dt);
@@ -3019,6 +3223,7 @@ function readPrototypeSlots(value) {
     if (!name) return null;
     const { weapon } = record;
     let { payload, reaction } = record;
+    const targeting = Object.hasOwn(record, 'targeting') ? record.targeting : 'proximity';
     if (!Object.hasOwn(record, 'payload') && !Object.hasOwn(record, 'reaction')
       && typeof record.trail === 'boolean' && typeof record.arc === 'boolean'
       && (weapon === 0 || weapon === 1)) {
@@ -3027,13 +3232,18 @@ function readPrototypeSlots(value) {
     }
     if (![0, 1, PARTS['bank-shot'].value].includes(weapon)
       || !['pool', 'trail', PARTS['cryo-fan'].value].includes(payload)
-      || !['blast', 'arc', PARTS['splinter-pack'].value].includes(reaction)) return null;
-    return { name, weapon, payload, reaction };
+      || !['blast', 'arc', PARTS['splinter-pack'].value].includes(reaction)
+      || !isTargetingMode(targeting)) return null;
+    return { name, weapon, payload, reaction, targeting };
   });
 }
 
+function isTargetingMode(id) {
+  return id === 'proximity' || typeof id === 'string' && Object.hasOwn(PARTS, id) && PARTS[id].field === 'targeting';
+}
+
 function buildAvailable(build) {
-  return Boolean(build) && partIds.every(id => {
+  return Boolean(build) && isTargetingMode(build.targeting) && partIds.every(id => {
     const { field, value } = PARTS[id];
     return build[field] !== value || verifiedParts.includes(id);
   });
@@ -3047,13 +3257,20 @@ function usesTrail() { return buildAt(selectedBuild).payload === 'trail'; }
 function usesArc() { return buildAt(selectedBuild).reaction === 'arc'; }
 function usesCryo() { return buildAt(selectedBuild).payload === PARTS['cryo-fan'].value; }
 function usesShards() { return buildAt(selectedBuild).reaction === PARTS['splinter-pack'].value; }
+function targetingMode() { return buildAt(selectedBuild).targeting; }
 
-function recipeText(build) {
-  return [
+function targetingName(id) {
+  return id === 'proximity' ? 'Proximity' : isTargetingMode(id) ? PARTS[id].name : 'Unavailable';
+}
+
+function recipeText(build, includeTargeting = true) {
+  const components = [
     build.weapon === 0 ? 'Gravity well' : build.weapon === 1 ? 'Piercing rail' : PARTS['bank-shot'].name,
     build.payload === 'trail' ? 'Fire trail' : build.payload === 'pool' ? 'Fire pools' : PARTS['cryo-fan'].name,
     build.reaction === 'arc' ? 'Fork lightning' : build.reaction === 'blast' ? 'Death blast' : PARTS['splinter-pack'].name,
-  ].join(' · ');
+  ];
+  if (includeTargeting) components.push(`Targeting: ${targetingName(build.targeting)}`);
+  return components.join(' · ');
 }
 
 function availableBuilds() {
@@ -3065,7 +3282,8 @@ function paintKit() {
   const available = availableBuilds();
   const label = selectedBuild < LAB_KITS.length ? 'Preset' : `Slot 0${selectedBuild - LAB_KITS.length + 1}`;
   $('kit-name').textContent = build.name;
-  $('kit-detail').textContent = recipeText(build);
+  $('kit-detail').textContent = recipeText(build, false);
+  $('kit-targeting').textContent = $('paused-targeting').textContent = targetingName(build.targeting);
   $('kit-position').textContent = `${label} · 0${available.indexOf(selectedBuild) + 1} / 0${available.length}`;
 }
 
@@ -3085,6 +3303,8 @@ function shiftKit(direction) {
 
 const bench = $('engineering-bench');
 const benchForm = $('bench-form');
+const benchWork = $('bench-work');
+const benchTargeting = $('bench-targeting');
 const benchName = $('bench-name');
 const benchDestination = $('bench-destination');
 const benchSlotButtons = [...bench.querySelectorAll('[data-bench-slot]')];
@@ -3107,6 +3327,7 @@ function benchRecipe() {
     weapon: Number(benchForm.elements.weapon.value),
     payload: benchForm.elements.payload.value,
     reaction: benchForm.elements.reaction.value,
+    targeting: benchTargeting.value,
   };
 }
 
@@ -3116,21 +3337,30 @@ function paintBenchPreview() {
   preview.dataset.weapon = recipe.weapon;
   preview.dataset.payload = recipe.payload;
   preview.dataset.reaction = recipe.reaction;
+  preview.dataset.targeting = recipe.targeting;
   const trail = recipe.payload === 'trail';
   const cryo = recipe.payload === PARTS['cryo-fan'].value;
   const mark = cryo ? 'chilled' : 'burning';
   const apply = cryo ? 'chill' : 'ignite';
   $('bench-reaction-legend').textContent = `When a ${mark} enemy falls`;
-  const delivery = recipe.weapon === 1 ? 'Rails pierce enemies in a line.'
-    : recipe.weapon === PARTS['bank-shot'].value ? 'The kinetic shot bounces between up to three enemies.'
-    : trail ? 'Wells bunch enemies and ignite them on collapse.' : 'Wells bunch enemies together.';
-  const heat = cryo ? 'Directional bursts damage, slow and chill nearby enemies.'
+  const delivery = recipe.weapon === 1 ? 'Rails pierce in a line.'
+    : recipe.weapon === PARTS['bank-shot'].value ? 'Shots bounce between up to three enemies.'
+    : trail ? 'Wells pull enemies in and ignite them on collapse.' : 'Wells pull enemies together.';
+  const heat = cryo ? 'Cold bursts damage and slow enemies.'
     : trail ? 'Moving leaves fire behind you.'
-    : recipe.weapon === 0 ? 'Fire pools can ignite the cluster.' : 'Fire pools ignite enemies at the target.';
-  const reaction = recipe.reaction === 'arc' ? `Defeated ${mark} enemies shock and ${apply} up to two nearby enemies.`
-    : recipe.reaction === PARTS['splinter-pack'].value ? `Defeated ${mark} enemies send out three piercing shards.`
-    : `Defeated ${mark} enemies blast and ${apply} nearby enemies.`;
-  $('bench-preview-text').textContent = `${delivery} ${heat} ${reaction}`;
+    : 'Fire pools ignite on contact.';
+  const defeat = `Defeated ${mark} enemies`;
+  const reaction = recipe.reaction === 'arc' ? `${defeat} shock and ${apply} up to two targets.`
+    : recipe.reaction === PARTS['splinter-pack'].value ? `${defeat} release three piercing shards.`
+    : `${defeat} blast and ${apply} nearby enemies.`;
+  readout('bench-preview-text', `${delivery} ${heat} ${reaction}`);
+  readout('bench-preview-mode', `${targetingName(recipe.targeting)}.`);
+  const aim = recipe.targeting !== 'proximity'
+    ? (isTargetingMode(recipe.targeting) ? PARTS[recipe.targeting].detail : 'Choose an owned targeting system.')
+    : recipe.weapon !== 0 ? 'Aims at the nearest enemy.'
+    : recipe.payload === 'pool' ? 'Wells seek clusters. Fire pools can follow them.'
+    : 'Wells seek clusters. Other aimed attacks favor the nearest enemy.';
+  readout('bench-preview-aim', aim);
 }
 
 function buildCatalog() {
@@ -3138,6 +3368,7 @@ function buildCatalog() {
     const part = PARTS[id];
     const row = fieldText('article', '', 'catalog-part');
     row.dataset.partId = id;
+    row.dataset.field = part.field;
     const svgNS = 'http://www.w3.org/2000/svg';
     const diagram = document.createElementNS(svgNS, 'svg');
     diagram.classList.add('catalog-diagram');
@@ -3173,6 +3404,14 @@ function partActionButton(id) {
   return catalogStock.querySelector(`[data-part-action="${id}"]`);
 }
 
+function paintBenchCues() {
+  $('bench-build-cue').hidden = $('bench-build').hidden || benchWork.clientHeight === 0
+    || benchDestination.getBoundingClientRect().bottom <= benchWork.getBoundingClientRect().bottom;
+  if ($('bench-catalog').hidden) return;
+  const more = benchWork.scrollHeight - benchWork.clientHeight - benchWork.scrollTop > 1;
+  readout('bench-work-cue', more ? 'Scroll for more parts' : 'End of catalog');
+}
+
 function paintCatalog() {
   readout('bench-balance', procurement ? `${creditText(procurement.credits)}${FIXED_SEED ? ' · sandbox' : ''}` : 'Balance unavailable');
   $('catalog-unavailable').hidden = Boolean(procurement);
@@ -3181,17 +3420,16 @@ function paintCatalog() {
     const { name, price } = PARTS[id];
     const owned = verifiedParts.includes(id);
     const option = bench.querySelector(`[data-owned-option="${id}"]`);
-    const radio = option.querySelector('input');
-    option.hidden = !owned && !radio.checked;
-    radio.disabled = !owned;
+    const choice = option.querySelector('input') ?? option;
+    option.hidden = !owned && !(choice.checked || choice.selected);
+    choice.disabled = !owned;
     const button = partActionButton(id);
     const cost = $(`part-${id}-price`);
-    const label = owned ? 'Fit' : 'Review purchase';
-    button.textContent = owned ? `Fit ${name}` : label;
-    button.setAttribute('aria-label', owned ? button.textContent : `${label}: ${name}`);
+    button.textContent = owned ? 'Fit part' : 'Review purchase';
+    button.setAttribute('aria-label', owned ? `Fit ${name}` : `Review purchase: ${name}`);
     button.setAttribute('aria-disabled', String(purchaseInFlight || !owned && (pendingPart === id || credits === undefined || credits < price)));
     cost.textContent = owned ? 'Owned'
-      : `${creditText(price)}${credits !== undefined && credits < price ? ` · ${creditText(price - credits)} short` : ''}`;
+      : `${creditText(price)}${credits !== undefined && credits < price ? ` · ${(price - credits).toLocaleString('en-US')} short` : ''}`;
   }
   if (pendingPart) {
     const { name, price } = PARTS[pendingPart];
@@ -3202,6 +3440,7 @@ function paintCatalog() {
     catalogBuy.setAttribute('aria-disabled', String(purchaseInFlight || !canBuy));
     $('catalog-cancel').setAttribute('aria-disabled', String(purchaseInFlight));
   }
+  paintBenchCues();
 }
 
 function dismissPurchase(restoreFocus = true) {
@@ -3220,7 +3459,7 @@ function showBenchView(catalog) {
   $('bench-build-toggle').setAttribute('aria-pressed', String(!catalog));
   $('bench-catalog-toggle').setAttribute('aria-pressed', String(catalog));
   $('bench-save').disabled = catalog;
-  bench.querySelector('.bench-work').scrollTop = 0;
+  benchWork.scrollTop = 0;
   paintCatalog();
 }
 
@@ -3233,8 +3472,9 @@ function inspectPart(id) {
     benchPending = null;
     paintBenchPreview();
     paintBenchActions();
-    $('bench-status').textContent = `${part.name} fitted. Save & select to use this build in your next test.`;
-    bench.querySelector(`[data-owned-option="${id}"] input`).focus();
+    $('bench-status').textContent = `${part.name} fitted. Save to use it next test.`;
+    const control = part.field === 'targeting' ? benchTargeting : bench.querySelector(`[data-owned-option="${id}"] input`);
+    control.focus();
     return;
   }
   if (partActionButton(id).getAttribute('aria-disabled') === 'true') return;
@@ -3266,7 +3506,11 @@ async function confirmPurchase() {
 
 function bindCatalog() {
   buildCatalog();
-  $('catalog-count').textContent = `${partIds.length} parts`;
+  $('catalog-count').textContent = `${partIds.length} parts listed`;
+  benchWork.addEventListener('scroll', paintBenchCues, { passive: true });
+  const observer = new ResizeObserver(paintBenchCues);
+  observer.observe(benchWork);
+  observer.observe($('bench-build'));
   $('parts-help').textContent = `${creditRateCopy()} Spend credits in Engineer’s Parts catalog. Owned parts can be fitted to any prototype.`;
   $('catalog-intro').textContent = `${creditRateCopy()}${FIXED_SEED ? ' Sandbox purchases are not saved.' : ''}`;
   $('bench-build-toggle').addEventListener('click', () => showBenchView(false));
@@ -3301,7 +3545,8 @@ function paintBenchSlotLabels() {
   for (const [index, button] of benchSlotButtons.entries()) {
     const prototype = prototypeSlots[index];
     button.querySelector('strong').textContent = prototype?.name ?? 'Empty';
-    button.querySelector('small').textContent = !prototype ? 'Use slot' : buildAvailable(prototype) ? 'Edit build' : 'Part unavailable';
+    button.querySelector('small').textContent = !prototype ? 'Use slot'
+      : buildAvailable(prototype) ? targetingName(prototype.targeting) : 'Part unavailable';
   }
 }
 
@@ -3320,6 +3565,7 @@ function setBenchRecipe(build, slot, destination) {
   benchForm.elements.weapon.value = String(build.weapon);
   benchForm.elements.payload.value = build.payload;
   benchForm.elements.reaction.value = build.reaction;
+  benchTargeting.value = build.targeting;
   benchDestination.value = destination;
   benchPending = null;
   paintBenchPreview();
@@ -3540,7 +3786,7 @@ function bindBench() {
   }
   benchForm.addEventListener('input', event => {
     if (event.target === benchName) benchName.setCustomValidity('');
-    if (event.target.type === 'radio') paintBenchPreview();
+    if (event.target.type === 'radio' || event.target === benchTargeting) paintBenchPreview();
     if (benchPending || event.target === benchDestination) {
       benchPending = null;
       paintBenchActions();
@@ -3600,9 +3846,14 @@ function protocolUnlocked(id, progress) {
   return typeof id === 'string' && Object.hasOwn(DISCIPLINE_GOALS, id) && progress[id] === DISCIPLINE_GOALS[id];
 }
 
-function readDisciplines(value) {
+function readDisciplines(value, legacy = false) {
   const progress = { extracted: value?.extracted === true };
-  for (const id of DISCIPLINE_IDS) progress[id] = researchCount(value?.[id], DISCIPLINE_GOALS[id]);
+  for (const id of DISCIPLINE_IDS) {
+    const goal = DISCIPLINE_GOALS[id];
+    const count = researchCount(value?.[id], goal);
+    // Only legacy records treat an old cap as a completed discovery.
+    progress[id] = legacy && count >= LEGACY_DISCIPLINE_GOALS[id] ? goal : count;
+  }
   return { progress, equipped: protocolUnlocked(value?.equipped, progress) ? value.equipped : 'none' };
 }
 
@@ -3615,8 +3866,11 @@ function researchRunProgress(previous, run, extracted) {
 }
 
 function syncDisciplines() {
-  const record = saved.get('disciplines', null);
-  if (record && typeof record === 'object' && !Array.isArray(record)) {
+  const record = readResearchSave('disciplines', legacy => {
+    const { progress, equipped } = readDisciplines(legacy, true);
+    return { version: RESEARCH_SAVE_VERSION, ...progress, equipped };
+  });
+  if (record?.version === RESEARCH_SAVE_VERSION) {
     const { progress, equipped } = readDisciplines(record);
     const merged = { extracted: savedDisciplineProgress.extracted || progress.extracted };
     for (const id of DISCIPLINE_IDS) merged[id] = Math.max(savedDisciplineProgress[id], progress[id]);
@@ -3633,9 +3887,28 @@ function hasPendingDisciplines() {
     || DISCIPLINE_IDS.some(id => pendingDisciplineProgress[id] > 0);
 }
 
+function researchSaveKey(key) {
+  return `omarchy-game:${NAME}:${key}-v${RESEARCH_SAVE_VERSION}`;
+}
+
+function readResearchSave(key, migrate) {
+  let legacy;
+  try {
+    const stored = localStorage.getItem(researchSaveKey(key));
+    // A present v2 key is authoritative even if it holds no usable progress.
+    if (stored !== null) return JSON.parse(stored);
+    legacy = JSON.parse(localStorage.getItem(`omarchy-game:${NAME}:${key}`));
+  } catch {
+    return null;
+  }
+  const record = migrate(legacy);
+  writeResearchSave(key, record);
+  return record;
+}
+
 function writeResearchSave(key, value) {
   try {
-    localStorage.setItem(`omarchy-game:${NAME}:${key}`, JSON.stringify(value));
+    localStorage.setItem(researchSaveKey(key), JSON.stringify(value));
     return true;
   } catch {
     return false;
@@ -3643,7 +3916,7 @@ function writeResearchSave(key, value) {
 }
 
 function storeDisciplines() {
-  const record = { ...disciplineProgress, equipped: equippedProtocol };
+  const record = { version: RESEARCH_SAVE_VERSION, ...disciplineProgress, equipped: equippedProtocol };
   const stored = writeResearchSave('disciplines', record);
   if (stored) {
     savedDisciplineProgress = disciplineProgress;
@@ -3804,9 +4077,15 @@ function fileResearchResults(won) {
 }
 
 function syncCascadeResearch() {
-  const stored = saved.get('research', 0);
-  if (Number.isFinite(stored)) {
-    savedCascadeKills = Math.min(CASCADE_KILL_GOAL, Math.max(savedCascadeKills, Math.floor(stored)));
+  const record = readResearchSave('research', legacy => {
+    let kills = 0;
+    if (Number.isFinite(legacy)) {
+      kills = legacy >= LEGACY_CASCADE_KILL_GOAL ? CASCADE_KILL_GOAL : Math.max(0, Math.floor(legacy));
+    }
+    return { version: RESEARCH_SAVE_VERSION, kills };
+  });
+  if (record?.version === RESEARCH_SAVE_VERSION) {
+    savedCascadeKills = Math.max(savedCascadeKills, researchCount(record.kills, CASCADE_KILL_GOAL));
   }
   research = Math.min(CASCADE_KILL_GOAL, savedCascadeKills + pendingCascadeKills);
 }
@@ -3824,6 +4103,7 @@ function paintResearch(unlockedNow = false) {
 function build() {
   if (!FIXED_SEED) {
     syncCascadeResearch();
+    $('help-research-goal').textContent = CASCADE_KILL_GOAL;
     for (const id of ['lab-research', 'over-research', 'help-research']) $(id).hidden = false;
     paintResearch();
     syncDisciplines();
@@ -4112,7 +4392,9 @@ function finish(won) {
     const previous = research;
     research = Math.min(CASCADE_KILL_GOAL, previous + score);
     pendingCascadeKills += research - previous;
-    if (research > savedCascadeKills && writeResearchSave('research', research)) savedCascadeKills = research;
+    if (research > savedCascadeKills && writeResearchSave('research', { version: RESEARCH_SAVE_VERSION, kills: research })) {
+      savedCascadeKills = research;
+    }
     if (research === savedCascadeKills) pendingCascadeKills = 0;
     paintResearch(previous < CASCADE_KILL_GOAL && research === CASCADE_KILL_GOAL);
   }
