@@ -706,7 +706,7 @@
       </div>
     </div>
     <div class="actions">
-      <button type="button" class="primary" id="retry">Retry <kbd>[Space]</kbd></button>
+      <button type="button" class="primary" id="retry" aria-keyshortcuts="Enter">Retry <kbd>[Enter]</kbd></button>
       <button type="button" id="return-lab">Return to lab <kbd>[L]</kbd></button>
       <button type="button" id="debrief-research-button" aria-haspopup="dialog" aria-controls="research-dept" aria-keyshortcuts="B"><span>Research Dept</span> <kbd>[B]</kbd></button>
     </div>
@@ -727,7 +727,8 @@
     <tr><td class="key">A D / ← →</td><td>Select kit in the lab or debrief</td></tr>
     <tr><td class="key">E</td><td>Open the engineering bench and Parts catalog in the lab</td></tr>
     <tr><td class="key">B</td><td>Open Research Dept in the lab or debrief</td></tr>
-    <tr><td class="key">Space</td><td>Deploy to the selected field site, retry the same site, or dash (3s cooldown)</td></tr>
+    <tr><td class="key">Space</td><td>Deploy to the selected field site or dash (3s cooldown)</td></tr>
+    <tr><td class="key">Enter</td><td>Retry the same site from the debrief</td></tr>
     <tr><td class="key">1 / 2 / 3</td><td>Authorize a field mod when offered</td></tr>
     <tr><td class="key">C / X</td><td>Continue without a new mod / extract when available</td></tr>
     <tr><td class="key">L</td><td>Return to the lab from the debrief</td></tr>
@@ -5590,7 +5591,8 @@ function bindLabDialogs() {
     }
   }, true);
   renderer.domElement.addEventListener('pointerdown', event => {
-    if (labModalRequest || openLabModal) event.stopImmediatePropagation();
+    // Clicking the field behind a debrief is not a Retry click.
+    if (labModalRequest || openLabModal || isDebrief()) event.stopImmediatePropagation();
   }, true);
   document.addEventListener('keydown', event => {
     if (!openLabModal) return;
@@ -6048,8 +6050,11 @@ function build() {
   bindCatalog();
   bindResearchDept();
   bindPanelScrollCues();
-  for (const id of ['deploy', 'retry']) $(id).addEventListener('click', () => {
+  $('deploy').addEventListener('click', () => {
     if (!labModalRequest && !openLabModal) startRound();
+  });
+  $('retry').addEventListener('click', () => {
+    if (isDebrief() && !labModalRequest && !openLabModal) startRound();
   });
   $('return-lab').addEventListener('click', () => show('title'));
 }
@@ -6208,19 +6213,28 @@ document.addEventListener('keydown', event => {
   if (action !== undefined && queueFieldDecision(offer, action)) event.preventDefault();
 });
 
+function isDebrief() {
+  return state === 'over' || state === 'won';
+}
+
 function screenInput(code) {
   if (labModalRequest || openLabModal) return true;
   if (ACTIONS.left.includes(code) || ACTIONS.right.includes(code)) {
     shiftKit(ACTIONS.left.includes(code) ? -1 : 1);
     return true;
   }
-  if (code === 'KeyL' && (state === 'over' || state === 'won')) {
+  if (code === 'KeyL' && isDebrief()) {
     show('title');
     return true;
   }
   const focused = document.activeElement;
   if (code === 'Enter' && focused instanceof HTMLButtonElement && focused.closest('.screen.show')) {
     focused.click();
+    return true;
+  }
+  if (isDebrief() && ACTIONS.action.includes(code)) {
+    // Consume both frame action keys here, but only a fresh Enter can retry.
+    if (code === 'Enter') $('retry').click();
     return true;
   }
   return false;
@@ -6271,7 +6285,7 @@ function draw(dt) {
     labModalRequest = null;
     showLabDialog(request);
   }
-  const debrief = state === 'won' || state === 'over';
+  const debrief = isDebrief();
   if (state === 'title' || debrief) {
     const host = $(debrief ? 'debrief-kit' : 'lab-kit');
     if (labKitPicker.parentElement !== host) host.append(labKitPicker);

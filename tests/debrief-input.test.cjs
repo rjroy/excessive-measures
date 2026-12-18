@@ -1,0 +1,175 @@
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const { join, resolve } = require('node:path');
+const test = require('node:test');
+const { pathToFileURL } = require('node:url');
+
+// Manual browser regression (requires Playwright and Chromium):
+// NODE_PATH=/path/to/node_modules node tests/debrief-input.test.cjs --head
+// Use --worktree for the current index.html; set CHROMIUM_PATH if needed.
+const source = process.argv[2];
+const root = resolve(__dirname, '..');
+
+test('debrief keyboard and Retry button in Chromium', {
+  skip: !['--head', '--worktree'].includes(source) && 'Run manually with --head or --worktree',
+}, async t => {
+  const run = mkdtempSync('/tmp/opencode/em-debrief-');
+  const dirs = ['HOME', 'TMPDIR', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR'];
+  const originalEnv = Object.fromEntries([...dirs, 'DISPLAY', 'WAYLAND_DISPLAY'].map(key => [key, process.env[key]]));
+  let context;
+  try {
+    delete process.env.DISPLAY;
+    delete process.env.WAYLAND_DISPLAY;
+    for (const key of dirs) {
+      const dir = join(run, key);
+      mkdirSync(dir, { mode: 0o700 });
+      process.env[key] = dir;
+    }
+    // Control simulation timing and inject lethal damage, without replacing
+    // input, game transitions, or the browser's native button activation.
+    const html = source === '--head'
+      ? execFileSync('git', ['show', 'HEAD:index.html'], { cwd: root, encoding: 'utf8' })
+      : readFileSync(join(root, 'index.html'), 'utf8');
+    const moduleEnd = /<\/script>(?=\s*<\/body>)/;
+    assert.match(html, moduleEnd);
+    const site = join(run, 'game');
+    mkdirSync(site);
+    const file = join(site, 'index.html');
+    writeFileSync(file, html.replace(moduleEnd, `
+      renderer.setAnimationLoop(null);
+      _clock.getDelta = () => STEP;
+      window.debriefTest = {
+        frame,
+        lose() { sim.p.hp = 0; frame(); },
+      };
+    </script>`));
+    copyFileSync(join(root, '..', 'three.min.js'), join(run, 'three.min.js'));
+    const { chromium } = require('playwright');
+    context = await chromium.launchPersistentContext(join(run, 'profile'), {
+      executablePath: process.env.CHROMIUM_PATH || '/usr/sbin/chromium',
+      headless: true,
+      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+      viewport: { width: 1280, height: 800 },
+    });
+
+    async function check(name, behavior) {
+      await t.test(name, async () => {
+        const page = await context.newPage();
+        const errors = [];
+        page.on('pageerror', error => errors.push(error.stack ?? error.message));
+        page.setDefaultTimeout(10_000);
+        try {
+          await page.goto(`${pathToFileURL(file).href}#seed=1`);
+          const tick = () => page.evaluate(() => window.debriefTest.frame());
+          const press = async key => { await page.keyboard.press(key); await tick(); };
+          const debrief = async message => assert.ok(await page.locator('#over.show').isVisible(), message);
+          const playing = async message => assert.ok(await page.locator('#hud').isVisible(), message);
+          const lose = async () => {
+            await page.evaluate(() => window.debriefTest.lose());
+            await debrief('Lethal damage must show the debrief');
+            assert.equal(await page.locator('#over-title').textContent(), 'Hull failure');
+          };
+          const retry = page.locator('#retry');
+          const deploy = async (key = 'Space') => {
+            await press(key);
+            await playing(`${key} still deploys from the title`);
+            assert.equal(await page.locator('#hud-dash').textContent(), 'Ready', 'Deploy must not consume a dash');
+          };
+          const focusRetry = async () => {
+            await retry.focus();
+            assert.ok(await retry.evaluate(button => button === document.activeElement));
+          };
+          await behavior({ page, tick, press, debrief, playing, lose, deploy, retry, focusRetry });
+          assert.deepEqual(errors, []);
+        } finally {
+          await page.close();
+        }
+      });
+    }
+
+    for (const key of ['Space', 'Enter']) {
+      await check(`held ${key} across a loss cannot retry`, async ({ page, tick, press, debrief, playing, lose, deploy, focusRetry }) => {
+        await deploy(key);
+        await page.keyboard.down(key);
+        await tick();
+        assert.notEqual(await page.locator('#hud-dash').textContent(), 'Ready', `${key} still dashes in combat`);
+        await lose();
+        await focusRetry();
+        await tick();
+        await debrief(`Holding ${key} must not retry`);
+        await page.keyboard.down(key); // Playwright emits a repeat for an already down key.
+        await tick();
+        await debrief(`Repeating ${key} must not retry`);
+        await page.keyboard.up(key);
+        await tick();
+        await debrief(`Releasing ${key} on focused Retry must not retry`);
+        await press('Enter');
+        await playing('Fresh Enter on focused Retry must deploy');
+      });
+    }
+
+    for (const focused of [false, true]) {
+      await check(`fresh Space immediately after loss is ignored${focused ? ' on focused Retry' : ''}`, async ({
+        page, tick, press, debrief, playing, lose, deploy, focusRetry,
+      }) => {
+        await deploy();
+        await lose();
+        if (focused) await focusRetry();
+        else await page.locator('#debrief-work').focus();
+        await press('Space');
+        await debrief('Space must not retry by shortcut or native button activation');
+        if (!focused) {
+          await page.locator('body > canvas').click({ position: { x: 4, y: 4 } });
+          await tick();
+          await debrief('Clicking the backdrop instead of Retry must not deploy');
+        }
+        await press('Enter');
+        await playing('Fresh Enter must retry');
+      });
+    }
+
+    for (const activation of ['pointer', 'assistive click']) {
+      await check(`explicit Retry via ${activation} still deploys`, async ({ deploy, lose, retry, tick, playing }) => {
+        await deploy();
+        await lose();
+        if (activation === 'pointer') await retry.click();
+        else await retry.evaluate(button => button.click()); // Activation without pointer metadata.
+        await tick();
+        await playing('Clicking Retry must deploy');
+      });
+    }
+
+    await check('debrief preserves kit, Research, Return to lab, and focused button activation', async ({ page, press, debrief, lose, deploy }) => {
+      await deploy();
+      await lose();
+      const kit = page.locator('#kit-name');
+      const initialKit = await kit.textContent();
+      await press('d');
+      assert.notEqual(await kit.textContent(), initialKit);
+      await press('ArrowLeft');
+      assert.equal(await kit.textContent(), initialKit);
+      await press('b');
+      assert.equal(await page.locator('#research-dept').evaluate(dialog => dialog.open), true);
+      await press('Escape');
+      await debrief('Closing Research must return to debrief');
+      await page.locator('#return-lab').focus();
+      await press('Enter');
+      assert.ok(await page.locator('#title.show').isVisible(), 'Enter must activate the focused Return to lab button');
+      await deploy();
+      await lose();
+      await press('l');
+      assert.ok(await page.locator('#title.show').isVisible(), 'L must return to the lab');
+    });
+  } finally {
+    try {
+      await context?.close();
+    } finally {
+      for (const [key, value] of Object.entries(originalEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      rmSync(run, { recursive: true, force: true });
+    }
+  }
+});
