@@ -10,14 +10,16 @@ const to = source.indexOf('const fieldMaxHP', from);
 assert.ok(from >= 0 && to > from, 'Expected the standalone combat rules in index.html');
 const rules = new vm.Script(source.slice(from, to));
 const dt = 1 / 60;
-const waveSeconds = 60;
+const sampleSeconds = 60;
 const cap = 100;
 const sites = ['range', 'flats'];
 const specials = ['artillery', 'shepherd', 'splitter', 'broodmother'];
 const knownKinds = new Set(['normal', 'charger', 'mite', ...specials]);
 const kindOf = e => e.kind ?? (e.charger ? 'charger' : 'normal');
 
-function harness(site, seed = 37, { stock = false } = {}) {
+function harness(site, seed = 37, {
+  stock = false, isOnscreen = () => false, wasPressed = () => false, fx = () => {},
+} = {}) {
   let held, entropy = seed;
   const context = vm.createContext({
     kit: stock ? 0 : 1, score: 0, shake: 0, activeProtocol: 'none', dt,
@@ -26,7 +28,8 @@ function harness(site, seed = 37, { stock = false } = {}) {
       return entropy / 2 ** 32;
     },
     isHeld: action => action === held,
-    wasPressed: () => false,
+    flatsSpawnView: () => isOnscreen,
+    wasPressed,
     targetingMode: () => 'proximity',
     payloadMode: () => 'pool',
     reactionMode: () => 'blast',
@@ -34,7 +37,7 @@ function harness(site, seed = 37, { stock = false } = {}) {
     usesTrail: () => false,
     usesArc: () => false,
     usesShards: () => false,
-    fx() {},
+    fx,
     sound() {},
     noise() {},
     finish() {},
@@ -51,20 +54,22 @@ function harness(site, seed = 37, { stock = false } = {}) {
   const stopSpawns = run('() => { combat.spawn = Infinity; }');
   const reset = run(stock ? 'site => resetCombat(site)' :
     'site => { resetCombat(site); combat.fire = combat.special = Infinity; }');
-  const boundary = run(`() => {
+  const clearedOffer = run(`() => {
     sim.strikes.length = 0;
     combat.spawn = Infinity;
-    sim.time = (combat.wave + 1) * ${waveSeconds} - dt;
-    stepCombat(dt);
+    combatOffer();
   }`);
   const sample = run(`second => {
-    combat.spawn = 0;
+    combat.spawn = Infinity;
+    combat.deployment.remaining = combat.deployment.total;
     sim.enemies.length = sim.strikes.length = 0;
-    sim.time = combat.wave * ${waveSeconds} + second - dt;
+    combat.deployment.elapsed = second - dt;
+    sim.time = combat.wave * ${sampleSeconds} + second - dt;
     stepCombat(dt);
-    // Composition and event fixtures sample the regular pack, not the
-    // independent milestone encounter. The boss suite exercises that path.
-    return sim.enemies.filter(e => !e.bossId);
+    // Sample the regular pack at this event/time, independently of the wave
+    // ledger and independent boss deployment.
+    if ((combat.wave + 1) % 5 !== 0) combatSpawn(combat.tuning);
+    return sim.enemies;
   }`);
   reset(site);
   return {
@@ -77,7 +82,7 @@ function harness(site, seed = 37, { stock = false } = {}) {
     hold(direction) { held = direction; },
     advance() {
       replace([]);
-      boundary();
+      clearedOffer();
       assert.equal(offer()?.wave, run('combat.wave + 1'));
       assert.equal(skip(), true);
     },
@@ -88,7 +93,7 @@ function harness(site, seed = 37, { stock = false } = {}) {
 // or the exact wave when a later archetype unlocks.
 function findEnemy(game, kind, waveLimit = 8) {
   for (let wave = 0; wave < waveLimit; wave++) {
-    for (let second = 1; second < waveSeconds; second++) {
+    for (let second = 1; second < sampleSeconds; second++) {
       const match = game.sample(second).find(e => kindOf(e) === kind);
       if (match) {
         game.stopSpawns();
@@ -109,22 +114,242 @@ function stepUntil(game, frames, condition) {
   }
 }
 
-test('Range Wave 1: the stock Compactor loses standing still but can walk to the first offer', () => {
+function ledger(game) {
+  return game.run('({ ...combat.deployment })');
+}
+
+function nextDeployment(game) {
+  let before = game.run('combat.spawn');
+  const ticked = stepUntil(game, 2 / dt, () => {
+    const after = game.run('combat.spawn');
+    const tick = after > before + dt;
+    before = after;
+    return tick;
+  });
+  assert.ok(ticked, 'Expected the next one-second deployment tick');
+}
+
+function assertNear(actual, expected, message) {
+  assert.ok(Math.abs(actual - expected) < 1e-7, `${message}: expected ${expected}, got ${actual}`);
+}
+
+const released = (before, after) => before.remaining - after.remaining + after.available - before.available;
+
+test('Wave 1 does not open an offer at the old 60-second deadline with a living hostile', () => {
+  for (const site of sites) {
+    const game = harness(site);
+    game.stopSpawns();
+    const straggler = game.run(`sim.p.inv = Infinity;
+      sim.time = 60 - dt / 2;
+      combatAddEnemy(combat.tuning, 'normal', -12, -5);`);
+    game.step();
+    assert.ok(game.run('sim.time') >= 60, `${site}: cross the old deadline`);
+    assert.ok(game.enemies().includes(straggler) && straggler.hp > 0, `${site}: keep the hostile alive`);
+    assert.equal(game.offer(), null, `${site}: the clock alone cannot open an offer`);
+  }
+});
+
+for (const site of sites) {
+  test(`${site}: release budget/60 each tick and add half paid defeats to only the next tick`, () => {
+    const game = harness(site);
+    game.run('sim.p.inv = Infinity;');
+    const spawned = new Set();
+    const observe = () => game.enemies().forEach(e => spawned.add(e));
+    // Ignore any initial field seed; compare consecutive complete deployment ticks.
+    nextDeployment(game);
+    observe();
+    const { total } = ledger(game);
+    assert.ok(Number.isSafeInteger(total) && total > 0);
+    for (let index = 0; index < 3; index++) {
+      const before = ledger(game);
+      nextDeployment(game);
+      observe();
+      assertNear(released(before, ledger(game)), total / 60, 'The base release carries fractional threat');
+    }
+    const target = game.enemies().find(e => e.threat > 0);
+    assert.ok(target, 'A real deployment must have produced paid threat');
+    const beforeDefeat = ledger(game);
+    assert.equal(game.damage(target, 1000), true);
+    game.deaths();
+    game.deaths();
+    const afterDefeat = ledger(game);
+    assert.equal(afterDefeat.defeated, target.threat, 'A paid defeat enters the next-tick accumulator once');
+    assert.equal(afterDefeat.remaining, beforeDefeat.remaining);
+    assert.equal(afterDefeat.available, beforeDefeat.available, 'Kills do not release threat immediately');
+
+    nextDeployment(game);
+    observe();
+    const afterBonus = ledger(game);
+    assertNear(released(afterDefeat, afterBonus), total / 60 + target.threat / 2, 'Release the 50% acceleration');
+    assert.equal(afterBonus.defeated, 0);
+    nextDeployment(game);
+    observe();
+    assertNear(released(afterBonus, ledger(game)), total / 60, 'The kill credit is not added again');
+
+    // Clear each new pack using the real damage/death path. Accelerating the
+    // whole wave must not create extra paid enemies beyond the original budget.
+    const offer = stepUntil(game, 70 / dt, () => {
+      observe();
+      for (const e of game.enemies()) game.damage(e, 1000);
+      game.deaths();
+      const { remaining, available } = ledger(game);
+      assert.ok(remaining >= -1e-7 && available >= -1e-7 && available <= remaining + 1e-7);
+      return game.offer();
+    });
+    assert.equal(offer?.wave, 1);
+    assertNear([...spawned].reduce((sum, e) => sum + e.threat, 0), total, 'Paid deployments exactly exhaust the budget');
+    assert.equal(offer.canExtract, false);
+    assert.equal(game.skip(), true);
+    let previous = total;
+    for (let wave = 2; wave <= 4; wave++) {
+      const start = ledger(game);
+      assert.ok(Number.isSafeInteger(start.total) && start.total > previous,
+        `Wave ${wave} starts with a larger finite budget`);
+      assert.equal(start.remaining, start.total);
+      assert.deepEqual([start.elapsed, start.clear, start.defeated], [0, 0, 0], 'Do not carry a cleared ledger into the next wave');
+      previous = start.total;
+      if (wave < 4) game.advance();
+    }
+  });
+
+  test(`${site}: undispatched threat and surviving stragglers gate a short clear pause`, () => {
+    const game = harness(site);
+    game.run(`sim.p.inv = Infinity;
+      combat.spawn = Infinity;
+      Object.assign(combat.deployment, { remaining: 1, available: 1, elapsed: 60 - dt });`);
+    game.step();
+    assert.equal(game.offer(), null, 'An empty field does not clear while threat is still undispatched');
+    assert.equal(ledger(game).clear, 0);
+    game.run('combat.spawn = 0;');
+    const straggler = stepUntil(game, 2 / dt, () => game.enemies().find(e => e.threat > 0));
+    assert.ok(straggler, 'The final single threat point is deployable');
+    assertNear(ledger(game).remaining, 0, 'The last purchase exhausts the budget');
+    Object.assign(straggler, { x: site === 'flats' ? 42 : 12, z: -5 });
+    for (let i = 0; i < 2 / dt; i++) game.step();
+    assert.ok(ledger(game).elapsed > 60 && game.enemies().includes(straggler));
+    assert.equal(ledger(game).clear, 0);
+    assert.equal(game.offer(), null, 'Even one distant survivor prevents clearing');
+    assert.ok(stepUntil(game, 20 / dt, () => Math.hypot(straggler.x, straggler.z) < 3),
+      'The last enemy must keep approaching after deployments end');
+
+    assert.equal(game.damage(straggler, 1000), true);
+    game.deaths();
+    game.step();
+    const pause = ledger(game).clear;
+    assert.ok(pause > .1 && pause <= 5, 'A short, observable victory pause begins before the offer');
+    assert.equal(game.offer(), null);
+    assert.equal(game.skip(), false, 'The victory pause is not yet an offer');
+    const quietFrames = Math.floor(pause / 2 / dt);
+    for (let i = 0; i < quietFrames; i++) {
+      game.step();
+      assert.equal(game.enemies().length, 0, 'Keep the victory field empty');
+      assert.equal(game.offer(), null, 'A pause cannot be skipped by the next simulation tick');
+    }
+    const offer = stepUntil(game, 5 / dt, () => game.offer());
+    assert.equal(offer?.wave, 1);
+    assert.equal(offer.choices.length, 3);
+  });
+
+  test(`${site}: a blocked deployment at cap spends nothing and retries when a slot opens`, () => {
+    const game = harness(site, 37, { isOnscreen: (_, __, enemy) => Boolean(enemy) });
+    game.run(`sim.p.inv = Infinity;
+      combat.spawn = 0;
+      combat.deployment.available = 3;`);
+    const crowd = fillers(cap).map((e, index) => ({ ...e, kind: 'normal', threat: 1, x: -10 - (index % 5) * .5 }));
+    game.replace(crowd);
+    const before = ledger(game);
+    game.step();
+    assert.equal(ledger(game).remaining, before.remaining, 'A failed deployment leaves the threat available');
+    assert.equal(ledger(game).defeated, 0);
+    assert.ok(crowd.every(e => game.enemies().includes(e)), 'Visible enemies cannot be replaced to make room');
+    assert.equal(game.run('score'), 0);
+
+    assert.equal(game.damage(crowd[0], 1000), true);
+    game.deaths();
+    const ready = ledger(game);
+    const newcomer = stepUntil(game, 2 / dt, () => game.enemies().find(e => !crowd.includes(e)));
+    assert.ok(newcomer?.threat > 0, 'Spent threat must correspond to an actual arrival when capacity returns');
+    assertNear(ready.remaining - ledger(game).remaining, newcomer.threat, 'Only the successful purchase is charged');
+    assert.equal(game.enemies().length, cap);
+    assert.equal(game.run('score'), 1);
+  });
+}
+
+test('Flats recycling charges only the new arrival and never credits the removed threat as defeated', () => {
+  const crowd = fillers(cap).map(e => ({ ...e, kind: 'normal', threat: 1 }));
+  const recyclable = crowd[0];
+  const game = harness('flats', 37, { isOnscreen: (_, __, enemy) => Boolean(enemy && enemy !== recyclable) });
+  game.replace(crowd);
+  game.run('sim.p.inv = Infinity; combat.spawn = 0; combat.deployment.available = 3;');
+  const before = ledger(game);
+  game.step();
+  const newEnemies = game.enemies().filter(e => !crowd.includes(e));
+  assert.ok(!game.enemies().includes(recyclable), 'The setup exercises an actual offscreen replacement');
+  assert.ok(newEnemies.length > 0 && newEnemies.every(e => e.threat > 0));
+  assert.ok(game.enemies().length <= cap);
+  const after = ledger(game);
+  assertNear(before.remaining - after.remaining, newEnemies.reduce((sum, e) => sum + e.threat, 0),
+    'Charge the successfully deployed replacement, once');
+  assert.equal(after.defeated, 0, 'Recycling gives no deployment acceleration');
+  assert.equal(game.run('score'), 0, 'Recycling gives no kill credit');
+});
+
+test('Flats keeps paid offscreen enemies at cap and charges only an arrival after a real defeat', () => {
+  const isOnscreen = (x, z) => Math.hypot(x, z) < 8;
+  const game = harness('flats', 37, { isOnscreen });
+  // Retain the normal Wave 1 roster, but give real deployments enough budget
+  // to fill 100 slots while still having threat left to spend.
+  game.run('sim.p.inv = Infinity; combat.deployment.total = combat.deployment.remaining = 600;');
+  assert.ok(stepUntil(game, 30 / dt, () => game.enemies().length === cap));
+  const paid = Array.from(game.enemies());
+  assert.ok(paid.every(e => e.threat > 0));
+  paid.forEach((e, i) => Object.assign(e, { x: 30 + i % 10, z: i % 17 - 8 }));
+  assert.ok(paid.every(e => !isOnscreen(e.x, e.z)));
+  const full = ledger(game);
+  assert.ok(full.remaining > 0, 'The full roster must actually block a pending purchase');
+
+  nextDeployment(game);
+  assert.equal(game.enemies().length, cap);
+  assert.ok(paid.every(e => game.enemies().includes(e)), 'A paid enemy cannot be recycled just because it is offscreen');
+  assert.equal(ledger(game).remaining, full.remaining);
+  assert.equal(ledger(game).defeated, 0);
+  assert.equal(game.run('score'), 0);
+
+  const target = paid.find(e => e.kind === 'normal');
+  assert.ok(target);
+  assert.equal(game.damage(target, 1000), true);
+  game.deaths();
+  game.deaths();
+  assert.equal(ledger(game).defeated, target.threat, 'A genuine defeat is counted once');
+  nextDeployment(game);
+  const newcomers = game.enemies().filter(e => !paid.includes(e));
+  assert.equal(newcomers.length, 1);
+  assert.ok(newcomers[0].threat > 0);
+  assert.equal(full.remaining - ledger(game).remaining, newcomers[0].threat);
+  assert.ok(paid.every(e => e === target || game.enemies().includes(e)));
+  assert.equal(ledger(game).defeated, 0);
+  assert.equal(game.run('score'), 1);
+});
+
+test('Range Wave 1: walking the stock Compactor clears the wave and outperforms standing still', () => {
   function play(walk) {
     const game = harness('range', 37, { stock: true });
     const loop = ['right', 'down', 'left', 'up'];
     const stepsPerLeg = Math.round(1 / dt);
-    const maxSteps = Math.ceil(game.run('fieldWaveSeconds') / dt) + 1;
+    const maxSteps = Math.ceil(90 / dt);
     const finished = game.run('() => combat.done || fieldOffer !== null');
     for (let frame = 0; frame < maxSteps && !finished(); frame++) {
       // Walk a square on a fixed input schedule, with no dash or combat-state cues.
       if (walk && frame % stepsPerLeg === 0) game.hold(loop[Math.floor(frame / stepsPerLeg) % loop.length]);
       game.step();
     }
-    return { lost: game.run('combat.done && sim.p.hp <= 0'), offer: game.offer()?.wave };
+    return { hull: game.run('sim.p.hp'), time: game.run('sim.time'), cleared: game.offer()?.wave === 1 };
   }
-  assert.deepEqual(play(false), { lost: true, offer: undefined });
-  assert.deepEqual(play(true), { lost: false, offer: 1 });
+  const stationary = play(false), walking = play(true);
+  assert.ok(stationary.hull < harness('range').run('fieldHull'), 'Standing still must expose the stock rig to damage');
+  assert.ok(walking.cleared && walking.hull > 0, `Walking must reach the real Wave 1 offer: ${JSON.stringify(walking)}`);
+  assert.ok(!stationary.cleared || walking.hull > stationary.hull,
+    'Walking must clear when standing cannot, or reach the offer with more hull');
 });
 
 function artilleryTell(game) {
@@ -151,6 +376,75 @@ function artilleryTell(game) {
   assert.ok(Math.hypot(shot.x, shot.z) < shot.r, 'The stationary player starts in the warned area');
   return { shot, initialHP, artillery };
 }
+
+test('the earned clear pause removes friendly combat effects only after hostile ordnance settles', () => {
+  const effects = [];
+  let dash = false;
+  const game = harness('range', 37, {
+    wasPressed: action => dash && action === 'action',
+    fx: kind => effects.push(kind),
+  });
+  const { shot, initialHP, artillery } = artilleryTell(game);
+  game.run(`
+    combat.deployment.remaining = combat.deployment.available = 0;
+    activeProtocol = 'gravity';
+    fieldMods.push({ ...fieldModCatalog.universal.find(mod => mod.id === 'anchor'), rank: 2 });
+  `);
+  const loadout = () => Array.from(game.run("[kit, payloadMode(), reactionMode(), activeProtocol, combatModRank('anchor')]"));
+  const equipped = loadout();
+  assert.deepEqual(equipped, [1, 'pool', 'blast', 'gravity', 2]);
+  const pool = game.run("combatZone('fire', 4, 0, 2, 5)");
+  const orbital = game.run("(impactAt) => combatScheduleStrike('orbital', 4, 0, impactAt - sim.time + .45, 2, 1)")(shot.at);
+  const strikes = game.run('sim.strikes');
+  const zones = game.run('sim.zones');
+  assert.ok(pool && orbital, 'Create a long-lived fire pool and a later friendly impact');
+
+  assert.equal(game.damage(artillery, 1000), true);
+  game.deaths();
+  game.step();
+  assert.equal(ledger(game).clear, 0, 'The last hostile shell still blocks the clear after its owner dies');
+  assert.equal(game.run('sim.p.hp'), initialHP);
+  assert.ok(strikes.includes(shot) && strikes.includes(orbital) && zones.includes(pool),
+    'Do not clear pending combat effects before the hostile impact settles');
+
+  assert.ok(stepUntil(game, 4 / dt, () => ledger(game).clear > 0), 'The hostile shell settles before the earned clear pause');
+  assert.equal(game.run('sim.p.hp'), initialHP - 1, 'The hostile shell resolves normally instead of being discarded');
+  const untilImpact = orbital.at - game.run('sim.time');
+  assert.ok(untilImpact > 0, 'The friendly impact was still pending at the clear');
+  assert.equal(game.offer(), null);
+  const fieldIsQuiet = () => assert.deepEqual(Array.from(game.run('[sim.strikes.length, sim.zones.length]')), [0, 0],
+    'The clear pause must have no queued strikes or transient zones');
+  fieldIsQuiet();
+
+  dash = true;
+  game.step(); // Gravity and Portable Sinkhole would normally leave a zone on dash.
+  dash = false;
+  fieldIsQuiet();
+  let pauseFrames = 1;
+  const offer = stepUntil(game, 5 / dt, () => {
+    pauseFrames++;
+    fieldIsQuiet();
+    return game.offer();
+  });
+  assert.equal(offer?.wave, 1);
+  assert.ok(pauseFrames * dt > untilImpact, 'Observe the pause past the original impact time');
+  assert.ok(!effects.includes('orbital'), 'The canceled friendly attack must not detonate during the pause');
+  assert.deepEqual(loadout(), equipped, 'Clearing transient combat effects must keep equipped parts, protocol, and upgrades');
+});
+
+test('the last Flats artillery leaves its firing position once deployment is exhausted', () => {
+  const game = harness('flats');
+  const { artillery } = artilleryTell(game);
+  game.run('sim.p.inv = Infinity; combat.deployment.remaining = combat.deployment.available = 0;');
+  Object.assign(artillery, { x: 24, z: 0 });
+  assert.ok(stepUntil(game, 20 / dt, () => Math.hypot(artillery.x, artillery.z) < 9),
+    'The last artillery must advance even though the rig is already in shell range');
+  assert.equal(game.offer(), null, 'Approaching artillery still blocks the clear');
+  assert.equal(game.damage(artillery, 1000), true);
+  game.deaths();
+  const offer = stepUntil(game, 5 / dt, () => game.offer());
+  assert.equal(offer?.wave, 1, 'Defeating the approaching artillery allows the clear and offer');
+});
 
 for (const site of sites) {
   test(`${site}: Wave 1 artillery hits if you stay and misses if you walk off the tell`, () => {
@@ -227,17 +521,26 @@ test('a splitter death makes two smaller mites, and their deaths do not recurse'
   const splitter = findEnemy(game, 'splitter');
   const parentHP = splitter.hp;
   const score = game.run('score');
+  const before = ledger(game);
+  assert.ok(splitter.threat > 0, 'A deployed splitter carries its paid threat');
   game.damage(splitter, 1000);
   game.deaths();
   const children = [...game.enemies()];
   assert.equal(children.length, 2);
   assert.equal(game.run('score'), score + 1, 'Only the parent was defeated');
   assert.ok(children.every(e => kindOf(e) === 'mite' && !e.charger && e.hp > 0 && e.hp < parentHP));
+  assert.ok(children.every(e => e.threat === 0), 'Summoned children do not spend any wave threat');
   game.deaths();
   assert.deepEqual([...game.enemies()], children, 'Processing deaths again must not reproduce the parent');
   for (const e of children) game.damage(e, 1000);
   game.deaths();
   assert.equal(game.enemies().length, 0, 'Mites must not produce children of their own');
+  assert.equal(game.run('score'), score + 1);
+  const after = ledger(game);
+  assert.equal(after.defeated, before.defeated + splitter.threat,
+    'Neither the duplicate death pass nor summoned defeats accelerate deployment');
+  assert.deepEqual([after.remaining, after.available], [before.remaining, before.available],
+    'A split spends no additional deployment budget');
 });
 
 test('defeating mites does not award score or lethal research observations', () => {
@@ -345,7 +648,7 @@ test('Range artillery escorts use more than one perimeter lane across seeds', ()
     const [halfX, halfZ] = game.run('[sim.site.halfX, sim.site.halfZ]');
     let escorts = [];
     for (let wave = 0; wave < 4 && !escorts.length; wave++) {
-      for (let second = 1; second < waveSeconds && !escorts.length; second++) {
+      for (let second = 1; second < sampleSeconds && !escorts.length; second++) {
         const pack = game.sample(second);
         if (game.run('combat.event') === 'encirclement' || !pack.some(e => kindOf(e) === 'artillery')) continue;
         escorts = pack.filter(e => kindOf(e) === 'normal');
@@ -393,7 +696,7 @@ for (const site of sites) {
     const game = harness(site);
     const opening = new Set(), later = new Set();
     for (let wave = 0; wave < 8; wave++) {
-      for (let second = 1; second < waveSeconds; second++) {
+      for (let second = 1; second < sampleSeconds; second++) {
         for (const e of game.sample(second)) {
           assert.ok(knownKinds.has(kindOf(e)), `Unexpected enemy kind ${kindOf(e)}`);
           assert.equal(typeof e.charger, 'boolean', 'Keep the legacy charger flag');
@@ -413,12 +716,12 @@ for (const site of sites) {
         profile.push(game.run('combat.tuning'));
         game.advance();
       }
-      for (const { budget, interval } of profile) {
-        assert.ok([budget, interval].every(n => Number.isFinite(n) && n > 0));
+      for (const { speed, chargerHP } of profile) {
+        assert.ok([speed, chargerHP].every(n => Number.isFinite(n) && n > 0));
       }
       return [
-        Math.max(...profile.map(p => p.budget)),
-        Math.min(...profile.map(p => p.interval)),
+        Math.max(...profile.map(p => p.speed)),
+        Math.max(...profile.map(p => p.chargerHP)),
       ];
     }
     const settled = ceilingAt(60);
@@ -442,14 +745,18 @@ test('wave event windows are deterministic, temporary, and change the spawn mix'
     const approaches = new Map();
     const cost = game.run('kind => combatKinds[kind]?.cost');
     for (let wave = 0; wave < 12; wave++) {
-      for (let second = 1; second < waveSeconds; second++) {
+      if ((wave + 1) % 5 === 0) {
+        game.advance();
+        continue;
+      }
+      for (let second = 1; second < sampleSeconds; second++) {
         const enemies = game.sample(second);
         const event = game.run('combat.event');
         const budget = game.run('combat.tuning.budget');
         const spent = enemies.reduce((total, e) => total + cost(kindOf(e)), 0);
         assert.ok(spent <= budget, `${event ?? 'ordinary'} spawns must fit the wave's weighted threat budget`);
         if (!windows.has(event)) windows.set(event, []);
-        windows.get(event).push(wave * waveSeconds + second);
+        windows.get(event).push(wave * sampleSeconds + second);
         if (!counts.has(wave)) counts.set(wave, new Map());
         const byEvent = counts.get(wave);
         if (!byEvent.has(event)) byEvent.set(event, []);
@@ -470,7 +777,7 @@ test('wave event windows are deterministic, temporary, and change the spawn mix'
   for (const id of ['stampede', 'encirclement', 'barrage', 'breeding-season']) {
     const starts = windows.get(id);
     assert.ok(starts?.length > 1, `${id} should last long enough to affect several spawns`);
-    assert.ok(starts.some(time => time % waveSeconds < waveSeconds - 1 && !starts.includes(time + 1)),
+    assert.ok(starts.some(time => time % sampleSeconds < sampleSeconds - 1 && !starts.includes(time + 1)),
       `${id} must leave its active window before a wave ends`);
   }
   assert.ok(windows.has(null), 'Leave ordinary combat between events');
@@ -499,8 +806,8 @@ test('wave event windows are deterministic, temporary, and change the spawn mix'
 
   const restarted = harness('range');
   const duringEvent = windows.get('barrage')[0];
-  while (restarted.run('combat.wave') < Math.floor(duringEvent / waveSeconds)) restarted.advance();
-  restarted.sample(duringEvent % waveSeconds);
+  while (restarted.run('combat.wave') < Math.floor(duringEvent / sampleSeconds)) restarted.advance();
+  restarted.sample(duringEvent % sampleSeconds);
   assert.equal(restarted.run('combat.event'), 'barrage');
   restarted.reset();
   assert.equal(restarted.run('combat.event'), null, 'Reset must clear an active event');

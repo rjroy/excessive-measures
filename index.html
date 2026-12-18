@@ -39,6 +39,7 @@
     font-size: clamp(.67rem, 1.7vw, .86rem); line-height: 1.2; text-align: center;
   }
   #hud-artillery, #hud-boss-warning { color: var(--gold-text); font-weight: 900; }
+  #hud-clear { color: var(--accent); letter-spacing: .08em; }
   #hud-boss:not([hidden]) { display: inline-flex; align-items: center; gap: .32rem; white-space: nowrap; }
   #hud-boss-hull { width: clamp(2.5rem, 10vw, 6rem); height: .57rem; accent-color: var(--accent); }
   .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); }
@@ -585,10 +586,11 @@
   </div>
   <div class="readout"><span class="label">Kills</span><strong id="score">0</strong><small>Best <span id="best">—</span></small></div>
   <div class="readout"><span class="label">Wave</span><strong id="hud-wave">1</strong></div>
-  <div class="readout"><span class="label">Wave ends</span><strong id="hud-time"></strong></div>
+  <div class="readout"><span class="label">Deployed</span><strong id="hud-deployed">0%</strong><small id="hud-hostiles">0 hostiles</small></div>
   <div class="readout"><span class="label">Chains</span><strong id="hud-chains">0</strong></div>
   <div class="readout"><span class="label">Dash</span><strong id="hud-dash">Ready</strong></div>
   <div id="hud-threats">
+    <b id="hud-clear" role="status" hidden></b>
     <span id="hud-encounter" hidden><b id="hud-event" role="status"></b> <span id="hud-event-clock" aria-hidden="true"></span></span>
     <span id="hud-artillery" hidden><b role="status" id="hud-shell"></b> <span id="hud-shell-clock" aria-hidden="true"></span></span>
     <span id="hud-boss" hidden><b id="hud-boss-name" role="status"></b>
@@ -762,7 +764,7 @@
   <p><strong>Enemy field guide:</strong> Artillery tripods lock in a shell target. Walk beyond the solid outline before the inner disk closes; friendly strikes have dotted rims. Tall Shepherds carry raised plates, and matching side plates mark the allies they shield. Their aura doesn't protect them. Twin-shell Splitters release two mites on defeat. Broad Broodmothers open their pods for a few releases. Mites grant no kill credit or defeat reaction.</p>
   <p><strong>Encounter warnings:</strong> Stampede sends chargers, Encirclement brings enemies from separate approaches, Breeding Season sends more Splitters and Broodmothers, and Barrage sends more batteries. The HUD warns before each event and shows time remaining.</p>
   <p><strong>Elites from Wave 4:</strong> Visors absorb part of each hit, and green ribs heal if you stop firing. Ribbed bellies leave a double-ring blast after defeat. Red cracks warn of a striped vent at low hull; finish it to cancel the vent. Horns charge a short-range shock. Split chevrons warn of a blink; the ground mark shows where it will arrive.</p>
-  <p><strong>Bosses every fifth wave:</strong> Walk or dash out of The Shear's hatched strips, through The Flywheel's missing sector, or sideways out of The Collector's pulling funnel before it snaps. Bosses replace the timed event and retreat at the one-minute field choice. Defeats pay bonus parts credits and unlock one equippable lab protocol per boss, even on a failed test.</p>
+  <p><strong>Bosses every fifth wave:</strong> Walk or dash out of The Shear's hatched strips, through The Flywheel's missing sector, or sideways out of The Collector's pulling funnel before it snaps. Bosses and their early escorts replace the timed event. Bosses must be defeated to clear the wave. Defeats pay bonus parts credits and unlock one equippable lab protocol per boss, even on a failed test.</p>
   <p>Fire trail leaves fire behind you and makes gravity wells ignite enemies on collapse. Both presets use fire pools and death blasts.</p>
   <p>Payloads mark enemies with fire, frost, acid, electricity or a timed charge. Defeating a marked enemy triggers your fitted reaction. Kills caused directly by defeat reactions count as chain kills.</p>
   <p>Cryo Fan replaces ignition with chill, including from Cascade and Contact Combustion. Chilled enemies move slower. Chill alone does not count for Thermal research. Residual Voltage can discharge lightning when an enemy thaws.</p>
@@ -3330,7 +3332,7 @@ function drawWorld(dt) {
       a.drawnFollowZ = a.follow.z;
     }
     const p = sim.p, rig = a.rig, reset = sim.time < (a.lastSimTime ?? 0);
-    if (reset) {
+    if (reset || combat.deployment.clear > 0) {
       for (const e of a.effects) e.mesh.visible = false;
       a.aimLeft = 0;
     }
@@ -3390,6 +3392,8 @@ const combatKinds = {
 };
 const combatMutations = ['armored', 'regenerating', 'explosive', 'electrified', 'teleporting', 'volatile'];
 const combatExplosiveSlots = 2;
+const combatBossBaseThreat = 172, combatBossEscortLimit = 32;
+const combatClearPause = 1.25, combatReleaseDivisor = 60;
 const combatBossDamageCap = 2, combatBossDamageRefill = 2.1, combatBossExcessDamage = .05;
 const combatBosses = [
   { id: 'shear', name: 'The Shear', hull: 23, warning: 'Twin cut: clear the strips', delay: 1.55 },
@@ -3397,10 +3401,10 @@ const combatBosses = [
   { id: 'collector', name: 'The Collector', hull: 30, warning: 'Intake: get out of the funnel', delay: 1.8 },
 ];
 const combatEvents = {
-  stampede: { name: 'Stampede', start: 29, end: 40 },
-  encirclement: { name: 'Encirclement', start: 27, end: 39 },
-  'breeding-season': { name: 'Breeding Season', start: 34, end: 45 },
-  barrage: { name: 'Barrage', start: 26, end: 39 },
+  stampede: { name: 'Stampede', start: 17, end: 28 },
+  encirclement: { name: 'Encirclement', start: 16, end: 27 },
+  'breeding-season': { name: 'Breeding Season', start: 18, end: 29 },
+  barrage: { name: 'Barrage', start: 15, end: 28 },
 };
 const combatEventOrder = Object.keys(combatEvents);
 const combatEnemyLimit = 100;
@@ -3424,7 +3428,7 @@ const combatSites = {
 };
 const flatsPad = { halfLength: 1.3, halfWidth: .85, duration: .4, speed: 1.85 };
 const flatsLocalEntryReach = 32, flatsMaxEntryReach = 512;
-const fieldWaveSeconds = 60, fieldExtractionWave = 3, fieldSlotLimit = 6, fieldRankLimit = 10;
+const fieldExtractionWave = 3, fieldSlotLimit = 6, fieldRankLimit = 10;
 const fieldHull = 6;
 const fieldStage = rank => Number(rank >= 5) + Number(rank >= 10);
 const fieldNumber = value => String(Number(value.toFixed(2)));
@@ -3570,7 +3574,8 @@ const observations = { gravity: 0, thermal: 0, electrical: 0, cryo: 0, chemical:
 const combat = { spawn: 0, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false,
   event: null, artilleryReady: 0,
   bossEntered: false, bossFiles: new Set(), bossDefeats: 0, eliteReady: 0,
-  tuning: combatWaves[0], offerEntropy: 0, nextSalvage: 0, nextHeat: 0, nextDischarge: 0, droneShot: 0 };
+  tuning: combatWaves[0], deployment: combatDeployment(0),
+  offerEntropy: 0, nextSalvage: 0, nextHeat: 0, nextDischarge: 0, droneShot: 0 };
 const combatTrail = { x: 0, z: 0, toNext: 0, footprints: 0 };
 function combatExperimentState() {
   return {
@@ -3614,10 +3619,10 @@ function resetCombat(site = 'range') {
   experiments = combatExperimentState();
   protocolField = combatProtocolState();
   fieldOffer = null;
-  Object.assign(combat, { spawn: 0.15, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false,
-    tuning: combatWaves[0], event: null, artilleryReady: 0,
-    bossEntered: false, bossFiles: new Set(), bossDefeats: 0, eliteReady: 0,
+  Object.assign(combat, { fire: 0, special: 0, dash: 0, dashAngle: 0, done: false, artilleryReady: 0,
+    bossFiles: new Set(), bossDefeats: 0, eliteReady: 0,
     offerEntropy: 0, nextSalvage: 0, nextHeat: 0, nextDischarge: 0, droneShot: 0 });
+  combatStartWave(0);
   Object.assign(combatTrail, { x: sim.p.x, z: sim.p.z, toNext: 0, footprints: 0 });
 }
 
@@ -3678,10 +3683,8 @@ function resolveOffer(action) {
     sound(510, 0.22, 'triangle', 840, 0.13);
   }
   fieldOffer = null;
-  const wave = ++combat.wave;
-  combat.tuning = combatWaveTuning(wave);
-  combat.event = null;
-  combat.bossEntered = false;
+  const wave = combat.wave + 1;
+  combatStartWave(wave);
   const pitch = Math.min(550, 220 + 110 * wave);
   sound(pitch, 0.27, 'triangle', pitch + 220, 0.13);
   return true;
@@ -3692,27 +3695,37 @@ function combatWaveTuning(wave) {
   return combatWaves[wave] ?? combatLateWaves[Math.min(late, combatLateWaves.length - 1)][late % 3];
 }
 
+function combatDeployment(wave) {
+  // Boss waves still grow the total, but most of their threat is the one boss.
+  const total = [126, 144, 164, 180][wave] ?? 188 + 3 * Math.min(wave - 4, 10) + Math.max(0, wave - 14);
+  return { total, remaining: total, available: 0, defeated: 0, elapsed: 0, clear: 0 };
+}
+
+function combatStartWave(wave) {
+  Object.assign(combat, { wave, tuning: combatWaveTuning(wave), deployment: combatDeployment(wave),
+    spawn: .15, event: null, bossEntered: false });
+}
+
 function combatBossForWave(wave = combat.wave) {
   return (wave + 1) % 5 === 0 ? combatBosses[Math.floor(wave / 5) % combatBosses.length] : null;
 }
 
 function combatRosterLimit() {
-  return combatEnemyLimit - Number(Boolean(combatBossForWave(combat.wave + 1) ||
-    !combat.bossEntered && combatBossForWave()));
+  return combatEnemyLimit - Number(!combat.bossEntered && Boolean(combatBossForWave()));
 }
 
 function combatWaveEvent() {
-  const elapsed = sim.time - combat.wave * fieldWaveSeconds;
+  const { elapsed } = combat.deployment;
   if (combatBossForWave()) return { elapsed, start: Infinity, end: Infinity };
   const id = combatEventOrder[combat.wave % combatEventOrder.length];
   return { id, elapsed, ...combatEvents[id] };
 }
 
-function combatPack(wave) {
-  if (combatBossForWave()) return Array.from({ length: Math.min(2, wave.budget) }, () => ({ kind: 'normal' }));
+function combatPack(wave, escorts = 2) {
+  if (combatBossForWave()) return Array.from({ length: Math.min(escorts, wave.budget) }, () => ({ kind: 'normal' }));
   let budget = wave.budget;
   const pack = [], { event } = combat;
-  const elapsed = sim.time % fieldWaveSeconds;
+  const { elapsed } = combat.deployment;
   const flats = sim.site === combatSites.flats;
   const buy = kind => {
     const { cost } = combatKinds[kind];
@@ -3772,7 +3785,7 @@ function combatAddEnemy(wave, kind, x, z, bending = false, bendX = 0, bendZ = 0,
     hp: charger ? wave.chargerHP : profile.hp, phase: 'pursue', timer: 0,
     chargeCD, stride: 0.87 + strideRoll * 0.25, sx: 0, sz: 0, vx: 0, vz: 0,
     bendX, bendZ, bending,
-    mutations,
+    mutations, threat: (profile.cost ?? 0) + mutations.length,
   };
   if (mutations.length) {
     e.hp += .65 + .35 * (mutations.length - 1);
@@ -3815,9 +3828,9 @@ function combatFlatsEntry({ dx, dz }, isOnscreen, extended = false) {
 }
 
 const combatRecyclable = e => e.hp > 0 && !e.bossId && !e.fuse && !e.fallout
-  && !e.eliteTell && e.kind !== 'mite' && !e.warning && e.phase !== 'tell' && e.phase !== 'charge';
+  && !e.eliteTell && !e.deployed && e.kind !== 'mite' && !e.warning && e.phase !== 'tell' && e.phase !== 'charge';
 
-function combatSpawnFlats(wave, pack, isOnscreen = () => false) {
+function combatSpawnFlats(pack, isOnscreen = () => false, place) {
   const { p, site: { halfX, halfZ }, enemies } = sim;
   const nearX = halfX - Math.abs(p.x) < 5, nearZ = halfZ - Math.abs(p.z) < 5;
   const size = pack.length;
@@ -3888,17 +3901,26 @@ function combatSpawnFlats(wave, pack, isOnscreen = () => false) {
       }
     }
     const { kind, mutations } = pack[i];
-    combatAddEnemy(wave, kind, x, z, false, 0, 0, mutations);
+    place(kind, x, z, false, 0, 0, mutations);
   }
 }
 
-function combatSpawn(wave, isOnscreen) {
-  const pack = combatPack(wave);
+function combatSpawn(wave, isOnscreen, paid = false) {
+  const pack = combatPack(wave, paid ? 4 : 2);
   if (!pack.length) return;
+  const place = (...args) => {
+    const enemy = combatAddEnemy(wave, ...args);
+    if (!paid) return;
+    // A successful placement is the only point where a regular pack spends.
+    const ledger = combat.deployment;
+    ledger.remaining -= enemy.threat;
+    ledger.available = Math.max(0, ledger.available - enemy.threat);
+    enemy.deployed = true;
+  };
   if (sim.site === combatSites.flats) {
     // The standalone combat rules can run without a renderer.
     const view = isOnscreen ?? (typeof flatsSpawnView === 'function' ? flatsSpawnView() : undefined);
-    return combatSpawnFlats(wave, pack, view);
+    return combatSpawnFlats(pack, view, place);
   }
   const p = sim.p;
   const width = 31.6, depth = 17.6, rim = 2 * (width + depth);
@@ -3944,24 +3966,13 @@ function combatSpawn(wave, isOnscreen) {
         else z = -z;
       }
     }
-    combatAddEnemy(wave, kind, x, z, bending, bendX, bendZ, mutations);
+    place(kind, x, z, bending, bendX, bendZ, mutations);
   }
 }
 
-function combatEnterBoss(profile, view) {
+function combatEnterBoss(profile, view, threat) {
   const { p, site } = sim;
-  // The previous wave normally leaves a slot. A crowd carried from an earlier
-  // wave can still fill it; retire one unarmed enemy, offscreen in the Flats.
-  let replacement = null;
-  if (sim.enemies.length >= combatEnemyLimit) {
-    let far = -Infinity;
-    for (const e of sim.enemies) {
-      if (!combatRecyclable(e) || (site === combatSites.flats && view(e.x, e.z, e))) continue;
-      const distance = combatDist2(p.x, p.z, e.x, e.z);
-      if (distance > far) { far = distance; replacement = e; }
-    }
-    if (!replacement) return;
-  }
+  if (sim.enemies.length >= combatEnemyLimit) return false;
   const nearX = site.halfX - Math.abs(p.x) < 5, nearZ = site.halfZ - Math.abs(p.z) < 5;
   let x, z;
   if (site === combatSites.flats) {
@@ -3993,9 +4004,8 @@ function combatEnterBoss(profile, view) {
   }
   const renewal = Math.min(4, Math.floor(combat.wave / 15));
   const hp = profile.hull + renewal * 4;
-  if (replacement) sim.enemies.splice(sim.enemies.indexOf(replacement), 1);
   sim.enemies.push({
-    kind: 'normal', bossId: profile.id, bossName: profile.name, bossProfile: profile,
+    kind: 'normal', bossId: profile.id, bossName: profile.name, bossProfile: profile, threat,
     x, z, hp, maxHP: hp, mutations: [], angle: Math.atan2(p.x - x, p.z - z),
     phase: 'pursue', timer: 0, chargeCD: 0, stride: 1, burn: 0, vx: 0, vz: 0,
     bossReady: sim.time + 1.15,
@@ -4003,23 +4013,13 @@ function combatEnterBoss(profile, view) {
   });
   combat.bossEntered = true;
   sound(150, .38, 'triangle', 72, .16);
+  return true;
 }
 
 function combatCancelHostile(owner) {
   for (let i = sim.strikes.length - 1; i >= 0; i--) {
     if (sim.strikes[i].owner === owner) sim.strikes.splice(i, 1);
   }
-}
-
-function combatRetreatBoss() {
-  const index = sim.enemies.findIndex(e => e.bossId);
-  if (index < 0) return;
-  const [boss] = sim.enemies.splice(index, 1);
-  combatCancelHostile(boss);
-  for (const strike of sim.strikes) if (strike.host === boss) {
-    Object.assign(strike, { host: null, x: boss.x, z: boss.z });
-  }
-  if (sim.lock?.x === boss.x && sim.lock?.z === boss.z) sim.lock = null;
 }
 
 function combatZone(kind, x, z, r, life, auxiliary = false) {
@@ -4303,7 +4303,7 @@ function combatRunningSpeed(mx, mz, dt, moving) {
   return 1 + gear.bonus * experiments.momentum / gear.ramp;
 }
 
-function combatMovePlayer(dt) {
+function combatMovePlayer(dt, quiet = false) {
   const p = sim.p;
   const startX = p.x, startZ = p.z;
   const mx = Number(isHeld('right')) - Number(isHeld('left'));
@@ -4311,7 +4311,7 @@ function combatMovePlayer(dt) {
   p.inv = Math.max(0, p.inv - dt);
   p.dashCD = p.dashCD - dt > 1e-8 ? p.dashCD - dt : 0;
   if (mx || mz) p.angle = Math.atan2(mx, mz);
-  if (wasPressed('action') && p.dashCD === 0) {
+  if (!quiet && wasPressed('action') && p.dashCD === 0) {
     sim.boost = 0;
     p.dashCD = combatModStats('afterburn')?.cooldown ?? 3;
     if (activeProtocol === 'flywheel') p.dashCD = Math.min(p.dashCD, 2);
@@ -4369,7 +4369,7 @@ function combatMovePlayer(dt) {
   }
   const speed = combatPadSpeed(mx, mz, dt, dashing);
   const walking = Boolean((mx || mz) && dt > 0);
-  const layingWire = walking && activeProtocol === 'mobility';
+  const layingWire = !quiet && walking && activeProtocol === 'mobility';
   const walkX = layingWire ? combatX(p.x) : 0, walkZ = layingWire ? combatZ(p.z) : 0;
   const running = combatRunningSpeed(mx, mz, dt, walking);
   if (walking) {
@@ -4381,7 +4381,7 @@ function combatMovePlayer(dt) {
   p.x = combatX(p.x);
   p.z = combatZ(p.z);
   if (layingWire) combatProtocolWire(walkX, walkZ, p);
-  const mines = combatModStats('scatter-cache');
+  const mines = !quiet && combatModStats('scatter-cache');
   if (mines) {
     experiments.mineDistance += Math.hypot(p.x - startX, p.z - startZ);
     if (experiments.mineDistance >= mines.distance) {
@@ -4759,13 +4759,17 @@ function combatPayload(target, payload) {
   }
 }
 
+function combatWeaponCooldowns(dt, trail) {
+  if (!trail) combat.fire -= dt;
+  const fastDash = combat.dash > 0 && combatModStats('overclock')?.duringDash;
+  combat.special -= fastDash ? dt * 2 : dt;
+}
+
 function combatWeapons(dt) {
   const p = sim.p;
   const cold = usesCryo(), trail = usesTrail();
   if (trail) combatLayTrail();
-  else combat.fire -= dt;
-  const fastDash = combat.dash > 0 && combatModStats('overclock')?.duringDash;
-  combat.special -= fastDash ? dt * 2 : dt;
+  combatWeaponCooldowns(dt, trail);
   if ((trail || combat.fire > 0) && combat.special > 0) return;
 
   const mode = targetingMode();
@@ -5201,7 +5205,6 @@ function combatMoveEnemies(dt, wave, view) {
       const visible = sim.site !== combatSites.flats || (view?.bossVisible?.(e.x, e.z) ?? view?.(e.x, e.z) ?? true);
       bossHold = sim.strikes.some(s => s.owner === e);
       if (!bossHold && visible && distance < 8.2 && sim.time >= e.bossReady &&
-          sim.time + 3 < (combat.wave + 1) * fieldWaveSeconds &&
           !sim.eliteBursts.length && !sim.strikes.some(s => s.hostile || s.kind === 'artillery') &&
           !sim.enemies.some(other => other.charger && other.hp > 0 &&
             (other.phase === 'tell' || other.phase === 'charge') &&
@@ -5241,8 +5244,9 @@ function combatMoveEnemies(dt, wave, view) {
       const decoy = combatDecoyAt(e, true);
       if (decoy) e.angle = Math.atan2(decoy.x - e.x, decoy.z - e.z);
     }
-    const entrenched = e.kind === 'artillery' && distance <= (sim.site === combatSites.flats ? 34 : 38);
-    if (entrenched && !milestone && !(e.snaredUntil > sim.time))
+    const inShellRange = e.kind === 'artillery' && distance <= (sim.site === combatSites.flats ? 34 : 38);
+    const entrenched = inShellRange && (combat.deployment.remaining > 0 || distance <= 7.5);
+    if (inShellRange && !milestone && !(e.snaredUntil > sim.time))
       combatArtillery(wave, (hasDecoys && combatDecoyAt(e, true)) || p);
     const emerging = e.kind === 'mite' && sim.time < e.bornAt + combatBirthTime;
     const pace = combatKinds[e.kind]?.pace ?? (e.charger ? .86 : 1);
@@ -5562,6 +5566,7 @@ function combatDeaths() {
     pending = sim.enemies.filter(e => e.hp <= 0 && !e.dead);
     for (const e of pending) {
       e.dead = true;
+      combat.deployment.defeated += e.threat ?? 0;
       deaths++;
       fx('burst', e.x, e.z, e.charger ? 1.24 : 0.77);
       if (e.bossId) {
@@ -5695,26 +5700,83 @@ function combatImpact(p) {
   shake = Math.max(shake, 0.60);
 }
 
+function combatDeploy(wave, boss, view) {
+  const ledger = combat.deployment;
+  let bossReserve = 0;
+  if (boss && !combat.bossEntered) {
+    // Charge overtime growth beyond the escort cap to the boss, without adding hull.
+    bossReserve = Math.max(combatBossBaseThreat, ledger.total - combatBossEscortLimit);
+    if (ledger.elapsed >= 1.55 && combatEnterBoss(boss, view ?? (() => false), bossReserve)) {
+      ledger.remaining -= bossReserve;
+      bossReserve = 0;
+    }
+  }
+  ledger.available = Math.min(ledger.remaining - bossReserve,
+    ledger.available + ledger.total / combatReleaseDivisor + ledger.defeated * .5);
+  ledger.defeated = 0;
+  if (bossReserve) return;
+
+  // Bank enough for a full composition instead of spending every point on
+  // basics. Once the budget is almost gone, deploy whatever can still be bought.
+  const packBudget = boss ? 4 : wave.budget;
+  const packLimit = boss ? 1 : 3;
+  for (let i = 0; i < packLimit && ledger.remaining > 0; i++) {
+    const available = Math.floor(ledger.available + 1e-8);
+    const budget = Math.min(packBudget, ledger.remaining, available);
+    if (budget < 1 || (!boss && ledger.elapsed >= 1 && budget < Math.min(packBudget, ledger.remaining))) break;
+    const before = ledger.remaining;
+    combatSpawn({ ...wave, budget }, view, true);
+    if (ledger.remaining === before) break; // Retry when an entry or slot opens.
+  }
+}
+
+function combatCheckClear() {
+  const ledger = combat.deployment;
+  if (ledger.remaining > 0 || sim.enemies.length || sim.eliteBursts.length ||
+      sim.strikes.some(s => s.hostile || s.kind === 'artillery')) return;
+  // Only friendly transients can remain once the last hostile hazard settles.
+  sim.zones.length = sim.strikes.length = sim.mines.length = 0;
+  experiments.wires.length = experiments.decoys.length = 0;
+  experiments.dashStart = sim.lock = null;
+  combat.dash = shake = 0;
+  ledger.clear = combatClearPause;
+}
+
+function combatStepClear(dt) {
+  combatMovePlayer(dt, true);
+  combatWeaponCooldowns(dt, usesTrail());
+  // Resume the trail at the rig, not along the route walked during the break.
+  Object.assign(combatTrail, { x: sim.p.x, z: sim.p.z, toNext: 0 });
+  const ledger = combat.deployment;
+  ledger.clear = Math.max(0, ledger.clear - dt);
+  if (ledger.clear <= 1e-8) {
+    ledger.clear = 0;
+    combatOffer();
+  }
+}
+
 function stepCombat(dt) {
   if (combat.done || fieldOffer || dt <= 0) return;
-  const boundary = (combat.wave + 1) * fieldWaveSeconds;
-  dt = Math.min(dt, boundary - sim.time);
   sim.time += dt;
-  if (sim.time >= boundary - 1e-8) sim.time = boundary;
+  const ledger = combat.deployment;
+  ledger.elapsed += dt;
+  if (ledger.clear > 0) {
+    combatStepClear(dt);
+    return;
+  }
   const { id, elapsed, start, end } = combatWaveEvent();
-  combat.event = elapsed >= start && elapsed < end ? id : null;
-  const boss = combatBossForWave(), lastTick = sim.time === boundary;
-  const flats = sim.site === combatSites.flats;
-  const view = flats && (combat.spawn <= dt || boss && combat.bossEntered) &&
-    typeof flatsSpawnView === 'function' ? flatsSpawnView() : undefined;
-  // Preserve next-wave tuning on the opening boundary tick without advancing the counter.
-  const wave = lastTick ? combatWaveTuning(combat.wave + 1) : combat.tuning;
+  combat.event = ledger.remaining > 0 && elapsed + 1e-8 >= start && elapsed + 1e-8 < end ? id : null;
+  const boss = combatBossForWave();
+  const wave = combat.tuning;
   combat.spawn -= dt;
-  if (combat.spawn <= 0) {
-    if (boss && !combat.bossEntered && elapsed >= 1.55 && elapsed < 52)
-      combatEnterBoss(boss, view ?? (() => false));
-    combatSpawn(wave, view);
-    combat.spawn += boss ? 1.55 : wave.interval * (flats && wave.roster > 0 ? .89 : 1);
+  const tick = combat.spawn <= 1e-8;
+  const flats = sim.site === combatSites.flats;
+  const view = flats && (tick && ledger.remaining > 0 || boss && sim.enemies.some(e => e.bossId)) &&
+    typeof flatsSpawnView === 'function' ? flatsSpawnView() : undefined;
+  if (tick) {
+    combatDeploy(wave, boss, view);
+    combat.spawn += 1;
+    if (ledger.remaining === 0) combat.event = null;
   }
   let lastExpired = -1;
   for (let i = 0; i < sim.zones.length; i++) {
@@ -5748,14 +5810,9 @@ function stepCombat(dt) {
   if (fieldMods.length) combatExperimentStep();
   if (experiments.wires.length) combatStepWires();
   combatMoveEnemies(dt, wave, view);
-  if (boss && lastTick) {
-    const retiring = sim.enemies.find(e => e.bossId);
-    if (retiring) combatCancelHostile(retiring);
-  }
   if (sim.strikes.length || sim.mines.length || sim.eliteBursts.length) combatStepOrdnance(dt);
   if (activeProtocol === 'thermal') combatSpreadMark();
   combatDeaths();
-  if (boss && lastTick) combatRetreatBoss();
   combatBreed();
 
   const p = sim.p;
@@ -5767,7 +5824,7 @@ function stepCombat(dt) {
   if (p.hp <= 0) {
     combat.done = true;
     finish(false);
-  } else if (sim.time === boundary) combatOffer();
+  } else combatCheckClear();
 }
 
 const fieldMaxHP = fieldHull;
@@ -6869,9 +6926,8 @@ function paintResearch(unlockedNow = false) {
 }
 
 function build() {
-  readout('hud-time', fieldClock(fieldWaveSeconds));
-  readout('field-brief', `Extract after ${fieldWaveSeconds * fieldExtractionWave} seconds or stay for overtime. Liability stays with you.`);
-  readout('field-help', `Each wave lasts ${fieldWaveSeconds} seconds. At every wave end, authorize one experiment or skip. Install up to ${fieldSlotLimit} different experiments and raise them to rank ${fieldRankLimit}. Rarity never changes. Extract after Wave ${fieldExtractionWave} or at any later wave end. Experiments last for this test only.`);
+  readout('field-brief', `Clear Wave ${fieldExtractionWave} to unlock extraction or stay for overtime. Liability stays with you.`);
+  readout('field-help', `Each wave has a fixed threat budget. More of it becomes available every second. Defeats speed up deployment without increasing the budget. Clear the wave by defeating every hostile after deployment is complete. Then authorize one experiment or skip. Install up to ${fieldSlotLimit} different experiments and raise them to rank ${fieldRankLimit}. Rarity never changes. Extract after Wave ${fieldExtractionWave} or any later clear. Experiments last for this test only.`);
   if (!FIXED_SEED) {
     syncCascadeResearch();
     $('help-research-goal').textContent = CASCADE_KILL_GOAL;
@@ -7121,7 +7177,7 @@ function readout(id, value) {
 
 function paintThreats() {
   const { name, elapsed, start, end } = combatWaveEvent();
-  const incoming = elapsed >= start - 4 && elapsed < start;
+  const incoming = combat.deployment.remaining > 0 && elapsed >= start - 4 && elapsed < start;
   const event = Boolean(combat.event);
   const shell = sim.strikes.find(s => s.kind === 'artillery');
   $('hud-encounter').hidden = !incoming && !event;
@@ -7156,8 +7212,13 @@ function paintHud() {
   $('hud-hp').dataset.low = hp <= 2;
   for (const [index, slot] of hullSlots.entries()) slot.classList.toggle('full', index < hp);
   readout('hud-wave', fieldWave());
-  const remaining = (combat.wave + 1) * fieldWaveSeconds - sim.time;
-  readout('hud-time', fieldClock(Math.max(0, Math.ceil(remaining - 1e-8))));
+  const { total, remaining, clear } = combat.deployment;
+  const count = sim.enemies.filter(e => e.hp > 0).length;
+  readout('hud-deployed', `${Math.floor(100 * (total - remaining) / total)}%`);
+  readout('hud-hostiles', `${count} ${count === 1 ? 'hostile' : 'hostiles'}`);
+  const cleared = clear > 0 && count === 0;
+  $('hud-clear').hidden = !cleared;
+  readout('hud-clear', cleared ? 'WAVE CLEARED' : '');
   readout('hud-chains', formatScore(sim.chains));
   readout('hud-dash', ready ? 'Ready' : `${(Math.ceil(sim.p.dashCD * 10) / 10).toFixed(1)}s`);
   $('hud-dash').dataset.ready = ready;

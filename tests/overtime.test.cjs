@@ -17,7 +17,6 @@ const controls = new vm.Script([
   section("document.addEventListener('keydown', event => {", 'function screenInput(', source.indexOf('function drawFieldOffer(')),
 ].join('\n'));
 const dt = 1 / 60;
-const waveSeconds = 60;
 const slotLimit = 6;
 const rankLimit = 10;
 const tiers = ['common', 'uncommon', 'rare', 'epic', 'legendary'];
@@ -67,12 +66,11 @@ function harness({ site, kit, payload, reaction, seed }, withControls = false) {
   const reset = run('site => resetCombat(site)');
   const resolve = run('action => resolveOffer(action)');
   const rank = run('id => combatModRank(id)');
-  const boundaryTick = run(`(wave, spawn) => {
+  // These tests own the offer and controls, not the encounter's clear condition.
+  const clearedOffer = run(`() => {
     sim.enemies.length = 0;
-    combat.spawn = spawn ? 0 : Infinity;
-    sim.time = wave * ${waveSeconds} - dt;
-    stepCombat(dt);
-    sim.enemies.length = 0;
+    combat.offerEntropy = random() * 4294967296;
+    combatOffer();
   }`);
   const tick = run('frames => { for (let i = 0; i < frames; i++) stepCombat(dt); }');
   if (withControls) {
@@ -82,10 +80,9 @@ function harness({ site, kit, payload, reaction, seed }, withControls = false) {
   reset(site);
   return {
     run, value, rank, resolve, reset, tick, results,
-    boundary(wave, spawn = true) {
+    offerAfterClear(wave) {
       assert.equal(run('combat.wave'), wave - 1, `Enter Wave ${wave} through real resolution`);
-      boundaryTick(wave, spawn);
-      assert.equal(run('sim.time'), wave * waveSeconds);
+      clearedOffer();
       const offer = value('fieldOffer');
       assert.equal(offer?.wave, wave);
       assert.equal(offer.canExtract, wave >= 3);
@@ -95,7 +92,7 @@ function harness({ site, kit, payload, reaction, seed }, withControls = false) {
       entropy = newSeed;
       reset(site);
       run('sim.p.hp = 3;');
-      return this.boundary(1);
+      return this.offerAfterClear(1);
     },
     dashRight() {
       held = 'right';
@@ -133,19 +130,16 @@ function checkHand(choices, wave, owned, rarities) {
 
 const firstUnowned = (choices, owned) => choices.findIndex(choice => !owned.has(choice.id));
 
-test('both sites use 60-second waves and repeat seeded offers', () => {
+test('both sites pause combat for offers and repeat the same seeded offers', () => {
   function play(site) {
     const game = harness({ ...stock, site });
     const owned = new Map(), rarities = new Map();
-    game.run('combat.spawn = Infinity; sim.time = 30 - dt; stepCombat(dt);');
-    assert.equal(game.run('fieldOffer'), null, 'The old 30-second boundary no longer ends Wave 1');
     return [1, 2, 3, 4, 5, 6].map(wave => {
-      game.run(`combat.spawn = Infinity; sim.time = ${wave * waveSeconds} - 2 * dt; stepCombat(dt);`);
-      assert.equal(game.run('fieldOffer'), null, `Wave ${wave} must not open early`);
-      const choices = game.boundary(wave);
+      const choices = game.offerAfterClear(wave);
       checkHand(choices, wave, owned, rarities);
+      const now = game.run('sim.time');
       game.tick(60);
-      assert.equal(game.run('sim.time'), wave * waveSeconds, 'An open offer pauses the combat clock');
+      assert.equal(game.run('sim.time'), now, 'An open offer pauses the combat clock');
       const index = (wave - 1) % choices.length;
       assert.ok(game.resolve(index));
       const { id } = choices[index];
@@ -159,7 +153,7 @@ test('both sites use 60-second waves and repeat seeded offers', () => {
 test('1/2/3 select just one experiment; C continues unchanged and X extracts from Wave 3', () => {
   const game = harness(stock, true);
   const present = wave => {
-    const choices = game.boundary(wave);
+    const choices = game.offerAfterClear(wave);
     game.run('fieldDialog.hidden = false; renderedFieldOffer = fieldOffer;');
     return choices;
   };
@@ -194,7 +188,7 @@ function sampleDiscoveries(build, count, observe) {
       observe(choices, wave, seed);
       if (wave < 4) {
         assert.ok(game.resolve('skip'));
-        choices = game.boundary(wave + 1);
+        choices = game.offerAfterClear(wave + 1);
       }
     }
   }
@@ -248,7 +242,7 @@ for (const site of ['range', 'flats']) {
     const owned = new Map(), rarities = new Map();
     for (let wave = 1; wave <= slotLimit * rankLimit; wave++) {
       game.run('sim.p.hp = 3;');
-      const choices = game.boundary(wave);
+      const choices = game.offerAfterClear(wave);
       checkHand(choices, wave, owned, rarities);
       const unowned = firstUnowned(choices, owned);
       // Max each owned upgrade when possible to exercise hands with only one or two eligible effects.
@@ -265,24 +259,24 @@ for (const site of ['range', 'flats']) {
     }
     assert.equal(owned.size, slotLimit);
     assert.ok([...owned.values()].every(rank => rank === rankLimit));
-    checkHand(game.boundary(61), 61, owned, rarities);
+    checkHand(game.offerAfterClear(61), 61, owned, rarities);
     assert.equal(game.resolve(0), false, 'There are no upgrades to authorize after maxing all six ranks');
     assert.ok(game.resolve('skip'), 'Maxed players can continue');
-    checkHand(game.boundary(62), 62, owned, rarities);
+    checkHand(game.offerAfterClear(62), 62, owned, rarities);
     assert.ok(game.resolve('extract'), 'Maxed players can extract');
     assert.deepEqual(game.results, [true]);
     assert.equal(game.resolve('extract'), false);
     game.reset(site);
     assert.deepEqual(game.value('[sim.time, combat.wave, combat.done, fieldOffer, fieldMods.length]'), [0, 0, false, null, 0]);
     for (const id of owned.keys()) assert.equal(game.rank(id), 0, `A new run retained ${id}`);
-    checkHand(game.boundary(1), 1, new Map(), rarities);
+    checkHand(game.offerAfterClear(1), 1, new Map(), rarities);
   });
 }
 
 function seek(game, id) {
   const nextWave = game.run('combat.wave + 1');
   for (let wave = nextWave; wave < nextWave + 256; wave++) {
-    const choices = game.boundary(wave);
+    const choices = game.offerAfterClear(wave);
     const index = choices.findIndex(choice => choice.id === id);
     if (index >= 0) return { index, rarity: choices[index].rarity };
     assert.ok(game.resolve('skip'));
@@ -304,7 +298,7 @@ test('a fitted legacy experiment can reach rank ten before the other five slots 
     assert.equal(game.rank(id), rank);
     assert.deepEqual(game.value('fieldMods.map(({ id, rank }) => [id, rank])'), [[id, rank]]);
   }
-  assert.ok(game.boundary(game.run('combat.wave + 1')).every(choice => choice.id !== id));
+  assert.ok(game.offerAfterClear(game.run('combat.wave + 1')).every(choice => choice.id !== id));
 });
 
 function addEnemy(game, x, z, properties = {}) {
@@ -339,7 +333,7 @@ test('satellite changes real autonomous damage at ranks 1, 2, 5, and 10 without 
       previous = current;
     }
   }
-  assert.ok(game.boundary(game.run('combat.wave + 1')).every(choice => choice.id !== 'satellite'),
+  assert.ok(game.offerAfterClear(game.run('combat.wave + 1')).every(choice => choice.id !== 'satellite'),
     'A rank-ten experiment cannot be upgraded even with free slots');
   game.reset('range');
   assert.equal(game.rank('satellite'), 0);
@@ -405,9 +399,9 @@ test('other new experiments change live movement, statuses, or ordnance beyond d
   function play(id, { seed, wave }, select) {
     const game = harness(stock);
     let choices = game.firstWave(seed);
-    for (let boundary = 2; boundary <= wave; boundary++) {
+    for (let next = 2; next <= wave; next++) {
       assert.ok(game.resolve('skip'));
-      choices = game.boundary(boundary);
+      choices = game.offerAfterClear(next);
     }
     const index = choices.findIndex(choice => choice.id === id);
     assert.ok(index >= 0, `Could not reproduce the offer for ${id}`);

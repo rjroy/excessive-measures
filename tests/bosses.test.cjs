@@ -79,15 +79,10 @@ function harness({ site = 'range', store = new Map(), fixedSeed = false, seed = 
   const step = run('() => stepCombat(dt)');
   const enemies = run('() => sim.enemies');
   const replace = run('list => sim.enemies.splice(0, sim.enemies.length, ...list)');
-  const boundary = run(`() => {
-    combat.spawn = Infinity;
-    sim.time = (combat.wave + 1) * ${seconds} - dt;
-    stepCombat(dt);
-    return fieldOffer;
-  }`);
+  const clearedOffer = run('() => combatOffer()');
   reset(site, seed);
   return {
-    run, step, enemies, replace, boundary, store, elements,
+    run, step, enemies, replace, store, elements,
     player: run('sim.p'),
     value: code => JSON.parse(run(`JSON.stringify(${code})`)),
     offer: run('() => fieldOffer'),
@@ -103,7 +98,10 @@ function harness({ site = 'range', store = new Map(), fixedSeed = false, seed = 
       while (run('combat.wave + 1') < wave) {
         replace([]);
         run('sim.strikes.length = 0;');
-        const offer = boundary();
+        // Fast-forward only the unrelated waves. This suite exercises the
+        // boss wave through actual deployment and combat.
+        clearedOffer();
+        const offer = this.offer();
         assert.equal(offer?.wave, run('combat.wave + 1'));
         assert.equal(offer.canExtract, offer.wave >= 3);
         assert.equal(offer.choices.length, 3);
@@ -132,9 +130,9 @@ function openingBoss(game, wave, maxSeconds = 8) {
 }
 
 const early = [
-  { interval: .85, budget: 3, charger: .10, chargerHP: 2.65, speed: 3.05, roster: 0 },
-  { interval: .91, budget: 4, charger: .13, chargerHP: 2.85, speed: 3.20, roster: 1 },
-  { interval: .84, budget: 4, charger: .16, chargerHP: 3.15, speed: 3.38, roster: 2 },
+  { charger: .10, chargerHP: 2.65, speed: 3.05, roster: 0 },
+  { charger: .13, chargerHP: 2.85, speed: 3.20, roster: 1 },
+  { charger: .16, chargerHP: 3.15, speed: 3.38, roster: 2 },
 ];
 const baseHP = { normal: 1.05, artillery: 2.1, shepherd: 1.35, splitter: 1.3, broodmother: 1.95, mite: .44 };
 
@@ -143,6 +141,7 @@ for (const site of sites) {
     const game = harness({ site });
     const sample = game.run(`second => {
       sim.time = combat.wave * ${seconds} + second;
+      combat.deployment.elapsed = second;
       sim.enemies.length = 0;
       combatSpawn(combat.tuning);
       return sim.enemies;
@@ -206,6 +205,7 @@ for (const site of sites) {
       const boss = openingBoss(game, wave);
       assert.ok(boss.bossName?.trim(), 'A boss has a visible name, not just an enemy kind');
       assert.equal(mutationsOf(boss).length, 0);
+      assert.ok(Number.isSafeInteger(boss.threat) && boss.threat > 0, 'A boss carries its paid deployment charge');
       // The spawn and its first movement may share a tick.
       if (site === 'flats') assert.ok(Math.hypot(boss.x, boss.z) >= 12 - .25, 'Enter outside the live view');
       entered.push([boss.bossId, boss.bossName]);
@@ -223,6 +223,61 @@ for (const site of sites) {
     assert.equal(new Set(entered.slice(0, 3).map(([, name]) => name)).size, 3);
     assert.deepEqual(entered[3], entered[0]);
   });
+
+  test(`${site}: the boss charge and early escorts draw from one smaller escort budget`, () => {
+    const game = harness({ site });
+    game.goTo(4);
+    const regularTotal = game.run('combat.deployment.total');
+    game.goTo(5);
+    const boss = openingBoss(game, 5);
+    const total = game.run('combat.deployment.total');
+    assert.ok(total - boss.threat < regularTotal, 'The milestone has a smaller budget for escorts');
+    assert.ok(until(game, 8, () => game.enemies().find(e => !isBoss(e) && e.threat > 0),
+      'The opening boss wave should frontload paid escorts'));
+    const paid = game.enemies().reduce((sum, enemy) => sum + enemy.threat, 0);
+    assert.equal(total - game.run('combat.deployment.remaining'), paid,
+      'The boss is charged once and escort spending uses the same finite budget');
+  });
+
+  test(`${site}: Wave 100 and 200 bosses deploy only a small opening escort force`, () => {
+    function opening(wave) {
+      const game = harness({ site });
+      game.run(`combatStartWave(${wave - 1}); sim.p.inv = Infinity;`);
+      const total = game.run('combat.deployment.total');
+      let boss, escortThreat = 0;
+      for (let frame = 0; frame < Math.round(15 / dt); frame++) {
+        game.step();
+        for (const enemy of game.enemies()) {
+          if (isBoss(enemy)) {
+            boss ??= enemy;
+            assert.equal(enemy, boss, `Wave ${wave} cannot deploy another boss`);
+            continue;
+          }
+          escortThreat += enemy.threat;
+          assert.equal(game.damage(enemy, 1000), true, 'Clear each escort promptly so capacity cannot delay deployment');
+        }
+        game.deaths();
+      }
+      assert.ok(boss?.hp > 0 && escortThreat > 0, `Wave ${wave} deploys one live boss with paid escorts`);
+      assert.equal(game.run('combat.deployment.remaining'), 0,
+        `Wave ${wave} exhausts its escort budget in the first 15 seconds`);
+      assert.equal(boss.threat + escortThreat, total, `Wave ${wave} charges only the boss and successfully deployed escorts`);
+
+      for (let frame = 0; frame < Math.round(15 / dt); frame++) {
+        game.step();
+        const enemies = game.enemies();
+        assert.ok(enemies.length === 1 && enemies[0] === boss, `Wave ${wave} has no late escort trickle`);
+      }
+      assert.equal(game.offer(), null, 'The live boss still blocks the offer');
+      return { total, escortThreat };
+    }
+
+    const early = opening(5), late = opening(100), later = opening(200);
+    assert.ok(early.total < late.total && late.total < later.total, 'Total paid threat keeps rising in overtime');
+    for (const { escortThreat } of [late, later]) {
+      assert.ok(escortThreat <= 2 * early.escortThreat, 'Late escorts stay within twice the opening boss escort budget');
+    }
+  });
 }
 
 function isolatedElite(id) {
@@ -231,7 +286,7 @@ function isolatedElite(id) {
     game.goTo(wave);
     if (wave % 5 === 0) continue;
     for (let second = 1; second < seconds - 8; second++) {
-      game.run(`sim.time = combat.wave * ${seconds} + ${second};`);
+      game.run(`sim.time = combat.wave * ${seconds} + ${second}; combat.deployment.elapsed = ${second};`);
       game.replace([]);
       game.run('combatSpawn(combat.tuning);');
       const elite = game.enemies().find(e => mutationsOf(e).length === 1 && mutationsOf(e)[0] === id);
@@ -438,13 +493,12 @@ test('Final Disposition executes a low-hull boss without weakening an already le
 test('a full Flats roster can recycle ordinary enemies but not its boss', () => {
   const { game, boss } = isolateBoss(5, { site: 'flats' });
   game.setView(() => false);
-  const spawn = game.run('() => combatSpawn(combat.tuning)');
-  for (let i = 0; i < cap && game.enemies().length < cap; i++) spawn();
-  assert.equal(game.enemies().length, cap, 'Reach the live cap with actual reinforcements');
+  game.run(`for (let i = 1; i < ${cap}; i++) combatAddEnemy(combat.tuning, 'normal', 25 + i % 10, i % 13 - 6);
+    combat.spawn = 0;
+    combat.deployment.available = Math.min(3, combat.deployment.remaining);`);
   boss.x = 300;
   const previous = Array.from(game.enemies());
-  for (let i = 0; i < 15; i++) {
-    spawn();
+  for (let i = 0; i < 4 / dt; i++) {
     game.step();
     assert.ok(game.enemies().length <= cap, 'Boss, escorts and ordinary enemies share the cap');
     assert.ok(game.enemies().includes(boss), 'The farthest offscreen boss may not be recycled');
@@ -453,74 +507,49 @@ test('a full Flats roster can recycle ordinary enemies but not its boss', () => 
   assert.equal(game.run('score'), 0);
 });
 
-for (const site of sites) {
-  test(`${site}: Wave 5 starts its boss even when Wave 4 fills the roster`, () => {
-    const game = harness({ site });
-    game.goTo(4);
-    game.setView(() => false);
-    const spawn = game.run('() => combatSpawn(combat.tuning)');
-    // Use regular reinforcements so an implementation that reserves one
-    // slot can reach its own limit without this fixture bypassing it.
-    for (let i = 0; i < cap && game.enemies().length < cap; i++) spawn();
-    assert.ok(game.enemies().length >= cap - 1 && game.enemies().length <= cap,
-      'Wave 4 must reach the cap or leave just the reserved boss slot');
-    assert.ok(game.enemies().every(e => e.kind !== 'mite' && e.hp > 0 && !isBoss(e)),
-      'Fill the roster using live ordinary reinforcements');
-    const far = site === 'flats' ? 45 : 14;
-    game.enemies().forEach((e, i) => {
-      e.x = far + Math.floor(i / 20) * .3;
-      e.z = (i % 20 - 10) * .8;
-    });
-
-    // Cross the boundary with the crowd still present and spawns enabled.
-    game.run(`sim.time = ${4 * seconds} - dt;`);
-    game.step();
-    assert.equal(game.offer()?.wave, 4);
-    assert.equal(game.enemies().some(isBoss), false, 'The boss must wait for Wave 5');
-    assert.equal(game.resolve('skip'), true);
-
-    let boss;
-    const openingFrames = Math.round(8 / dt);
-    for (let frame = 0; frame <= 2 * openingFrames; frame++) {
-      const enemies = game.enemies();
-      const bosses = enemies.filter(isBoss);
-      assert.ok(enemies.length <= cap, 'The boss and its escorts must fit the live cap');
-      assert.ok(bosses.length <= 1, 'A deferred entry may not queue extra bosses');
-      if (boss) assert.equal(bosses[0], boss, 'The first boss remains the only encounter');
-      else boss = bosses[0];
-      if (frame === openingFrames) assert.ok(boss, 'The full roster must not defer entry past the opening seconds');
-      game.step();
-    }
-    assert.equal(game.run('score'), 0, 'Making room must not award player kills');
-  });
-}
-
 function wallet(game) {
   const raw = game.store.get('omarchy-game:excessive-measures:procurement');
   return raw ? JSON.parse(raw).credits : 0;
 }
 
-test('an ignored boss retreats at 60 seconds, cancels its warning, and leaves extraction available', async () => {
+test('a boss survives past 60 seconds and blocks extraction until defeated', async () => {
   const { game, boss } = isolateBoss(5);
+  game.run('combat.deployment.remaining = combat.deployment.available = 0;');
   const warnings = bossWarning(game, boss);
   const strike = game.run(`combatScheduleStrike('mortar', 0, 0, 120, 1, 1)`);
   const full = boss.hp;
   assert.equal(game.damage(boss, full / 10), false);
   assert.ok(boss.hp > 0 && boss.hp < full, 'The live boss accepts nonlethal damage');
-  for (const warning of warnings) warning.at = 301;
-  const offer = game.boundary();
-  assert.equal(game.run('sim.time'), 300);
+  game.run(`const deadline = 5 * ${seconds};
+    const shift = deadline - dt / 2 - sim.time;
+    for (const pending of sim.strikes) {
+      pending.start += shift;
+      pending.at += shift;
+    }
+    sim.time = deadline - dt / 2;
+    combat.deployment.elapsed = 60 - dt / 2;`);
+  game.step();
+  assert.ok(game.run('sim.time') >= 5 * seconds, 'Cross the old absolute Wave 5 deadline');
+  assert.ok(game.enemies().includes(boss), 'The old time boundary cannot retire the boss');
+  assert.ok(warnings.every(warning => game.strikes().includes(warning)), 'Crossing 60 seconds does not cancel its attack');
+  assert.ok(game.strikes().includes(strike), 'Crossing 60 seconds does not clear unrelated player ordnance');
+  assert.equal(game.offer(), null);
+  assert.equal(game.resolve('extract'), false);
+  assert.equal(game.run('score'), 0);
+
+  assert.equal(game.damage(boss, boss.hp * 1000), true);
+  game.deaths();
+  const offer = until(game, 5, () => game.offer(), 'Defeating the last hostile allows the field offer');
   assert.equal(offer?.wave, 5);
   assert.equal(offer.choices.length, 3);
   assert.equal(offer.canExtract, true);
   assert.ok(!game.enemies().includes(boss));
-  assert.ok(game.strikes().includes(strike), 'Retreat does not flush unrelated player ordnance');
   assert.ok(warnings.every(warning => !game.strikes().includes(warning)));
-  assert.equal(game.run('score'), 0, 'Retreat is not a kill');
+  assert.equal(game.run('score'), 1);
   assert.equal(game.resolve('extract'), true);
   await game.receipt();
-  assert.equal(wallet(game), game.run('5 * PART_ECONOMY.wave + PART_ECONOMY.extraction'));
-  assert.deepEqual(game.value('newlyUnlocked'), []);
+  assert.equal(wallet(game), game.run('5 * PART_ECONOMY.wave + PART_ECONOMY.extraction') + 15);
+  assert.deepEqual(game.value('newlyUnlocked'), [boss.bossId]);
 });
 
 test('retry clears a live boss and pending attack, then schedules the same first encounter again', () => {
@@ -543,6 +572,7 @@ function defeatAndLose(game, boss) {
   game.deaths();
   game.deaths();
   assert.ok(!game.enemies().includes(boss));
+  game.run("combatAddEnemy(combat.tuning, 'normal', -12, -5);");
   game.run('combat.spawn = 0;');
   for (let i = 0; i < 8 / dt; i++) {
     game.step();

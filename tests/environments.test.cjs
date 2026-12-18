@@ -347,10 +347,11 @@ test('Wave 3 still offers extraction, and continuing enters regular overtime', (
   function progression(site) {
     const game = harness();
     game.reset(site);
-    game.run('combat.spawn = Infinity;');
     return [1, 2, 3, 4].map(wave => {
-      // Exercise actual boundary ticks without fights between offers.
-      game.run(`sim.time = ${wave * 60} - dt; stepCombat(dt);`);
+      // Exercise the real clear/offer gate from an exhausted empty field.
+      game.run(`combat.spawn = Infinity;
+        combat.deployment.remaining = combat.deployment.available = 0;
+        for (let i = 0; !fieldOffer && i < 5 / dt; i++) stepCombat(dt);`);
       const offer = game.value('fieldOffer');
       assert.equal(offer?.wave, wave);
       assert.equal(offer.canExtract, wave >= 3);
@@ -367,6 +368,67 @@ test('Wave 3 still offers extraction, and continuing enters regular overtime', (
     });
   }
   assert.deepEqual(progression('flats'), progression());
+});
+
+test('the field HUD shows deployment progress, remaining hostiles, and the clear announcement', () => {
+  const game = harness();
+  game.reset('range');
+  const from = source.indexOf('function fieldClock(');
+  const to = source.indexOf('let previousDrawState', from);
+  assert.ok(from >= 0 && to > from);
+  game.run(source.slice(from, to));
+  game.run(`
+    const hudNodes = new Map();
+    const hullSlots = [];
+    const fieldMaxHP = fieldHull;
+    const formatScore = String;
+    function $(id) {
+      if (!hudNodes.has(id)) hudNodes.set(id, {
+        dataset: {}, style: { setProperty(name, value) { this[name] = value; } },
+        classList: { toggle() {} },
+        setAttribute(name, value) { this[name] = value; },
+      });
+      return hudNodes.get(id);
+    }
+    function hudValues() {
+      paintHud();
+      return Object.fromEntries([...hudNodes].filter(([, node]) => !node.hidden).map(([id, node]) =>
+        [id, [node.textContent, node.value, node.style.width, node['aria-valuenow']].filter(n => n != null).join(' ')]));
+    }
+  `);
+  // Support a statically labelled banner as well as text written by paintHud.
+  const staticBanner = source.match(/<[\w-]+\b([^>]*\bid="([^"]+)"[^>]*)>\s*(wave cleared)\b/i);
+  if (staticBanner) {
+    const [, attributes, id, textContent] = staticBanner;
+    game.run('(id, values) => Object.assign($(id), values)')(id, { textContent, hidden: /\bhidden\b/.test(attributes) });
+  }
+  game.run('Object.assign(combat.deployment, { total: 100, remaining: 75, available: 0 });');
+  const quarter = game.value('hudValues()');
+  game.run('combat.deployment.remaining = 25;');
+  const threeQuarters = game.value('hudValues()');
+  function changedFrom(before, after, low, high) {
+    const mentions = (value, number) => new RegExp(`\\b${number}\\b`).test(value ?? '');
+    return Object.keys(after).some(id => before[id] !== after[id] &&
+      mentions(before[id], low) && mentions(after[id], high));
+  }
+  assert.ok(changedFrom(quarter, threeQuarters, 25, 75), 'Show deployed threat changing from 25% to 75% at the same time');
+
+  game.run(`
+    combat.deployment.remaining = 0;
+    combatAddEnemy(combat.tuning, 'normal', 5, 0);
+    combatAddEnemy(combat.tuning, 'normal', 7, 0).hp = 0;
+  `);
+  const one = game.value('hudValues()');
+  game.run("combatAddEnemy(combat.tuning, 'mite', 7, 2);");
+  assert.ok(changedFrom(one, game.value('hudValues()'), 1, 2),
+    'Report living enemies, including summoned mites but excluding dead bodies, even after deployment is complete');
+
+  const announcesClear = () => Object.values(game.value('hudValues()')).some(label => /\bwave cleared\b/i.test(label));
+  assert.equal(announcesClear(), false, 'Do not announce a clear while a hostile survives');
+  game.run('sim.enemies.length = 0; combat.deployment.clear = .5;');
+  assert.equal(announcesClear(), true, 'Show WAVE CLEARED during the empty-field pause');
+  game.run('combat.deployment.clear = 0;');
+  assert.equal(announcesClear(), false, 'Remove the announcement when the pause ends');
 });
 
 test('the first Relay Flats pad briefly boosts rightward travel, not reverse travel or dash', () => {
@@ -462,7 +524,9 @@ test('the live Flats camera keeps timed spawns and capped replacements offscreen
   const fixture = liveFlatsCamera(t);
   if (!fixture) return;
   const { game, resize, visible } = fixture;
-  const tickSpawn = () => game.run('combat.spawn = 0; combat.fire = combat.special = Infinity; update(dt);');
+  const tickSpawn = () => game.run(`combat.spawn = 0; combat.fire = combat.special = Infinity;
+    combat.deployment.available = 3;
+    update(dt);`);
   const hiddenAfterResize = { x: 26, z: 0 };
   const visibleAfterResize = { x: 0, z: -31 };
 
