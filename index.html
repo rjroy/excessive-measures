@@ -711,7 +711,7 @@
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">?</td><td>This help</td></tr>
   </table>
-  <p>Choose Field in the lab: Test Range 07 is a compact fixed bay; Relay Flats is a scrolling salt yard. Walk with the painted chevrons for a brief speed boost. The gold locator confirms activation. You still steer, and reverse travel and dashes do not trigger pads.</p>
+  <p>Choose Field in the lab: Test Range 07 is a compact fixed bay; Relay Flats is a scrolling salt yard. The painted boundary contains your rig, but enemies can cross it from outside. Walk with the painted chevrons for a brief speed boost. The gold locator confirms activation. You still steer, and reverse travel and dashes do not trigger pads.</p>
   <p>At the bench, choose delivery, payload, defeat reaction and targeting. Save the build as a named prototype. Tab moves between controls; arrow keys change a focused component.</p>
   <p id="parts-help"></p>
   <p>Attacks aim automatically. Both presets use Proximity: the nearest enemy by default, but wells seek clusters and fire pools can follow them. Other targeting systems are in the Parts catalog.</p>
@@ -1436,8 +1436,9 @@ function flatsArena() {
       'box', [0, Math.atan2(-dz, dx), 0]);
   };
   root.add(landscape, structures);
-  rangeFlat(landscape, terrain, 0, 0, 0, halfX * 3, halfZ * 3);
-  // Sparse salt bands and a painted boundary, not a wall.
+  const apron = flatsMaxEntryReach + 16;
+  rangeFlat(landscape, terrain, 0, 0, 0, 2 * (halfX + apron), 2 * (halfZ + apron));
+  // Ground-level markings keep the rig's boundary readable without masking incoming enemies.
   for (let row = -6; row <= 6; row++) for (let col = -9; col <= 9; col++) {
     const x = col * 8 + Math.sin(row * 3.17 + col) * 2.4;
     const z = row * 7 + Math.cos(row + col * 4.27) * 2.1;
@@ -2380,6 +2381,9 @@ function resizeWorld() {
       camera.far = Math.max(a.cameraFar, a.flatsFog.far);
       camera.updateProjectionMatrix();
       a.followBase = camera.position.toArray();
+      const clip = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      // Cache the four canvas edges in follow-local coordinates, including the HUD view offset.
+      a.flatsSpawnPlanes = new THREE.Frustum().setFromProjectionMatrix(clip).planes.slice(0, 4);
       flatsFollow(0);
     } else if (a.fog) {
       a.fog.near = Math.max(a.fogNear, camera.position.length() * 1.25);
@@ -2403,6 +2407,33 @@ function flatsFollow(dt) {
   sun.target.position.set(follow.x, 0, follow.z);
 }
 
+function flatsSpawnView() {
+  const a = rangeArt, { p, site } = sim;
+  if (!a.followFlats || !a.follow) return () => true; // Wait for the field to finish framing.
+  // A render can follow up to 0.1 s of fixed steps (2.5 units of dash). Bound both
+  // the last follow position and the next damped position without moving the camera.
+  const followLimits = (last, player, limit) => {
+    const lo = combatClamp(player - 2.5, limit - 3), hi = combatClamp(player + 2.5, limit - 3);
+    return [Math.min(last, lo + combatClamp((last - lo) * .30, 2)),
+      Math.max(last, hi + combatClamp((last - hi) * .30, 2))];
+  };
+  const [left, right] = followLimits(a.follow.x, p.x, site.halfX);
+  const [back, front] = followLimits(a.follow.z, p.z, site.halfZ);
+  const canvasEdges = (planes, minX, maxX, minZ, maxZ, travel) => planes.map(({ normal: { x, y, z }, constant }) => {
+    // Include the animated charger, its ground shadow, screen shake (±.30 in X/Y),
+    // and, for new positions, up to a frame of enemy movement.
+    const pad = 2.9 * (Math.abs(x) + Math.abs(z)) + Math.max(2.05 * y, -.3 * y)
+      + .30 * (Math.abs(x) + Math.abs(y)) + travel * Math.hypot(x, z);
+    return { x, z, edge: constant + pad - x * (x > 0 ? minX : maxX) - z * (z > 0 ? minZ : maxZ) };
+  });
+  const next = canvasEdges(a.flatsSpawnPlanes, left, right, back, front, 1.5);
+  const last = a.drawnFlatsPlanes && canvasEdges(a.drawnFlatsPlanes,
+    a.drawnFollowX, a.drawnFollowX, a.drawnFollowZ, a.drawnFollowZ, 0);
+  const intersects = (edges, x, z) => edges.every(plane => plane.x * x + plane.z * z + plane.edge >= 0);
+  return (x, z, enemy) => intersects(next, x, z)
+    || Boolean(last && enemy?.drawnX !== undefined && intersects(last, enemy.drawnX, enemy.drawnZ));
+}
+
 const RANGE_FX_TIME = { beam: .19, 'arc-segment': .27, chain: .60, hit: .32,
   dash: .29, burst: .40, frost: .34, shard: .23, mortar: .48, orbital: .43,
   implosion: .43, mine: .38, infection: .49, unstable: .48, rebound: .34, aftershock: .34, relay: .40 };
@@ -2424,18 +2455,6 @@ function fx(kind, x, z, r, x2, z2) {
     fx('arc-segment', ax, az, r, bx, bz);
     fx('arc-segment', bx, bz, r, x2, z2);
     return;
-  }
-  if (sim.site === combatSites.flats) {
-    x = combatX(x);
-    z = combatZ(z);
-    if (Number.isFinite(x2) && Number.isFinite(z2)) {
-      const dx = x2 - x, dz = z2 - z, { halfX, halfZ } = sim.site;
-      const tx = dx ? (Math.sign(dx) * halfX - x) / dx : Infinity;
-      const tz = dz ? (Math.sign(dz) * halfZ - z) / dz : Infinity;
-      const t = Math.min(1, tx, tz);
-      x2 = x + dx * t;
-      z2 = z + dz * t;
-    }
   }
   const effect = a.effects[a.effectCursor++ % a.effects.length];
   const arc = kind === 'arc-segment', beam = kind === 'beam';
@@ -2621,6 +2640,10 @@ function rangeDrawEnemies() {
   }
   bugs = chargers = 0;
   for (const e of sim.enemies) {
+    if (a.followFlats) {
+      e.drawnX = e.x;
+      e.drawnZ = e.z;
+    }
     const set = e.charger ? a.chargers : a.bugs, i = e.charger ? chargers++ : bugs++;
     const t = sim.time * (e.charger ? 12 : 21) + i * 1.89, body = e.charger ? 1.58 : .88;
     pose.position.set(e.x, 0, e.z);
@@ -2720,7 +2743,12 @@ function drawWorld(dt) {
         .032 + i % 6 * .009, i % 4 ? a.tint.cold : a.tint.helio, Math.sin(cycle * Math.PI) * .47);
     }
   } else {
-    if (a.followFlats) flatsFollow(dt);
+    if (a.followFlats) {
+      flatsFollow(dt);
+      a.drawnFlatsPlanes = a.flatsSpawnPlanes;
+      a.drawnFollowX = a.follow.x;
+      a.drawnFollowZ = a.follow.z;
+    }
     const p = sim.p, rig = a.rig, reset = sim.time < (a.lastSimTime ?? 0);
     if (reset) {
       for (const e of a.effects) e.mesh.visible = false;
@@ -2789,6 +2817,7 @@ const combatSites = {
   ] },
 };
 const flatsPad = { halfLength: 1.3, halfWidth: .85, duration: .4, speed: 1.85 };
+const flatsLocalEntryReach = 32, flatsMaxEntryReach = 512;
 const fieldModCatalog = {
   universal: [
     { id: 'dash-arc', name: 'Live Egress', detail: 'Starting a dash shocks and ignites up to two nearby enemies.',
@@ -2856,6 +2885,9 @@ const combatDist2 = (x, z, xx, zz) => (x - xx) ** 2 + (z - zz) ** 2;
 const combatClamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
 const combatX = x => combatClamp(x, sim.site.halfX);
 const combatZ = z => combatClamp(z, sim.site.halfZ);
+// Only the rig is contained by the Flats boundary; the Range still bounds combat.
+const combatFieldX = x => sim.site === combatSites.flats ? x : combatX(x);
+const combatFieldZ = z => sim.site === combatSites.flats ? z : combatZ(z);
 const combatHasMod = id => fieldMods.some(mod => mod.id === id);
 
 function resetCombat(site = 'range') {
@@ -2941,41 +2973,108 @@ function combatAddEnemy(wave, x, z, flank, bending = false, bendX = 0, bendZ = 0
   });
 }
 
-function combatSpawnFlats(wave) {
+function combatFlatsEntry({ dx, dz }, isOnscreen, extended = false) {
+  const { p } = sim;
+  let near = extended ? flatsLocalEntryReach : 9;
+  let far = extended ? flatsLocalEntryReach * 2 : flatsLocalEntryReach - .1;
+  const point = distance => ({ x: p.x + dx * distance, z: p.z + dz * distance, distance });
+  const hidden = ({ x, z }) => !isOnscreen(x, z);
+  const close = point(near);
+  if (hidden(close)) return close;
+  let entry = point(far);
+  while (!hidden(entry)) {
+    if (!extended || far >= flatsMaxEntryReach) return null;
+    near = far;
+    far *= 2;
+    entry = point(far);
+  }
+  // Locate the edge rather than spawning at the outer end of the search.
+  while (far - near > .25) {
+    const middle = point((near + far) / 2);
+    if (hidden(middle)) {
+      entry = middle;
+      far = middle.distance;
+    } else near = middle.distance;
+  }
+  return entry;
+}
+
+function combatSpawnFlats(wave, isOnscreen = () => false) {
   const { p, site: { halfX, halfZ }, enemies } = sim;
-  const nearEdge = Math.min(halfX - Math.abs(p.x), halfZ - Math.abs(p.z)) < 5;
-  const size = wave.pack + (nearEdge ? wave.flankExtras : 0);
-  // Free distant slots rather than letting enemies left behind shut down reinforcements.
-  // An armed enemy keeps its slot until its fuse resolves. Recycling never counts as a defeat.
-  const distant = [];
-  for (let i = enemies.length - 1; i >= 0; i--) {
-    const e = enemies[i], d2 = combatDist2(e.x, e.z, p.x, p.z);
-    if (!e.fuse && e.hp > 0 && d2 > 28 ** 2) enemies.splice(i, 1);
-    else if (!e.fuse && e.hp > 0 && d2 > 18 ** 2) distant.push({ e, d2 });
+  const nearX = halfX - Math.abs(p.x) < 5, nearZ = halfZ - Math.abs(p.z) < 5;
+  const size = wave.pack + (nearX || nearZ ? wave.flankExtras : 0);
+  const offset = (random() - .5) * Math.PI / 8;
+  const rays = Array.from({ length: 16 }, (_, i) => {
+    const angle = offset + i * Math.PI / 8;
+    const dx = Math.sin(angle), dz = Math.cos(angle);
+    const outX = nearX ? dx * Math.sign(p.x) : 0, outZ = nearZ ? dz * Math.sign(p.z) : 0;
+    // An angled approach can enter across one wall without coming from behind the other.
+    const lane = outX > Math.max(0, outZ) + .35 ? 'x' : outZ > Math.max(0, outX) + .35 ? 'z' : null;
+    return { dx, dz, lane, entry: combatFlatsEntry({ dx, dz }, isOnscreen) };
+  });
+  const entries = rays.flatMap(({ entry }) => entry ? [entry] : []);
+  if (!entries.length) for (const ray of rays) {
+    ray.entry = combatFlatsEntry(ray, isOnscreen, true);
+    if (ray.entry) entries.push(ray.entry);
   }
+  if (!entries.length) return;
+
+  // Reserve a distinct outside approach for each nearby wall. A wide view can
+  // need a longer entry in one lane even when there are local entries elsewhere.
+  const flanks = [];
+  for (const lane of ['x', 'z']) {
+    const candidates = rays.filter(ray => ray.lane === lane);
+    const local = candidates.flatMap(({ entry }) => entry ? [entry] : []);
+    const options = local.length || !nearX || !nearZ ? local
+      : candidates.map(ray => combatFlatsEntry(ray, isOnscreen, true)).filter(Boolean);
+    if (options.length) flanks.push(options.reduce((best, option) => option.distance < best.distance ? option : best));
+  }
+  if (flanks.length === 2 && random() < .5) flanks.reverse();
+
+  // Only make room for a pack that can actually enter. Keep visible enemies and armed
+  // hosts, and recycle the farthest eligible enemies first without awarding defeats.
+  let recyclable = [];
   if (enemies.length + size > 100) {
-    distant.sort((a, b) => b.d2 - a.d2);
-    for (const { e } of distant.slice(0, enemies.length + size - 100)) enemies.splice(enemies.indexOf(e), 1);
+    recyclable = enemies.filter(e => !e.fuse && e.hp > 0 && !isOnscreen(e.x, e.z, e))
+      .sort((a, b) => combatDist2(a.x, a.z, p.x, p.z) - combatDist2(b.x, b.z, p.x, p.z));
   }
-  let heading;
-  for (let i = 0; i < size && enemies.length < 100; i++) {
-    // Cluster packs, and put some pressure ahead of the player as they cross the Flats.
-    if (i % 3 === 0) heading = p.angle + (random() - .5) * Math.PI * (i ? 2 : 1.2);
-    const side = (random() - .5) * .36, reach = 9 + random() * 5;
-    let angle = heading + side;
-    // Rotate the ring inward at edges, never shorten it by clamping onto the player.
-    for (let turn = 0; turn < 8; turn++, angle += Math.PI / 4) {
-      const x = p.x + Math.sin(angle) * reach, z = p.z + Math.cos(angle) * reach;
-      if (Math.abs(x) <= halfX && Math.abs(z) <= halfZ) {
-        combatAddEnemy(wave, x, z, i >= wave.pack);
+  const headingBias = entries.some(entry => entry.distance <= flatsLocalEntryReach) ? 13 : 6;
+  let packEntry;
+  for (let i = 0; i < size; i++) {
+    if (enemies.length >= 100) {
+      if (!recyclable.length) break;
+      enemies.splice(enemies.indexOf(recyclable.pop()), 1);
+    }
+    const packIndex = i - flanks.length;
+    if (packIndex >= 0 && packIndex % 3 === 0) {
+      // Prefer nearby entries, with a bias toward the player's direction of travel.
+      const heading = p.angle + (random() - .5) * Math.PI * (packIndex ? 2 : .85);
+      const dx = Math.sin(heading), dz = Math.cos(heading);
+      const cost = ({ x, z, distance }) => distance - headingBias * ((x - p.x) * dx + (z - p.z) * dz) / distance;
+      packEntry = entries.reduce((best, candidate) => cost(candidate) < cost(best) ? candidate : best);
+    }
+    const entry = flanks[i] ?? packEntry;
+    let { x, z } = entry;
+    const reach = entry.distance <= flatsLocalEntryReach ? flatsLocalEntryReach : entry.distance + 2;
+    for (let j = 0; j < 6; j++) {
+      const xx = entry.x + (random() - .5) * 3, zz = entry.z + (random() - .5) * 3;
+      const d2 = combatDist2(xx, zz, p.x, p.z);
+      if (d2 >= 7 ** 2 && d2 <= reach ** 2 && !isOnscreen(xx, zz)) {
+        x = xx;
+        z = zz;
         break;
       }
     }
+    combatAddEnemy(wave, x, z, i >= wave.pack);
   }
 }
 
-function combatSpawn(wave) {
-  if (sim.site === combatSites.flats) return combatSpawnFlats(wave);
+function combatSpawn(wave, isOnscreen) {
+  if (sim.site === combatSites.flats) {
+    // The standalone combat rules can run without a renderer.
+    const view = isOnscreen ?? (typeof flatsSpawnView === 'function' ? flatsSpawnView() : undefined);
+    return combatSpawnFlats(wave, view);
+  }
   const p = sim.p;
   const width = 31.6, depth = 17.6, rim = 2 * (width + depth);
   const px = combatClamp(p.x, width / 2), pz = combatClamp(p.z, depth / 2);
@@ -3027,7 +3126,7 @@ function combatZone(kind, x, z, r, life, auxiliary = false) {
     if (oldest < 0) return null;
     sim.zones.splice(oldest, 1);
   }
-  const zone = { kind, x: combatX(x), z: combatZ(z), r, life, max: life, auxiliary };
+  const zone = { kind, x: combatFieldX(x), z: combatFieldZ(z), r, life, max: life, auxiliary };
   sim.zones.push(zone);
   return zone;
 }
@@ -3088,8 +3187,8 @@ function combatLayTrail() {
     combatFootprint(x, z, 1.65, 3.2);
     if (flares && ++trail.footprints % 3 === 0) {
       const side = trail.footprints % 2 ? 1 : -1;
-      const fxX = combatX(x + dz / distance * side * 1.9);
-      const fxZ = combatZ(z - dx / distance * side * 1.9);
+      const fxX = combatFieldX(x + dz / distance * side * 1.9);
+      const fxZ = combatFieldZ(z - dx / distance * side * 1.9);
       combatFootprint(fxX, fxZ, 1.3, 2.0);
       fx('chain', fxX, fxZ, 1.3);
       sound(140, 0.08, 'triangle', 78, 0.055);
@@ -3376,8 +3475,8 @@ function combatGroundAim(target, mode, range, delay = 0.25, leadLimit = 2) {
   const p = sim.p, vx = target.vx ?? 0, vz = target.vz ?? 0;
   // Predict from the last measured velocity, but bound the lead if a charger changes course.
   const lead = Math.min(delay, leadLimit / Math.hypot(vx, vz));
-  const dx = combatX(target.x + vx * lead) - p.x;
-  const dz = combatZ(target.z + vz * lead) - p.z;
+  const dx = combatFieldX(target.x + vx * lead) - p.x;
+  const dz = combatFieldZ(target.z + vz * lead) - p.z;
   const scale = Math.min(1, range / Math.hypot(dx, dz));
   return { x: p.x + dx * scale, z: p.z + dz * scale };
 }
@@ -3410,7 +3509,7 @@ function combatScheduleStrike(kind, x, z, delay, r, damage, extra = {}) {
   // Rebounds use no launch slots. Each enemy can schedule one on death, and it
   // is removed after 0.38s, bounding pending rebounds by defeats in that window.
   if (kind !== 'rebound' && !combatStrikeRoom(1)) return null;
-  const strike = { kind, x: combatX(x), z: combatZ(z), r, damage,
+  const strike = { kind, x: combatFieldX(x), z: combatFieldZ(z), r, damage,
     start: sim.time, at: sim.time + delay, ...extra };
   sim.strikes.push(strike);
   return strike;
@@ -3460,7 +3559,7 @@ function combatDroneCount() {
 function combatDronePosition(index, count) {
   const angle = sim.time * 2.7 + index * Math.PI * 2 / count;
   const x = sim.p.x + Math.cos(angle) * 2.15, z = sim.p.z + Math.sin(angle) * 2.15;
-  return sim.site === combatSites.flats ? { x: combatX(x), z: combatZ(z), angle } : { x, z, angle };
+  return { x, z, angle };
 }
 
 function combatPrimary(target, mode) {
@@ -3690,7 +3789,7 @@ function combatMoveEnemies(dt, wave) {
       const pull = (zone.auxiliary ? 4.6 : 8.1) / Math.max(0.85, Math.sqrt(d2));
       vx = vx * scale + dx * pull; vz = vz * scale + dz * pull;
     }
-    const x = combatX(e.x + vx * dt), z = combatZ(e.z + vz * dt);
+    const x = combatFieldX(e.x + vx * dt), z = combatFieldZ(e.z + vz * dt);
     e.vx = dt > 0 ? (x - e.x) / dt : 0;
     e.vz = dt > 0 ? (z - e.z) / dt : 0;
     e.x = x;
@@ -3901,8 +4000,8 @@ function stepCombat(dt) {
     zone.life -= dt;
     if (zone.life <= 0) lastExpired = i;
     else if (zone.vx || zone.vz) {
-      zone.x = combatX(zone.x + zone.vx * dt);
-      zone.z = combatZ(zone.z + zone.vz * dt);
+      zone.x = combatFieldX(zone.x + zone.vx * dt);
+      zone.z = combatFieldZ(zone.z + zone.vz * dt);
     }
   }
   // Age all wells before resolving expiry hits so simultaneous expirations do not count.
