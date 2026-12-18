@@ -9,3 +9,5 @@ Keep this list in priority order and update it as decisions land. The [design br
 **Research Dept direction:** Eight disciplines (Gravity, Thermal, Electrical, Cryogenics, Chemistry, Ballistics, Demolition, and Mobility) each have two cumulative discoveries. Four cross-discipline protocols require successful extraction to unlock; equip one at a time. Cascade stays separate. Failed runs still contribute research progress.
 
 **Research pacing:** Keep the current early thresholds: Cascade 125, Gravity 100, Thermal 60, and Electrical 75. Review higher targets individually after player feedback. Preserve earned unlocks, partial totals, and equipment.
+
+**Enemy expansion:** Start with Artillery, Shepherd, Splitter, and Broodmother. Use threat budgets and telegraphed wave events at both Test Range 07 and Relay Flats. Make standing still risky from Wave 1, and raise difficulty through enemy composition rather than HP inflation. Defer elite mutations and bosses until after balance playtesting.

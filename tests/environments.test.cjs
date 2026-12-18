@@ -246,8 +246,10 @@ test('an offscreen Relay Flats enemy moves across the player wall without snappi
   game.place(point.x, point.z);
   const isOnscreen = followedFlatsView(flatsViews[0], point, bounds);
   game.spawn(isOnscreen, 2);
-  const enemy = game.run('sim.enemies').find(e => outsideDistance(e, bounds) > 2 && !isOnscreen(e.x, e.z));
-  assert.ok(enemy, 'Expected an offscreen enemy in the exterior approach');
+  const enemy = game.run('sim.enemies').find(e =>
+    (!e.kind || e.kind === 'normal' || e.kind === 'charger') &&
+    outsideDistance(e, bounds) > 2 && !isOnscreen(e.x, e.z));
+  assert.ok(enemy, 'Expected an offscreen pursuer in the exterior approach');
   game.run('enemy => sim.enemies.splice(0, sim.enemies.length, enemy)')(enemy);
   const step = game.run('() => combatMoveEnemies(dt, combatWaves[2])');
   const distance = () => Math.hypot(enemy.x - point.x, enemy.z - point.z);
@@ -334,8 +336,9 @@ test('restarting the Flats resets combat; omitting the site always restores Test
   game.reset();
   assert.deepEqual(game.position(), { x: 0, z: 0 });
   game.spawn(() => true);
-  assert.deepEqual(game.value('sim.enemies.map(({ x, z }) => [x, z])'),
-    [[0, -8.8], [0, -8.8], [0, -8.8]], 'The stock seeded edge spawn is unchanged');
+  const entries = game.value('sim.enemies.map(({ x, z }) => [x, z])');
+  assert.ok(entries.length > 0, 'The default site can still spawn reinforcements');
+  assert.deepEqual(entries[0], [0, -8.8], 'The stock seeded edge entry is unchanged');
   assert.deepEqual(game.corner('right', 'down'), legacyEdge);
   assert.deepEqual(game.corner('left', 'up'), { x: -legacyEdge.x, z: -legacyEdge.z });
 });

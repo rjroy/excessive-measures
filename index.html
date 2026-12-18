@@ -32,6 +32,13 @@
   .health-slots .full { background: var(--accent); }
   #hud-hp[data-low="true"] { color: var(--red); }
   #hud-dash[data-ready="true"] { color: var(--accent); }
+  #hud-threats {
+    grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center;
+    gap: .16rem .8rem; min-height: calc(1.2em + .36rem + 1px); padding: .18rem .55rem;
+    border-top: 1px solid var(--rule); color: var(--foreground);
+    font-size: clamp(.67rem, 1.7vw, .86rem); line-height: 1.2; text-align: right;
+  }
+  #hud-artillery { color: var(--gold-text); font-weight: 900; }
   .screen { position: fixed; inset: 0; display: none; place-items: center; text-align: center; pointer-events: none; background: color-mix(in srgb, var(--background) 45%, transparent); }
   .screen.show, .screen.lab-modal-backdrop { display: grid; }
   .screen > div {
@@ -579,6 +586,10 @@
   <div class="readout"><span class="label">Wave ends</span><strong id="hud-time"></strong></div>
   <div class="readout"><span class="label">Chains</span><strong id="hud-chains">0</strong></div>
   <div class="readout"><span class="label">Dash</span><strong id="hud-dash">Ready</strong></div>
+  <div id="hud-threats">
+    <span id="hud-encounter" hidden><b id="hud-event" role="status"></b> <span id="hud-event-clock" aria-hidden="true"></span></span>
+    <span id="hud-artillery" hidden><b role="status" id="hud-shell"></b> <span id="hud-shell-clock" aria-hidden="true"></span></span>
+  </div>
 </div>
 
 <div id="title" class="screen show"><div class="lab">
@@ -741,6 +752,8 @@
   <p>At the bench, choose delivery, payload, defeat reaction and targeting. Save the build as a named prototype. Tab moves between controls; arrow keys change a focused component.</p>
   <p id="parts-help"></p>
   <p>Attacks aim automatically. Both presets use Proximity: the nearest enemy by default, but wells seek clusters and fire pools can follow them. Other targeting systems are in the Parts catalog.</p>
+  <p><strong>Enemy field guide:</strong> Artillery tripods lock in a shell target. Walk beyond the solid outline before the inner disk closes; friendly strikes have dotted rims. Tall Shepherds carry raised plates, and matching side plates mark the allies they shield. Their aura doesn't protect them. Twin-shell Splitters release two mites on defeat. Broad Broodmothers open their pods for a few releases. Mites grant no kill credit or defeat reaction.</p>
+  <p><strong>Encounter warnings:</strong> Stampede sends chargers, Encirclement brings enemies from separate approaches, Breeding Season sends more Splitters and Broodmothers, and Barrage sends more batteries. The HUD warns before each event and shows time remaining.</p>
   <p>Fire trail leaves fire behind you and makes gravity wells ignite enemies on collapse. Both presets use fire pools and death blasts.</p>
   <p>Payloads mark enemies with fire, frost, acid, electricity or a timed charge. Defeating a marked enemy triggers your fitted reaction. Kills caused directly by defeat reactions count as chain kills.</p>
   <p>Cryo Fan replaces ignition with chill, including from Cascade and Contact Combustion. Chilled enemies move slower. Chill alone does not count for Thermal research. Residual Voltage can discharge lightning when an enemy thaws.</p>
@@ -2246,6 +2259,56 @@ function rangeCritter(charger) {
   return [body, ...tripods].map(group => rangeBake(group).children.map(mesh => [mesh.geometry, mesh.material]));
 }
 
+function rangeEnemyModel(kind) {
+  const m = rangeArt.mat, body = new THREE.Group(), sides = [new THREE.Group(), new THREE.Group()];
+  const part = (mat, size, pos, shape = 'bevel', angles) => rangePart(body, mat, size, pos, shape, angles);
+  if (kind === 'artillery') {
+    part(m.joint, [.97, .42, .91], [0, .43, -.12]);
+    rangeRod(body, m.shell, [0, .57, -.56], [0, 1.47, .48], .51);
+    rangeRod(body, m.claw, [0, 1.23, .20], [0, 1.52, .54], .64);
+    part(m.black, [.40, .17, .40], [0, 1.53, .56], 'piston', [.86, 0, 0]);
+    part(m.amber, [.49, .13, .21], [0, .66, .34]);
+    for (const [x, z] of [[-.91, .52], [.91, .52], [0, -.98]]) {
+      rangeRod(body, m.trim, [0, .51, -.12], [x, .10, z], .21);
+      part(m.shell, [.32, .16, .38], [x, .08, z]);
+    }
+  } else if (kind === 'shepherd') {
+    part(m.chitin, [.90, .53, 1.13], [0, .43, -.09]);
+    rangeGuardPlates(body, .62, 1.06);
+    const crook = [[0, .57, -.32], [0, 1.60, -.39], [0, 1.83, -.04], [0, 1.72, .37], [0, 1.39, .40]];
+    for (let i = 1; i < crook.length; i++) rangeRod(body, m.plate, crook[i - 1], crook[i], .20);
+    part(m.bright, [.21, .33, .25], [0, 1.45, .38], 'gem');
+  } else if (kind === 'broodmother') {
+    part(m.goreless, [1.66, .38, 1.60], [0, .37, -.15]);
+    part(m.amber, [.26, .22, 1.14], [0, .52, -.16], 'gem');
+    for (const [i, s] of [-1, 1].entries()) for (const z of [-.55, .14]) {
+      rangePart(sides[i], m.hide, [.74, .48, .80], [s * .44, .56, z], 'orb');
+      rangePart(sides[i], m.shell, [.68, .20, .70], [s * .46, .75, z], 'gem');
+    }
+  } else {
+    const split = kind === 'splitter';
+    if (split) part(m.goreless, [.68, .38, .99], [0, .39, 0]);
+    for (const x of split ? [-.41, .41] : [0]) {
+      part(m.chitin, [.70, .50, 1.00], [x, .46, 0], 'orb');
+      part(m.carapace, [.75, .32, .78], [x, .59, -.15], 'gem');
+      part(m.violet, [.18, .10, .17], [x, .49, .48], 'orb');
+    }
+  }
+  if (kind !== 'artillery') for (const [i, s] of [-1, 1].entries()) {
+    const wide = kind === 'broodmother' || kind === 'splitter' ? .93 : .62;
+    for (const z of [-.42, .28]) rangeRod(sides[i], m.trim, [s * .22, .40, z], [s * wide, .07, z + .16], .17, 'spike');
+  }
+  return [body, ...sides].map(group => rangeBake(group).children.map(mesh => [mesh.geometry, mesh.material]));
+}
+
+function rangeGuardPlates(group, x, y) {
+  const m = rangeArt.mat;
+  for (const s of [-1, 1]) {
+    rangePart(group, m.cyan, [.21, .40, .72], [s * x, y, 0], 'bevel', [0, s * .15, s * .25]);
+    rangePart(group, m.lamp, [.14, .12, .60], [s * (x + .06), y + .13, 0], 'bevel');
+  }
+}
+
 function rangeInstances(prefab, capacity) {
   return prefab.map(parts => parts.map(([geometry, material]) => {
     const mesh = new THREE.InstancedMesh(geometry, material, capacity);
@@ -2354,11 +2417,23 @@ const rangeFxFrag = `
       float rim=band(r,.9,.046)*step(.30,fract(a*.9549+t*1.5));
       alpha=(body*.92+pin+rim*.64)*life;
       white=pin;
-    }else{
+    }else if(mode<12.5){
       float shell=band(r,.89-.79*t,.12), core=exp(-r*13.)*t;
       float spokes=pow(.5+.5*cos(a*8.+seed),7.);
       alpha=(shell*(.80+spokes)+core)*edge*life;
       white=shell*.58+core;
+    }else{
+      // The solid line at r=.90 is the actual damage edge. The inner disk counts down.
+      float rim=band(r,.90,.026), border=band(r,.90,.071);
+      float front=.85*(1.-t);
+      float clock=band(r,front,.027)*(1.-smoothstep(.94,1.,t));
+      float disk=(1.-smoothstep(front-.012,front+.012,r))*.36;
+      float teeth=step(.87,cos(8.*a))*step(.74,r)*(1.-smoothstep(.87,.90,r));
+      vec3 ink=mix(tint,hot,max(rim*.93,clock*.58));
+      gl_FragColor=vec4(mix(ink*.06,ink,clamp(rim+max(clock,disk)+teeth,0.,1.)),
+        max(border*.94,max(disk,clock*.81+teeth*.77)));
+      #include <colorspace_fragment>
+      return;
     }
     gl_FragColor=vec4(mix(tint,hot,clamp(white,0.,1.)),clamp(alpha,0.,1.));
     #include <colorspace_fragment>
@@ -2536,18 +2611,24 @@ function buildWorld() {
   a.arena.add(a.rig.root);
   a.stage.add(a.hero.root);
   a.ordnance = [];
+  a.artilleryTell = rangeEffect(a.arena, 13, a.tint.red);
+  a.artilleryTell.position.y = .079;
+  a.artilleryTell.renderOrder = 4;
+  a.artilleryTell.material.blending = THREE.NormalBlending;
+  a.artilleryTell.visible = false;
   a.drones = rangeDroneModels(a.arena);
   scene.add(a.arena, a.stage);
-  a.bugGeo = rangeCritter(false);
-  a.chargerGeo = rangeCritter(true);
   const shadowMat = new THREE.MeshBasicMaterial({
     color: a.tint.base, map: a.soft, opacity: .64, depthWrite: false, transparent: true,
   });
-  for (const creature of [a.bugGeo, a.chargerGeo]) creature.push([[a.geo.plane, shadowMat]]);
-  a.bugCap = 160;
-  a.chargerCap = 48;
-  a.bugs = rangeInstances(a.bugGeo, a.bugCap);
-  a.chargers = rangeInstances(a.chargerGeo, a.chargerCap);
+  a.creatures = Object.fromEntries(Object.keys(combatKinds).map(kind => {
+    const prefab = kind === 'normal' || kind === 'charger' ? rangeCritter(kind === 'charger') : rangeEnemyModel(kind);
+    prefab.push([[a.geo.plane, shadowMat]]);
+    return [kind, { set: rangeInstances(prefab, combatEnemyLimit), count: 0 }];
+  }));
+  const guard = new THREE.Group();
+  rangeGuardPlates(guard, 1.14, .44);
+  a.guard = rangeInstances([rangeBake(guard).children.map(mesh => [mesh.geometry, mesh.material])], combatEnemyLimit)[0];
   a.enemyPose = new THREE.Object3D();
   a.enemyFoot = new THREE.Object3D();
   a.enemyJoint = new THREE.Matrix4();
@@ -2675,11 +2756,11 @@ function flatsSpawnView() {
 const RANGE_FX_TIME = { beam: .19, 'arc-segment': .27, chain: .60, hit: .32,
   dash: .29, burst: .40, frost: .34, shard: .23, mortar: .48, orbital: .43,
   implosion: .43, mine: .38, infection: .49, unstable: .48, rebound: .34, aftershock: .34, relay: .40,
-  'research-beam': .29, notice: .47, 'second-notice': .40, fallout: .51, rebate: .38 };
+  'research-beam': .29, notice: .47, 'second-notice': .40, fallout: .51, rebate: .38, artillery: .42, hatch: .48 };
 const RANGE_ARSENAL_TINT = {
   mortar: 'kinetic', orbital: 'orbital', unstable: 'red', aftershock: 'red', 'fuse-shot': 'red',
   mine: 'kinetic', implosion: 'violet', rebound: 'violet', 'acid-shot': 'acid', infection: 'infection', relay: 'hazard',
-  notice: 'kinetic', 'second-notice': 'orbital', fallout: 'acid', rebate: 'kinetic',
+  notice: 'kinetic', 'second-notice': 'orbital', fallout: 'acid', rebate: 'kinetic', artillery: 'red', hatch: 'violet',
 };
 const RANGE_SPLINTER_TINT = rangeTone('magenta', .65, .72);
 
@@ -2834,6 +2915,7 @@ function rangeDrawOrdnance() {
     rangeSpark(x, model.position.y, z, .27, a.tint.cold, .71, 1);
   }
   let count = 0;
+  a.artilleryTell.visible = false;
   function marker(x, z, radius, mode, color, progress, alpha) {
     const v = a.ordnance[count] ?? (a.ordnance[count] = rangeEffect(a.arena, mode, color));
     count++;
@@ -2861,6 +2943,14 @@ function rangeDrawOrdnance() {
   for (const strike of sim.strikes) {
     const { kind, x, z, r, start, at, fromX, fromZ } = strike;
     const t = rangeClamp((sim.time - start) / (at - start));
+    if (kind === 'artillery') {
+      const tell = a.artilleryTell;
+      tell.visible = true;
+      tell.position.set(x, .079, z);
+      tell.scale.setScalar(2 * r / .90);
+      tell.material.uniforms.t.value = t;
+      continue;
+    }
     const color = a.tint[RANGE_ARSENAL_TINT[kind]], alpha = .58 + .42 * t;
     marker(x, z, r, 10, color, t, alpha);
     if (kind === 'mortar') {
@@ -2884,35 +2974,33 @@ function rangeDrawOrdnance() {
 
 function rangeDrawEnemies() {
   const a = rangeArt, { enemyPose: pose, enemyFoot: foot, enemyJoint: combined } = a;
-  let bugs = 0, chargers = 0, warnings = 0;
-  for (const e of sim.enemies) e.charger ? chargers++ : bugs++;
-  for (const [count, cap, name, geo] of [[bugs, 'bugCap', 'bugs', 'bugGeo'], [chargers, 'chargerCap', 'chargers', 'chargerGeo']]) {
-    if (count <= a[cap]) continue;
-    for (const part of a[name]) for (const mesh of part) { mesh.removeFromParent(); mesh.dispose(); }
-    a[name] = rangeInstances(a[geo], a[cap] = Math.ceil(count * 1.5));
-  }
-  bugs = chargers = 0;
+  let guards = 0, warnings = 0;
+  for (const model of Object.values(a.creatures)) model.count = 0;
   for (const e of sim.enemies) {
     if (a.followFlats) {
       e.drawnX = e.x;
       e.drawnZ = e.z;
     }
-    const set = e.charger ? a.chargers : a.bugs, i = e.charger ? chargers++ : bugs++;
-    const t = sim.time * (e.charger ? 12 : 21) + i * 1.89, body = e.charger ? 1.58 : .88;
+    const kind = e.kind ?? (e.charger ? 'charger' : 'normal');
+    const model = a.creatures[kind], { set } = model, i = model.count++;
+    const t = sim.time * (e.charger ? 12 : 21) + i * 1.89;
+    const body = e.charger ? 1.58 : kind === 'mite' ? .64 : kind === 'normal' ? .88 : 1;
+    const emerge = kind === 'mite' ? rangeClamp((sim.time - e.bornAt) / combatBirthTime) : 1;
+    const hatch = kind === 'broodmother' ? rangeClamp(1 - (sim.time - (e.hatchedAt ?? -Infinity)) / .62) : 0;
     pose.position.set(e.x, 0, e.z);
     pose.rotation.set(0, e.angle, 0);
-    pose.scale.setScalar(body);
+    pose.scale.setScalar(body * (.68 + .32 * emerge));
     pose.updateMatrix();
     foot.scale.set(1, 1, 1);
-    foot.position.set(0, 0, 0);
-    foot.position.y = Math.cos(t * 2) * .040 + .05;
-    foot.rotation.set(Math.sin(t * 2) * .048, 0, Math.cos(t) * .052);
+    foot.position.set(0, kind === 'artillery' ? 0 : Math.cos(t * 2) * .040 + .05, 0);
+    foot.rotation.set(kind === 'artillery' ? 0 : Math.sin(t * 2) * .048, 0, kind === 'artillery' ? 0 : Math.cos(t) * .052);
     foot.updateMatrix();
     combined.multiplyMatrices(pose.matrix, foot.matrix);
     for (const mesh of set[0]) mesh.setMatrixAt(i, combined);
     for (let j = 0; j < 2; j++) {
-      foot.position.y = .030 + .038 * Math.sin(t + j * Math.PI);
-      foot.rotation.set(Math.cos(t + j * Math.PI) * .19, Math.sin(t + j * Math.PI) * .11, 0);
+      const side = j ? 1 : -1;
+      foot.position.set(hatch * side * .23, .030 + .038 * Math.sin(t + j * Math.PI), 0);
+      foot.rotation.set(Math.cos(t + j * Math.PI) * .19, Math.sin(t + j * Math.PI) * .11, side * hatch * .32);
       foot.updateMatrix();
       combined.multiplyMatrices(pose.matrix, foot.matrix);
       for (const mesh of set[j + 1]) mesh.setMatrixAt(i, combined);
@@ -2923,6 +3011,10 @@ function rangeDrawEnemies() {
     foot.updateMatrix();
     combined.multiplyMatrices(pose.matrix, foot.matrix);
     set[3][0].setMatrixAt(i, combined);
+    if (combatProtected(e)) {
+      for (const mesh of a.guard) mesh.setMatrixAt(guards, pose.matrix);
+      guards++;
+    }
     if (e.warning) {
       const mesh = a.warnings[warnings] ?? (a.warnings[warnings] = rangeEffect(a.arena, 3, a.tint.hazard));
       warnings++;
@@ -2964,9 +3056,11 @@ function rangeDrawEnemies() {
     }
   }
   for (let i = warnings; i < a.warnings.length; i++) a.warnings[i].visible = false;
-  for (const [set, count] of [[a.bugs, bugs], [a.chargers, chargers]]) for (const part of set) for (const mesh of part) {
-    mesh.count = count;
-    mesh.instanceMatrix.needsUpdate = count > 0;
+  for (const { set, count } of [...Object.values(a.creatures), { set: [a.guard], count: guards }]) {
+    for (const part of set) for (const mesh of part) {
+      mesh.count = count;
+      mesh.instanceMatrix.needsUpdate = count > 0;
+    }
   }
 }
 
@@ -3041,19 +3135,37 @@ function drawWorld(dt) {
 }
 
 const combatWaves = [
-  { interval: 0.95, pack: 3, flankExtras: 0, charger: 0.10, chargerHP: 2.65, speed: 3.05 },
-  { interval: 0.77, pack: 4, flankExtras: 2, charger: 0.20, chargerHP: 3.55, speed: 3.55 },
-  { interval: 0.65, pack: 5, flankExtras: 4, charger: 0.27, chargerHP: 4.65, speed: 4.05 },
+  { interval: .85, budget: 3, charger: .10, chargerHP: 2.65, speed: 3.05, roster: 0 },
+  { interval: .91, budget: 4, charger: .13, chargerHP: 2.85, speed: 3.20, roster: 1 },
+  { interval: .84, budget: 4, charger: .16, chargerHP: 3.15, speed: 3.38, roster: 2 },
 ];
-const combatLateWaves = Array.from({ length: 8 }, (_, level) => [
-  // Alternate between dense packs, wall flanks, and charger-heavy waves.
-  { interval: 0.58 - 0.021 * level, pack: 7, flankExtras: 4, charger: 0.29 },
-  { interval: 0.56 - 0.018 * level, pack: 6, flankExtras: 7, charger: 0.34 },
-  { interval: 0.62 - 0.017 * level, pack: 6, flankExtras: 5, charger: 0.46 },
+const combatLateWaves = Array.from({ length: 5 }, (_, level) => [
+  { interval: .82, budget: 5, charger: .16 },
+  { interval: .88, budget: 5, charger: .24 },
+  { interval: .92, budget: 6, charger: .18 },
 ].map(profile => ({
-  ...profile, charger: profile.charger + 0.02 * level,
-  chargerHP: 4.9 + 0.34 * level, speed: 4.2 + 0.16 * level,
+  ...profile, interval: profile.interval - .025 * level,
+  chargerHP: 3.3, speed: 3.5 + .10 * level, roster: 2,
 })));
+const combatKinds = {
+  normal: { cost: 1, hp: 1.05, pace: 1 },
+  charger: { cost: 2, pace: .86 },
+  artillery: { cost: 3, hp: 2.1, pace: .65 },
+  shepherd: { cost: 2, hp: 1.35, pace: .83 },
+  splitter: { cost: 2, hp: 1.3, pace: .92 },
+  broodmother: { cost: 3, hp: 1.95, pace: .71 },
+  mite: { hp: .44, pace: 1.22 },
+};
+const combatEvents = {
+  stampede: { name: 'Stampede', start: 29, end: 40 },
+  encirclement: { name: 'Encirclement', start: 27, end: 39 },
+  'breeding-season': { name: 'Breeding Season', start: 34, end: 45 },
+  barrage: { name: 'Barrage', start: 26, end: 39 },
+};
+const combatEventOrder = Object.keys(combatEvents);
+const combatEnemyLimit = 100;
+const combatAuraRadius = 3.6;
+const combatBirthTime = .42;
 const flatsLandmarks = [
   { name: '01 MAST', x: 21, z: -6 },
   { name: '02 DRUMS', x: -3, z: -23 },
@@ -3216,6 +3328,7 @@ const sim = {
 const observations = { gravity: 0, thermal: 0, electrical: 0, cryo: 0, chemical: 0,
   kinetic: 0, demolition: 0, mobility: 0 };
 const combat = { spawn: 0, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false,
+  event: null, artilleryReady: 0,
   tuning: combatWaves[0], offerEntropy: 0, nextSalvage: 0, nextHeat: 0, nextDischarge: 0, droneShot: 0 };
 const combatTrail = { x: 0, z: 0, toNext: 0, footprints: 0 };
 function combatExperimentState() {
@@ -3261,7 +3374,8 @@ function resetCombat(site = 'range') {
   protocolField = combatProtocolState();
   fieldOffer = null;
   Object.assign(combat, { spawn: 0.15, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false,
-    tuning: combatWaves[0], offerEntropy: 0, nextSalvage: 0, nextHeat: 0, nextDischarge: 0, droneShot: 0 });
+    tuning: combatWaves[0], event: null, artilleryReady: 0,
+    offerEntropy: 0, nextSalvage: 0, nextHeat: 0, nextDischarge: 0, droneShot: 0 });
   Object.assign(combatTrail, { x: sim.p.x, z: sim.p.z, toNext: 0, footprints: 0 });
 }
 
@@ -3323,25 +3437,75 @@ function resolveOffer(action) {
   }
   fieldOffer = null;
   const wave = ++combat.wave;
-  const late = wave - combatWaves.length;
-  combat.tuning = combatWaves[wave]
-    ?? combatLateWaves[Math.min(late, combatLateWaves.length - 1)][late % 3];
+  combat.tuning = combatWaveTuning(wave);
+  combat.event = null;
   const pitch = Math.min(550, 220 + 110 * wave);
   sound(pitch, 0.27, 'triangle', pitch + 220, 0.13);
   return true;
 }
 
-function combatAddEnemy(wave, x, z, flank, bending = false, bendX = 0, bendZ = 0) {
-  const charger = sim.time > 5 && random() < (flank ? 0.90 : wave.charger);
+function combatWaveTuning(wave) {
+  const late = wave - combatWaves.length;
+  return combatWaves[wave] ?? combatLateWaves[Math.min(late, combatLateWaves.length - 1)][late % 3];
+}
+
+function combatWaveEvent() {
+  const id = combatEventOrder[combat.wave % combatEventOrder.length];
+  return { id, elapsed: sim.time - combat.wave * fieldWaveSeconds, ...combatEvents[id] };
+}
+
+function combatPack(wave) {
+  let budget = wave.budget;
+  const pack = [], { event } = combat;
+  const elapsed = sim.time % fieldWaveSeconds;
+  const flats = sim.site === combatSites.flats;
+  const buy = kind => {
+    const { cost } = combatKinds[kind];
+    if (cost > budget) return;
+    budget -= cost;
+    pack.push(kind);
+  };
+  // Spend rather than add threats during an event. Ordinary compositions use
+  // the remainder of the same budget, including one basic for a single point.
+  const artillery = !sim.enemies.some(e => e.kind === 'artillery' && e.hp > 0)
+    || (event === 'barrage' && sim.enemies.filter(e => e.kind === 'artillery' && e.hp > 0).length < 2);
+  if (artillery && (event === 'barrage' ||
+      (elapsed >= 5 && (wave.roster === 0 ? elapsed % 6 < 2 : elapsed % (flats ? 11 : 17) < 1.25)))) {
+    buy('artillery');
+  } else if (event === 'breeding-season') {
+    buy(random() < .55 ? 'broodmother' : 'splitter');
+  } else if (event === 'stampede') {
+    buy('charger');
+  } else if (wave.roster >= 1 && elapsed >= 4) {
+    const roll = random();
+    if (roll < .22) buy('splitter');
+    else if (roll < .37) buy('shepherd');
+    else if (roll < (flats ? .57 : .49) && wave.roster >= 2) buy('broodmother');
+  }
+  if (!pack.length && budget >= 2 && elapsed >= 4 && random() < wave.charger) buy('charger');
+  while (budget >= 1) buy('normal');
+  return pack;
+}
+
+function combatAddEnemy(wave, kind, x, z, bending = false, bendX = 0, bendZ = 0) {
+  const charger = kind === 'charger';
+  const profile = combatKinds[kind];
   const chargeCD = 0.45 + random() * 1.2;
   const strideRoll = random();
-  combat.offerEntropy = strideRoll * 4294967296;
-  sim.enemies.push({
-    x, z, angle: Math.atan2(sim.p.x - x, sim.p.z - z), charger, warning: false, burn: 0,
-    hp: charger ? wave.chargerHP : 1.05, phase: 'pursue', timer: 0,
+  if (kind !== 'mite') combat.offerEntropy = strideRoll * 4294967296;
+  const e = {
+    kind, x, z, angle: Math.atan2(sim.p.x - x, sim.p.z - z), charger, warning: false, burn: 0,
+    hp: charger ? wave.chargerHP : profile.hp, phase: 'pursue', timer: 0,
     chargeCD, stride: 0.87 + strideRoll * 0.25, sx: 0, sz: 0, vx: 0, vz: 0,
     bendX, bendZ, bending,
-  });
+  };
+  if (kind === 'broodmother') {
+    e.broods = combat.event === 'breeding-season' ? 3 : 2;
+    e.broodAt = sim.time + 2.6 + strideRoll;
+  }
+  if (kind === 'mite') e.bornAt = sim.time;
+  sim.enemies.push(e);
+  return e;
 }
 
 function combatFlatsEntry({ dx, dz }, isOnscreen, extended = false) {
@@ -3370,10 +3534,10 @@ function combatFlatsEntry({ dx, dz }, isOnscreen, extended = false) {
   return entry;
 }
 
-function combatSpawnFlats(wave, isOnscreen = () => false) {
+function combatSpawnFlats(wave, pack, isOnscreen = () => false) {
   const { p, site: { halfX, halfZ }, enemies } = sim;
   const nearX = halfX - Math.abs(p.x) < 5, nearZ = halfZ - Math.abs(p.z) < 5;
-  const size = wave.pack + (nearX || nearZ ? wave.flankExtras : 0);
+  const size = pack.length;
   const offset = (random() - .5) * Math.PI / 8;
   const rays = Array.from({ length: 16 }, (_, i) => {
     const angle = offset + i * Math.PI / 8;
@@ -3406,22 +3570,26 @@ function combatSpawnFlats(wave, isOnscreen = () => false) {
   // hosts, and recycle the farthest eligible enemies first without awarding defeats.
   let recyclable = [];
   if (enemies.length + size > 100) {
-    recyclable = enemies.filter(e => !e.fuse && e.hp > 0 && !isOnscreen(e.x, e.z, e))
+    recyclable = enemies.filter(e => !e.fuse && !e.fallout && e.kind !== 'mite'
+      && e.hp > 0 && !isOnscreen(e.x, e.z, e))
       .sort((a, b) => combatDist2(a.x, a.z, p.x, p.z) - combatDist2(b.x, b.z, p.x, p.z));
   }
   const headingBias = entries.some(entry => entry.distance <= flatsLocalEntryReach) ? 13 : 6;
   let packEntry;
   for (let i = 0; i < size; i++) {
-    if (enemies.length >= 100) {
+    if (enemies.length >= combatEnemyLimit) {
       if (!recyclable.length) break;
       enemies.splice(enemies.indexOf(recyclable.pop()), 1);
     }
     const packIndex = i - flanks.length;
-    if (packIndex >= 0 && packIndex % 3 === 0) {
+    if (packIndex >= 0 && (packIndex === 0 || combat.event === 'encirclement' && packIndex === 1)) {
       // Prefer nearby entries, with a bias toward the player's direction of travel.
-      const heading = p.angle + (random() - .5) * Math.PI * (packIndex ? 2 : .85);
+      const heading = packIndex
+        ? Math.atan2(p.x - packEntry.x, p.z - packEntry.z)
+        : p.angle + (random() - .5) * Math.PI * .85;
       const dx = Math.sin(heading), dz = Math.cos(heading);
-      const cost = ({ x, z, distance }) => distance - headingBias * ((x - p.x) * dx + (z - p.z) * dz) / distance;
+      const bias = combat.event === 'encirclement' ? 32 : headingBias;
+      const cost = ({ x, z, distance }) => distance - bias * ((x - p.x) * dx + (z - p.z) * dz) / distance;
       packEntry = entries.reduce((best, candidate) => cost(candidate) < cost(best) ? candidate : best);
     }
     const entry = flanks[i] ?? packEntry;
@@ -3436,15 +3604,17 @@ function combatSpawnFlats(wave, isOnscreen = () => false) {
         break;
       }
     }
-    combatAddEnemy(wave, x, z, i >= wave.pack);
+    combatAddEnemy(wave, pack[i], x, z);
   }
 }
 
 function combatSpawn(wave, isOnscreen) {
+  const pack = combatPack(wave);
+  if (!pack.length) return;
   if (sim.site === combatSites.flats) {
     // The standalone combat rules can run without a renderer.
     const view = isOnscreen ?? (typeof flatsSpawnView === 'function' ? flatsSpawnView() : undefined);
-    return combatSpawnFlats(wave, view);
+    return combatSpawnFlats(wave, pack, view);
   }
   const p = sim.p;
   const width = 31.6, depth = 17.6, rim = 2 * (width + depth);
@@ -3453,12 +3623,10 @@ function combatSpawn(wave, isOnscreen) {
   const rimAt = gapX < gapZ
     ? (px > 0 ? width + pz + depth / 2 : rim - pz - depth / 2)
     : (pz < 0 ? px + width / 2 : width + depth + width / 2 - px);
-  const split = Math.min(gapX, gapZ) < 2.8;
-  const size = wave.pack + (split ? wave.flankExtras : 0);
-  const flankCount = split ? size - 3 : 0;
-  for (let i = 0, edge = 0, along = 0; i < size && sim.enemies.length < 100; i++) {
+  const flankCount = Math.min(pack.length, Math.min(gapX, gapZ) < 2.8 || combat.event === 'encirclement' ? 2 : 0);
+  for (let i = 0, escorts = 0, edge = 0, along = 0; i < pack.length && sim.enemies.length < combatEnemyLimit; i++) {
     const flank = i < flankCount;
-    const bending = i < flankCount - 2;
+    const bending = flank && combat.event === 'encirclement';
     let x, z, bendX = 0, bendZ = 0;
     if (flank) {
       // Follow the perimeter in both directions so a corner has two entry lanes.
@@ -3475,8 +3643,12 @@ function combatSpawn(wave, isOnscreen) {
       // Stagger the interior routes between the two wall-following lanes.
       bendX = x * (i < 2 ? 0.69 : 0.85);
       bendZ = z * (i < 2 ? 0.51 : 0.73);
+    } else if (pack[i] === 'artillery') {
+      // Backline batteries are within shell range without starting in point-blank auto-fire.
+      x = (p.x > 0 ? -1 : 1) * width / 2;
+      z = (p.z > 0 ? -1 : 1) * (depth / 2 - random() * 2);
     } else {
-      if ((i - flankCount) % 3 === 0) {
+      if (escorts++ % 3 === 0) {
         edge = Math.floor(random() * 4);
         along = (random() * 2 - 1) * (edge < 2 ? 7 : 14);
       }
@@ -3487,7 +3659,7 @@ function combatSpawn(wave, isOnscreen) {
         else z = -z;
       }
     }
-    combatAddEnemy(wave, x, z, flank, bending, bendX, bendZ);
+    combatAddEnemy(wave, pack[i], x, z, bending, bendX, bendZ);
   }
 }
 
@@ -3502,6 +3674,8 @@ function combatZone(kind, x, z, r, life, auxiliary = false) {
   return zone;
 }
 
+const combatDefeatCredit = e => e.kind !== 'mite';
+
 function combatDamage(e, damage, arc = false, continuous = false) {
   if (e.hp <= 0) return false;
   // Only actual impacts consume a stamp or execute, not per-tick status damage.
@@ -3510,12 +3684,16 @@ function combatDamage(e, damage, arc = false, continuous = false) {
       damage += e.stampedDamage;
       e.stampedUntil = 0;
     }
+  }
+  if (combatProtected(e)) damage *= .7;
+  if (!continuous && fieldMods.length) {
     const blade = combatModStats('guillotine');
     if (blade && (blade.chargers || !e.charger) &&
         e.hp - damage <= blade.threshold * (combatMarked(e) ? blade.marked : 1)) damage = e.hp;
   }
   e.hp -= damage;
   if (e.hp > 0) return false;
+  if (!combatDefeatCredit(e)) return true;
   // Attribute the lethal hit before a later shot or death effect changes the wells.
   if (sim.zones.some(zone => zone.kind === 'gravity' && zone.life > 0 &&
     combatDist2(e.x, e.z, zone.x, zone.z) < zone.r ** 2)) observations.gravity++;
@@ -3525,6 +3703,11 @@ function combatDamage(e, damage, arc = false, continuous = false) {
   if (e.acidUntil > sim.time) observations.chemical++;
   if (kit === 1 || kit === 2 || kit === 5) observations.kinetic++;
   return true;
+}
+
+function combatProtected(e) {
+  return e.kind !== 'shepherd' && sim.enemies.some(ally => ally.kind === 'shepherd' && ally.hp > 0 &&
+    combatDist2(e.x, e.z, ally.x, ally.z) < combatAuraRadius ** 2);
 }
 
 function combatMark(e, cold, duration) {
@@ -3562,7 +3745,7 @@ function combatPulse(x, z, r, damage, profile) {
     if (cold) fx('frost', x, z, 0.25, e.x, e.z);
     if (profile?.shove) combatRepel(e, x, z, profile.shove);
     if (profile?.snare) e.snaredUntil = Math.max(e.snaredUntil ?? 0, sim.time + profile.snare);
-    if (combatDamage(e, damage)) kills++;
+    if (combatDamage(e, damage) && combatDefeatCredit(e)) kills++;
   }
   return kills;
 }
@@ -3666,7 +3849,7 @@ function combatArc(x, z, contacts = 2, source = null, range = 5, damage = 1.1) {
   for (const { e } of targets) {
     fx('arc', x, z, 0.36, e.x, e.z);
     combatMark(e, cold, 1.35);
-    if (combatLightningDamage(e, x, z, damage)) kills++;
+    if (combatLightningDamage(e, x, z, damage) && combatDefeatCredit(e)) kills++;
   }
   return { kills, fired: targets.length > 0 };
 }
@@ -4006,7 +4189,7 @@ function combatGravityFocus(closest) {
 
 function combatStrikeRoom(count) {
   let launched = 0;
-  for (const strike of sim.strikes) if (strike.kind !== 'rebound') launched++;
+  for (const strike of sim.strikes) if (strike.kind !== 'rebound' && strike.kind !== 'artillery') launched++;
   return launched + count <= combatStrikeLimit;
 }
 
@@ -4026,7 +4209,7 @@ function combatBlastAt(x, z, r, damage, mark = false, pull = false) {
     if (e.hp <= 0 || combatDist2(x, z, e.x, e.z) > r ** 2) continue;
     if (pull) combatPull(e, x, z, .68);
     if (mark) combatMark(e, usesCryo(), 1.35);
-    if (combatDamage(e, damage)) kills++;
+    if (combatDamage(e, damage) && combatDefeatCredit(e)) kills++;
   }
   return kills;
 }
@@ -4406,7 +4589,7 @@ function combatProtocolFire(id, p) {
     ? combatAim('strongest', 12, e => !(e.acidUntil > sim.time))
     : id === 'electrical2' ? combatAim('proximity', 8.5, e => e.phase === 'tell')
     : id === 'demolition' || id === 'gravity2' ? combatAim('crowd', 12)
-    : id === 'cryo2' ? combatAim('strongest', 10, e => !e.brittle)
+    : id === 'cryo2' ? combatAim('strongest', 10, e => combatDefeatCredit(e) && !e.brittle)
     : combatAim('proximity', 12);
   if (!target) return false;
   const { x, z } = target;
@@ -4492,6 +4675,19 @@ function combatDecoyAt(e, windup = false) {
   return nearest;
 }
 
+function combatArtillery(wave, target) {
+  if (sim.time < combat.artilleryReady) return;
+  // Lock now, never track the rig after the alarm. Space shells globally,
+  // even if the firing unit is defeated or more than one battery has range.
+  const delay = 1.55;
+  const gap = wave.roster === 0 ? 6.6
+    : combat.event === 'barrage' ? 5.2 : sim.site === combatSites.flats ? 10 : 13;
+  combat.artilleryReady = sim.time + gap;
+  sim.strikes.push({ kind: 'artillery', x: target.x, z: target.z, r: 3.25,
+    start: sim.time, at: sim.time + delay });
+  sound(285, .22, 'triangle', 175, .13);
+}
+
 function combatMoveEnemies(dt, wave) {
   const p = sim.p;
   const cold = usesCryo();
@@ -4541,11 +4737,16 @@ function combatMoveEnemies(dt, wave) {
       const decoy = combatDecoyAt(e, true);
       if (decoy) e.angle = Math.atan2(decoy.x - e.x, decoy.z - e.z);
     }
-    let speed = e.phase === 'charge' ? 13.7 : e.phase === 'pursue' ? wave.speed * e.stride * (e.charger ? 0.86 : 1) : 0;
+    const entrenched = e.kind === 'artillery' && distance <= (sim.site === combatSites.flats ? 34 : 38);
+    if (entrenched && !(e.snaredUntil > sim.time)) combatArtillery(wave, (hasDecoys && combatDecoyAt(e, true)) || p);
+    const emerging = e.kind === 'mite' && sim.time < e.bornAt + combatBirthTime;
+    const pace = combatKinds[e.kind]?.pace ?? (e.charger ? .86 : 1);
+    let speed = e.phase === 'charge' ? 13.7 : e.phase === 'pursue' ? wave.speed * e.stride * pace : 0;
+    if (entrenched || emerging) speed = 0;
     if (e.snaredUntil > sim.time) speed = 0;
     if (e.chill > 0) speed *= 0.54;
-    let vx = Math.sin(e.angle) * speed, vz = Math.cos(e.angle) * speed;
-    const separation = e.phase === 'charge' ? 0.15 : 1;
+    let vx = speed ? Math.sin(e.angle) * speed : 0, vz = speed ? Math.cos(e.angle) * speed : 0;
+    const separation = entrenched || emerging ? 0 : e.phase === 'charge' ? .15 : 1;
     vx += combatClamp(e.sx, 3) * separation;
     vz += combatClamp(e.sz, 3) * separation;
     for (const zone of sim.zones) {
@@ -4580,13 +4781,14 @@ function combatMoveEnemies(dt, wave) {
       }
     }
     if (e.acidUntil > sim.time) {
-      if (e.hp > 0 && combatDamage(e, 0.96 * dt, false, true) && e.researchAcid) combatChainKills(1);
+      if (e.hp > 0 && combatDamage(e, 0.96 * dt, false, true) && e.researchAcid && combatDefeatCredit(e)) combatChainKills(1);
     } else if (e.acidUntil > 0) {
       e.acidUntil = 0;
       e.researchAcid = false;
       expiredMarks?.push(e);
     }
-    if (e.hp > 0 && e.infectedUntil > sim.time && combatDamage(e, 1.18 * dt, false, true)) combatChainKills(1);
+    if (e.hp > 0 && e.infectedUntil > sim.time && combatDamage(e, 1.18 * dt, false, true)
+      && combatDefeatCredit(e)) combatChainKills(1);
   }
   if (expiredMarks && sim.time >= combat.nextDischarge) {
     for (const e of expiredMarks) if (combatResidualVoltage(e.x, e.z, e)) break;
@@ -4608,7 +4810,7 @@ function combatSplinter(source, count, length = 7, damage = 1.10, effect = 'shar
       const along = dx * ax + dz * az;
       if (along < 0 || along > length || Math.abs(dx * az - dz * ax) >= 0.62) continue;
       struck.add(e);
-      if (combatDamage(e, damage)) kills++;
+      if (combatDamage(e, damage) && combatDefeatCredit(e)) kills++;
     }
   }
   return kills;
@@ -4631,7 +4833,7 @@ function combatImplode(source) {
     if (e.hp <= 0 || combatDist2(x, z, e.x, e.z) > r ** 2) continue;
     combatPull(e, x, z, 1.55);
     combatMark(e, usesCryo(), 1.35);
-    if (combatDamage(e, 0.83)) kills++;
+    if (combatDamage(e, 0.83) && combatDefeatCredit(e)) kills++;
   }
   fx('implosion', x, z, r);
   const rebound = combatModStats('rebound');
@@ -4693,6 +4895,13 @@ function combatStepOrdnance() {
     if (sim.time < strike.at) { i++; continue; }
     sim.strikes.splice(i, 1);
     const { kind, x, z, r, damage, host } = strike;
+    if (kind === 'artillery') {
+      fx(kind, x, z, r);
+      const p = sim.p;
+      if (p.inv === 0 && combatDist2(p.x, p.z, x, z) <= r * r) combatImpact(p);
+      impacts++;
+      continue;
+    }
     // A host killed earlier this tick is still marked for its defeat reaction.
     if (host?.hp > 0) {
       if (kind === 'fallout') host.fallout = null;
@@ -4748,7 +4957,17 @@ function combatRelay(source, relay) {
   for (const { e } of targets) {
     fx('arc', source.x, source.z, .26, e.x, e.z);
     combatMark(e, usesCryo(), 1.35);
-    if (combatLightningDamage(e, source.x, source.z, relay.damage)) combatChainKills(1);
+    if (combatLightningDamage(e, source.x, source.z, relay.damage) && combatDefeatCredit(e)) combatChainKills(1);
+  }
+}
+
+function combatBirth(source) {
+  for (const side of [-1, 1]) {
+    if (sim.enemies.length >= combatEnemyLimit) break;
+    const x = combatFieldX(source.x + Math.cos(source.angle) * side * .8);
+    const z = combatFieldZ(source.z - Math.sin(source.angle) * side * .8);
+    combatAddEnemy(combat.tuning, 'mite', x, z);
+    fx('hatch', x, z, .68);
   }
 }
 
@@ -4762,15 +4981,18 @@ function combatDeaths() {
   const repair = sim.p.hp < fieldHull ? combatModStats('repair') : null;
   let repairCredits = 0;
   let deaths = 0, blasts = 0, pending;
+  const splitters = [];
   // Resolve each new batch until no death effect has killed another enemy.
   do {
     pending = sim.enemies.filter(e => e.hp <= 0 && !e.dead);
     for (const e of pending) {
       e.dead = true;
       deaths++;
-      score++;
       fx('burst', e.x, e.z, e.charger ? 1.24 : 0.77);
-      if (e.charger && salvage && sim.time >= combat.nextSalvage) {
+      if (e.kind === 'splitter') splitters.push(e);
+      const credited = combatDefeatCredit(e);
+      if (credited) score++;
+      if (credited && e.charger && salvage && sim.time >= combat.nextSalvage) {
         const well = combatZone('gravity', e.x, e.z, salvage.radius, salvage.life, true);
         if (well) {
           combat.nextSalvage = sim.time + salvage.cooldown;
@@ -4780,8 +5002,8 @@ function combatDeaths() {
         }
       }
       const marked = combatMarked(e);
-      if (repair) repairCredits += 1 + Number((repair.triage > 0 && marked) || (repair.triage > 1 && e.charger));
-      if (e.acidUntil > sim.time) combatResidualVoltage(e.x, e.z, e);
+      if (repair && credited) repairCredits += 1 + Number((repair.triage > 0 && marked) || (repair.triage > 1 && e.charger));
+      if (credited && e.acidUntil > sim.time) combatResidualVoltage(e.x, e.z, e);
       if (e.fuse) {
         // Keep the armed charge at the exact point of defeat without retaining its host.
         Object.assign(e.fuse, { host: null, x: e.x, z: e.z });
@@ -4791,6 +5013,7 @@ function combatDeaths() {
         Object.assign(e.fallout, { host: null, x: e.x, z: e.z });
         e.fallout = null;
       }
+      if (!credited) continue;
       combatProtocolDefeat(e);
       if (!marked) continue;
       if (relay) combatRelay(e, relay);
@@ -4829,12 +5052,27 @@ function combatDeaths() {
   for (let i = sim.enemies.length - 1; i >= 0; i--) {
     if (sim.enemies[i].dead) sim.enemies.splice(i, 1);
   }
+  // Introduce the brood after the last death reaction, so it cannot inherit
+  // the parent's statuses or be consumed by its own parent's death blast.
+  for (const e of splitters) combatBirth(e);
   if (blasts) {
     if (arc) sound(490, 0.16, 'sawtooth', 910, Math.min(0.045 + blasts * 0.012, 0.12));
     else if (shards) sound(340, 0.13, 'triangle', 110, Math.min(0.055 + blasts * 0.013, 0.13));
     else noise(0.12, Math.min(0.04 + blasts * 0.018, 0.17), 1100);
     shake = Math.max(shake, Math.min(0.10 + blasts * 0.05, 0.45));
   } else sound(190, 0.055, 'triangle', 65, 0.045);
+}
+
+function combatBreed() {
+  for (const e of sim.enemies) {
+    if (e.kind !== 'broodmother' || e.broods <= 0 || sim.time < e.broodAt) continue;
+    e.broods--;
+    e.broodAt = sim.time + 4.8;
+    if (sim.enemies.length < combatEnemyLimit) {
+      e.hatchedAt = sim.time;
+      combatBirth(e);
+    }
+  }
 }
 
 function combatImpact(p) {
@@ -4876,12 +5114,15 @@ function stepCombat(dt) {
   dt = Math.min(dt, boundary - sim.time);
   sim.time += dt;
   if (sim.time >= boundary - 1e-8) sim.time = boundary;
+  const { id, elapsed, start, end } = combatWaveEvent();
+  combat.event = elapsed >= start && elapsed < end ? id : null;
   // Preserve next-wave tuning on the opening boundary tick without advancing the counter.
-  const wave = sim.time === boundary ? combatWaves[combat.wave + 1] ?? combat.tuning : combat.tuning;
+  const wave = sim.time === boundary ? combatWaveTuning(combat.wave + 1) : combat.tuning;
   combat.spawn -= dt;
   if (combat.spawn <= 0) {
     combatSpawn(wave);
-    combat.spawn += wave.interval;
+    const flats = sim.site === combatSites.flats;
+    combat.spawn += wave.interval * (flats && wave.roster > 0 ? .89 : 1);
   }
   let lastExpired = -1;
   for (let i = 0; i < sim.zones.length; i++) {
@@ -4918,10 +5159,12 @@ function stepCombat(dt) {
   if (sim.strikes.length || sim.mines.length) combatStepOrdnance();
   if (activeProtocol === 'thermal') combatSpreadMark();
   combatDeaths();
+  combatBreed();
 
   const p = sim.p;
   if (p.inv === 0) {
-    const impact = sim.enemies.find(e => combatDist2(p.x, p.z, e.x, e.z) < (e.charger ? 0.99 : 0.81) ** 2);
+    const impact = sim.enemies.find(e => !(e.kind === 'mite' && sim.time < e.bornAt + combatBirthTime)
+      && combatDist2(p.x, p.z, e.x, e.z) < (e.charger ? .99 : e.kind === 'mite' ? .57 : .81) ** 2);
     if (impact) combatImpact(p);
   }
   if (p.hp <= 0) {
@@ -6263,6 +6506,19 @@ function readout(id, value) {
   if (element.textContent !== value) element.textContent = value;
 }
 
+function paintThreats() {
+  const { name, elapsed, start, end } = combatWaveEvent();
+  const incoming = elapsed >= start - 4 && elapsed < start;
+  const event = Boolean(combat.event);
+  const shell = sim.strikes.find(s => s.kind === 'artillery');
+  $('hud-encounter').hidden = !incoming && !event;
+  $('hud-artillery').hidden = !shell;
+  readout('hud-event', event ? name : incoming ? `${name} incoming` : '');
+  readout('hud-event-clock', event || incoming ? `${Math.ceil((event ? end : start) - elapsed)}s` : '');
+  readout('hud-shell', shell ? 'Shell: move!' : '');
+  readout('hud-shell-clock', shell ? `${(Math.ceil((shell.at - sim.time) * 10) / 10).toFixed(1)}s` : '');
+}
+
 function paintHud() {
   const hp = sim.p.hp;
   const ready = sim.p.dashCD === 0;
@@ -6275,6 +6531,7 @@ function paintHud() {
   readout('hud-chains', formatScore(sim.chains));
   readout('hud-dash', ready ? 'Ready' : `${(Math.ceil(sim.p.dashCD * 10) / 10).toFixed(1)}s`);
   $('hud-dash').dataset.ready = ready;
+  paintThreats();
 }
 
 let previousDrawState = null;

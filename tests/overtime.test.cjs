@@ -133,24 +133,13 @@ function checkHand(choices, wave, owned, rarities) {
 
 const firstUnowned = (choices, owned) => choices.findIndex(choice => !owned.has(choice.id));
 
-test('both sites use 60-second waves, retain early enemy tuning, and repeat seeded offers', () => {
-  const tuning = [
-    [0.95, 3, 0, 0.10, 2.65, 3.05],
-    [0.77, 4, 2, 0.20, 3.55, 3.55],
-    [0.65, 5, 4, 0.27, 4.65, 4.05],
-  ];
+test('both sites use 60-second waves and repeat seeded offers', () => {
   function play(site) {
     const game = harness({ ...stock, site });
     const owned = new Map(), rarities = new Map();
     game.run('combat.spawn = Infinity; sim.time = 30 - dt; stepCombat(dt);');
     assert.equal(game.run('fieldOffer'), null, 'The old 30-second boundary no longer ends Wave 1');
     return [1, 2, 3, 4, 5, 6].map(wave => {
-      if (wave <= tuning.length) {
-        assert.deepEqual(game.value(`[
-          combat.tuning.interval, combat.tuning.pack, combat.tuning.flankExtras,
-          combat.tuning.charger, combat.tuning.chargerHP, combat.tuning.speed
-        ]`), tuning[wave - 1]);
-      }
       game.run(`combat.spawn = Infinity; sim.time = ${wave * waveSeconds} - 2 * dt; stepCombat(dt);`);
       assert.equal(game.run('fieldOffer'), null, `Wave ${wave} must not open early`);
       const choices = game.boundary(wave);

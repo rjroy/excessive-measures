@@ -22,6 +22,7 @@ const rules = new vm.Script([
   section('const researchFileIds', 'function bindResearchDept'),
   section('function fileResearchResults', 'function resized()'),
   section('function fieldText(', 'function paintFieldOffer('),
+  section('function isDebrief()', 'function screenInput('),
   section('function fieldWave()', 'function paintFieldModRecord'),
   section('let previousDrawState', 'let latestPartsReceipt'),
   section('function finish(won)', '// THE FRAME, PART TWO:'),
