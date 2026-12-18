@@ -74,7 +74,7 @@
     min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 0.35rem;
     scrollbar-width: thin; scrollbar-color: var(--quiet) transparent;
   }
-  :is(.debrief-work, .research-work):focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
+  :is(.debrief-work, .research-ledger, .research-readout):focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
   .lab-footer { padding-top: 0.25rem; }
   .lab-action-row, .debrief-kit-caption { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
   .lab-field { display: flex; flex-wrap: wrap; align-items: center; gap: 0.28rem 0.55rem; margin-bottom: 0.6rem; }
@@ -426,14 +426,16 @@
   .protocol-note { color: var(--quiet); }
   .protocol-news { color: color-mix(in srgb, var(--accent) 62%, var(--foreground)); font-weight: 800; }
   .protocol-warning { color: var(--foreground); border-inline-start: 1px solid var(--yellow); padding-inline-start: 0.5rem; }
-  [data-research-id="gravity"] { --research-ink: color-mix(in srgb, var(--magenta) 57%, var(--foreground)); }
-  [data-research-id="thermal"] { --research-ink: color-mix(in srgb, var(--orange) 57%, var(--foreground)); }
-  [data-research-id="electrical"] { --research-ink: color-mix(in srgb, var(--cyan) 57%, var(--foreground)); }
-  [data-research-id="fusion"] { --research-ink: color-mix(in srgb, var(--accent) 57%, var(--foreground)); }
+  [data-research-family] { --research-ink: color-mix(in srgb, var(--research-family-color, var(--accent)) 65%, var(--foreground)); }
+  [data-research-family="gravity"] { --research-family-color: var(--magenta); }
+  :is([data-research-family="thermal"], [data-research-family="demolition"]) { --research-family-color: var(--orange); }
+  :is([data-research-family="electrical"], [data-research-family="cryo"]) { --research-family-color: var(--cyan); }
+  [data-research-family="kinetic"] { --research-family-color: var(--yellow); }
+  [data-research-family="chemical"] { --research-family-color: var(--green, var(--accent)); }
   #research-dept {
     --research-height: calc(100dvh - 1.5rem);
     --research-stock: color-mix(in srgb, var(--panel) 60%, var(--background));
-    width: min(49rem, calc(100% - 1.5rem)); max-width: none; max-height: var(--research-height);
+    width: min(49rem, calc(100% - 1.5rem)); max-width: none; height: min(38rem, var(--research-height)); max-height: none;
     padding: 0; overflow: hidden; color: var(--foreground); background: var(--panel); color-scheme: var(--mode);
     border: 1px solid var(--rule); border-top: 3px solid var(--accent);
   }
@@ -444,7 +446,7 @@
   }
   .research-sheet {
     display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
-    max-height: calc(var(--research-height) - 4px); padding: clamp(0.75rem, 2.7vw, 1.6rem);
+    height: 100%; min-height: 0; padding: clamp(0.75rem, 2.7vw, 1.6rem);
   }
   .research-head { display: flex; justify-content: space-between; align-items: start; gap: 0.5rem 1rem; }
   .research-head-actions { flex: none; display: grid; justify-items: end; gap: 0.3rem; }
@@ -455,15 +457,22 @@
   #research-heading:focus { outline: none; }
   #research-intro { margin: 0.35rem 0 0; color: var(--quiet); font-size: 0.78rem; line-height: 1.4; }
   .research-work {
-    display: grid; grid-template-columns: minmax(0, 0.82fr) minmax(0, 1.18fr); align-items: start;
+    display: grid; grid-template-columns: minmax(0, 0.91fr) minmax(0, 1.09fr);
     gap: clamp(0.75rem, 2.8vw, 1.5rem); margin: 0.9rem -4px 0.6rem; padding: 4px;
-    min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 0.5rem;
+    min-height: 0;
+  }
+  :is(.research-ledger, .research-readout) {
+    min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 0.4rem;
     scrollbar-width: thin; scrollbar-color: var(--quiet) var(--research-stock);
   }
-  .research-ledger { display: grid; border-bottom: 1px solid var(--rule); }
+  .research-ledger { position: relative; border: 1px solid var(--rule); }
+  .research-readout { padding: 0.25rem 0.5rem 0.25rem 0.25rem; }
+  .research-group-heading {
+    position: sticky; top: 0; z-index: 1; margin: 0; padding: 0.38rem 0.55rem; background: var(--panel);
+  }
   .research-file {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
-    gap: 0.2rem 0.45rem; min-height: 3.1rem; padding: 0.45rem 0.55rem;
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; width: 100%;
+    gap: 0.2rem 0.45rem; min-height: 2.85rem; padding: 0.36rem 0.55rem; scroll-margin-block-start: 1.5rem;
     border-width: 1px 0 0; text-align: start; background: none;
   }
   .research-file:hover { border-color: var(--rule); background: var(--research-stock); }
@@ -476,7 +485,6 @@
   .research-file:not([data-locked="true"]) .research-file-state { color: var(--research-ink); }
   .research-meter { grid-column: 1; grid-row: 2; height: 2px; margin-inline-end: 0.9rem; background: var(--rule); }
   .research-meter span { display: block; height: 100%; background: var(--research-ink); }
-  .research-readout { min-width: 0; }
   #research-file-type { color: var(--research-ink); }
   #research-file-title { margin: 0.17rem 0 0.35rem; font: 900 1.55rem/1.02 var(--display); letter-spacing: -0.02em; }
   .research-readout p { margin: 0.38rem 0; font: 0.87rem/1.4 system-ui, sans-serif; }
@@ -496,7 +504,7 @@
   #research-storage-warning { margin-top: 0.28rem; font-size: 0.71rem; }
   #research-equip[aria-disabled="true"] { cursor: default; color: var(--quiet); background: var(--research-stock); border-color: var(--rule); }
   @media (max-width: 31rem) {
-    .research-work { grid-template-columns: 1fr; }
+    .research-work { grid-template-columns: 1fr; grid-template-rows: minmax(0, 0.8fr) minmax(0, 1.2fr); }
     .research-file { min-height: 2.7rem; }
     .protocol-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .catalog-part { grid-template-columns: 2.8rem minmax(0, 1fr); grid-template-areas: "diagram part" "action action" "confirm confirm"; }
@@ -682,6 +690,7 @@
           <span class="label">Research Dept</span>
           <p class="protocol-equipped">Tested protocol · <strong id="over-protocol">None</strong></p>
         </div>
+        <p class="protocol-note">Equipped for next test · <strong id="over-next-protocol">None</strong></p>
         <div class="protocol-metrics" id="over-disciplines" aria-label="Research progress"></div>
         <p class="protocol-warning" id="over-discipline-warning" role="status" hidden>Session only: research could not be saved. Progress and your equipped protocol may be lost on reload.</p>
       </section>
@@ -711,7 +720,7 @@
   <section class="protocol-strip" aria-label="Research Dept">
     <p class="protocol-equipped">Equipped protocol · <strong id="help-protocol">None</strong></p>
     <div class="protocol-metrics" id="help-disciplines" aria-label="Research progress"></div>
-    <p class="protocol-note">Finish tests, even losses, to earn permanent discoveries. Equip one protocol or None for your next test. Kits and temporary field mods are separate.</p>
+    <p class="protocol-note">Even failed tests file observations. Each discipline has a first discovery and cumulative mastery. Crossovers need both first discoveries and one extraction. Equip one protocol or None for your next test. Cascade is separate.</p>
   </section>
   <table>
     <tr><td class="key">WASD / Arrows</td><td>Move in the field</td></tr>
@@ -733,7 +742,7 @@
   <p>Attacks aim automatically. Both presets use Proximity: the nearest enemy by default, but wells seek clusters and fire pools can follow them. Other targeting systems are in the Parts catalog.</p>
   <p>Fire trail leaves fire behind you and makes gravity wells ignite enemies on collapse. Both presets use fire pools and death blasts.</p>
   <p>Payloads mark enemies with fire, frost, acid, electricity or a timed charge. Defeating a marked enemy triggers your fitted reaction. Kills caused directly by defeat reactions count as chain kills.</p>
-  <p>Cryo Fan replaces all ignition with chill, including from Cascade and Contact Combustion. Chilled enemies move slower; they do not count for Thermal research. Residual Voltage can discharge lightning when an enemy thaws.</p>
+  <p>Cryo Fan replaces ignition with chill, including from Cascade and Contact Combustion. Chilled enemies move slower. Chill alone does not count for Thermal research. Residual Voltage can discharge lightning when an enemy thaws.</p>
   <p class="research" id="help-research" hidden><strong>Cascade:</strong> Earn <span id="help-research-goal"></span> total kills across finished tests, even failed ones. On later runs, your dash starts with a pulse that damages and ignites nearby enemies, or chills them with Cryo Fan.</p>
   <p id="field-help"></p>
   <p class="dim">Press any key to close</p>
@@ -894,17 +903,17 @@
       </div>
       <div class="research-head-actions">
         <button type="button" id="research-close">Close <kbd>[Esc]</kbd></button>
-        <span class="scroll-cue" id="research-work-cue" hidden>Scroll for file</span>
+        <span class="scroll-cue" id="research-file-detail-cue" hidden>Scroll for file</span>
       </div>
     </header>
-    <div class="research-work" id="research-work" tabindex="0" role="region" aria-label="Research files">
-      <div class="research-ledger" id="research-ledger" role="group" aria-label="Discovery files"></div>
-      <section class="research-readout" id="research-file-detail" aria-labelledby="research-file-title">
+    <div class="research-work" id="research-work">
+      <div class="research-ledger" id="research-ledger" tabindex="0" role="region" aria-label="Discovery files"></div>
+      <section class="research-readout" id="research-file-detail" tabindex="0" aria-labelledby="research-file-title">
         <span class="label" id="research-file-type"></span>
         <h3 id="research-file-title"></h3>
         <p id="research-file-effect"></p>
         <p class="protocol-note" id="research-file-goal"></p>
-        <ul class="research-requirements" id="research-fusion-requirements" aria-label="Fusion requirements" hidden></ul>
+        <ul class="research-requirements" id="research-file-requirements" aria-label="Crossover requirements" hidden></ul>
         <article class="research-memo" id="research-memo" aria-labelledby="research-memo-subject" hidden>
           <div class="label" id="research-memo-from"></div>
           <h4 id="research-memo-subject"></h4>
@@ -1245,33 +1254,99 @@ let procurement = FIXED_SEED
 let verifiedParts = procurement?.owned ?? [];
 const PROTOTYPE_SLOTS = 3;
 const CASCADE_KILL_GOAL = 125;
-const DISCIPLINE_GOALS = Object.freeze({ gravity: 100, thermal: 60, electrical: 75 });
-const RESEARCH_SAVE_VERSION = 2;
+const DISCIPLINE_GOALS = Object.freeze({
+  gravity: 100, thermal: 60, electrical: 75, cryo: 200, chemical: 150,
+  kinetic: 600, demolition: 200, mobility: 12,
+});
+const MASTERY_GOALS = Object.freeze({
+  gravity: 2400, thermal: 1350, electrical: 3000, cryo: 2000, chemical: 1500,
+  kinetic: 5500, demolition: 2400, mobility: 100,
+});
+const RESEARCH_SAVE_VERSION = 3;
 const LEGACY_CASCADE_KILL_GOAL = 25;
 const LEGACY_DISCIPLINE_GOALS = Object.freeze({ gravity: 20, thermal: 12, electrical: 15 });
 const DISCIPLINE_IDS = Object.keys(DISCIPLINE_GOALS);
+const defineResearchFile = (label, title, goal, effect, from, subject, memo) =>
+  ({ label, title, goal, effect, from, subject, memo });
 const RESEARCH_FILES = Object.freeze({
   gravity: {
     label: 'Gravity', title: 'Gravimetric Wake',
-    goal: `Defeat ${DISCIPLINE_GOALS.gravity} enemies inside gravity wells. Try The Compactor.`,
+    goal: 'Defeat enemies inside a live gravity well. Try The Compactor.',
     effect: 'Dashing leaves a short-lived gravity well where you started.',
     from: 'Facilities', subject: 'The dent is now an approved feature',
     memo: 'We checked the floor plan. The floor did not check back. You may now leave a temporary well at the start of a dash, provided you do not refer to this as “moving the floor.”',
   },
   thermal: {
     label: 'Thermal', title: 'Contact Combustion',
-    goal: `Defeat ${DISCIPLINE_GOALS.thermal} chargers while they are burning. Cryo Fan cannot earn Thermal observations.`,
+    goal: 'Defeat chargers while they are burning. Use an ignition payload, not Cryo Fan.',
     effect: 'Living, burning enemies periodically ignite nearby enemies. With Cryo Fan, chilled enemies spread chill instead.',
     from: 'Workplace Safety', subject: 'Re: keeping the fire to yourself',
     memo: 'The chargers have demonstrated a willingness to share. Safety is revising the induction video. Until then, please stop describing ignited personnel as “peer instructors.”',
   },
   electrical: {
     label: 'Electrical', title: 'Residual Voltage',
-    goal: `Defeat ${DISCIPLINE_GOALS.electrical} enemies directly with lightning. Fit Fork Lightning or Electrical Charge in Engineer to get started.`,
+    goal: 'Defeat enemies directly with lightning. Fit Fork Lightning or Electrical Charge in Engineer.',
     effect: 'A short-cooldown arc jumps to one nearby enemy when fire patches expire, enemies thaw, corrosion ends on expiry or defeat, Electrical Charge finishes a discharge, or an unstable charge detonates.',
     from: 'Electrical Compliance', subject: 'A fire can outlive its paperwork',
     memo: 'We marked an extinguished patch “no longer a hazard.” It objected. The form now includes a box for “could still be lightning.”',
   },
+  cryo: defineResearchFile('Cryogenics', 'Cold Reception',
+    'Defeat enemies while they are chilled. Fit Cryo Fan to chill them; defeats from any source count.',
+    'Finishing a dash chills nearby enemies, even with a non-cryo payload.',
+    'Visitor Services', 'Reception will be unattended',
+    'The landing zone now handles arrivals. Visitors will find the reception cold and the queue moving slowly.'),
+  chemical: defineResearchFile('Chemistry', 'Spot Etch',
+    'Defeat enemies during active corrosion. Fit Corrosive Acid in Engineer.',
+    'Periodically sprays the toughest nearby enemy that is not already corroding.',
+    'Surface Assurance', 'Please keep one untreated specimen',
+    'We selected the thickest hull as the control. There is no longer a control.'),
+  kinetic: defineResearchFile('Ballistics', 'Impact Rebate',
+    'Defeat enemies with Rail, Bank Shot or Drones fitted. The killing blow may come from any source.',
+    'Taking hull damage shoves back nearby enemies. Absorbed hits do not qualify.',
+    'Claims', 'Automatic disbursement',
+    'Your claim will be paid out to everyone within three metres. Please stand clear of the payment area.'),
+  demolition: defineResearchFile('Demolition', 'Scheduled Removal',
+    'Score chain kills by defeating marked enemies near other targets. Try a well, a fire pool and Chain Detonation.',
+    'Periodically schedules a delayed ground blast under a nearby group.',
+    'Site Clearance', 'Notice has been posted',
+    'The circle meets our notice requirement. Objections received after the flash will be filed under dust.'),
+  mobility: defineResearchFile('Mobility', 'Foot Traffic',
+    'Complete dashes during field tests. A dash interrupted by debrief does not count.',
+    'Walking lays short-lived tripwires behind the rig. Dashing does not lay wire.',
+    'Pedestrian Liaison', 'New route through the site',
+    'Please follow the marked route. Do not step on the marked route. Both notices remain in force.'),
+  gravity2: defineResearchFile('Gravity', 'Mass Transfer', null,
+    'Periodically opens a strong well in a nearby pack, pulling enemies together.',
+    'Internal Transfers', 'Bulk relocation is approved',
+    'Individual move orders were taking too long. The department will now be moved as a single mass.'),
+  thermal2: defineResearchFile('Thermal', 'Heat Rejection', null,
+    'Vents a damaging blast into nearby enemies. It ignites targets, or chills them with Cryo Fan.',
+    'Facilities', 'Heat export no longer requires a ticket',
+    'The temperature problem has been moved outdoors. Outdoor personnel should raise any concerns from a distance.'),
+  electrical2: defineResearchFile('Electrical', 'Breaker Trip', null,
+    'Automatically interrupts a nearby charger during windup with a damaging arc.',
+    'Electrical Compliance', 'Interrupt rated for repeated service',
+    'The breaker is allowed to interrupt the charge. It is not required to hear the charge out.'),
+  cryo2: defineResearchFile('Cryogenics', 'Brittle Specimen', null,
+    'Periodically chills and tags one nearby specimen. It fires splinters if defeated while chilled.',
+    'Materials Lab', 'Return specimen in one piece if possible',
+    'The specimen was returned in several directions. Collection has been reassigned to the field team.'),
+  chemical2: defineResearchFile('Chemistry', 'Spill Radius', null,
+    'Close-range defeats splash corrosion onto neighboring enemies.',
+    'Environmental Reporting', 'Revised definition of containment',
+    'The spill did not leave the test area. It did, however, leave on three employees of the test area.'),
+  kinetic2: defineResearchFile('Ballistics', 'Line Item', null,
+    'Periodically fires an independent piercing shot through enemies lined up in front of its target.',
+    'Accounts Payable', 'Several entries struck with one line',
+    'Grouping related expenses has reduced the number of signatures and the number of targets.'),
+  demolition2: defineResearchFile('Demolition', 'Second Notice', null,
+    'After three defeats in quick succession, marks two staggered blast zones around the last defeat.',
+    'Site Clearance', 'This notice supersedes the first',
+    'Several recipients stated they did not hear the first notice. The second will be sent twice.'),
+  mobility2: defineResearchFile('Mobility', 'Exit Shock', null,
+    'Starting a dash shocks nearby enemies before you move. This is separate from Cascade.',
+    'Visitor Services', 'Please clear the exit',
+    'The departure signal has been upgraded from audible to enforceable.'),
   fusion: {
     label: 'Fusion', title: 'Gravitational Lightning',
     goal: 'Complete Gravity and Electrical research and extract successfully once, in any order.',
@@ -1279,6 +1354,22 @@ const RESEARCH_FILES = Object.freeze({
     from: 'Office of Risk', subject: 'Gravity and Electrical are now on the same email',
     memo: 'Both departments denied pulling the incident toward themselves. The incident was then observed moving toward both departments. Please arrange a smaller meeting.',
   },
+  fracture: defineResearchFile('Fracture', 'Cold Subsidence', null,
+    'Landing creates a gravity well that pulls and chills enemies, including late arrivals.',
+    'Facilities and Materials', 'Subsidence report reopened',
+    'We filled the depression with cold. The depression has since acquired additional occupants.'),
+  plasma: defineResearchFile('Plasma', 'Arc Flash', null,
+    'Periodically strikes a nearby enemy with lightning and leaves a fire pool, or a frost patch with Cryo Fan.',
+    'Electrical and Thermal', 'Two incidents, one form',
+    'Classify the flash as electrical and whatever remains on the floor as thermal. Submit both boxes on the same form.'),
+  fallout: defineResearchFile('Fallout', 'Controlled Release', null,
+    'Periodically plants a timed acid bomb on a nearby enemy. The bomb stays armed if its carrier falls.',
+    'Clearance and Chemistry', 'Release approved at carrier location',
+    'The carrier is not required to acknowledge receipt or remain operational. The release will proceed as filed.'),
+});
+const CROSSOVER_REQUIREMENTS = Object.freeze({
+  fusion: ['gravity', 'electrical'], fracture: ['gravity', 'cryo'],
+  plasma: ['thermal', 'electrical'], fallout: ['chemical', 'demolition'],
 });
 const prototypeSlots = readPrototypeSlots(FIXED_SEED ? null : saved.get('custom-kits', null));
 const initialBuild = FIXED_SEED ? 0 : saved.get('kit', 0);
@@ -1725,6 +1816,55 @@ function rangeMechFittings() {
       fusion: fitting('core', crown,
         [m.violet, [.25, .23, .34], [-.108, 2.65, .255], 'gem', [.45, .48, 0]],
         [heat, [.25, .23, .34], [.108, 2.65, .255], 'gem', [.45, -.48, 0]]),
+      cryo: fitting('core', crown, ...vent(0, 2.63, .22, Math.PI / 2)),
+      chemical: fitting('core', crown,
+        [acid, [.29, .24, .43], [0, 2.74, .23], 'orb'],
+        [m.plate, [.41, .085, .13], [0, 2.81, .23]]),
+      kinetic: fitting('core', crown,
+        [m.plate, [.62, .18, .28], [0, 2.7, .27], 'bevel', [.45, 0, 0]],
+        ...[-1, 1].map(s => [kinetic, [.23, .10, .16], [s * .26, 2.76, .35]])),
+      demolition: fitting('core', crown,
+        [m.joint, [.46, .24, .39], [0, 2.69, .22]],
+        [flare, [.27, .11, .28], [0, 2.84, .27], 'piston']),
+      mobility: fitting('core', crown,
+        [kinetic, [.56, .085, .16], [0, 2.75, .34], 'bevel', [.45, .24, 0]],
+        [m.plate, [.36, .16, .27], [0, 2.70, .22]]),
+      gravity2: fitting('core', crown,
+        [m.violet, [.34, .32, .34], [0, 2.81, .22], 'orb'],
+        ...[-1, 1].map(s => [m.hem, [.085, .36, .32], [s * .26, 2.78, .22], 'bevel', [0, 0, s * .38]])),
+      thermal2: fitting('core', crown,
+        ...[-1, 0, 1].map(s => [heat, [.12, .15 + (1 - Math.abs(s)) * .13, .40],
+          [s * .19, 2.72, .23], 'bevel', [.52, 0, 0]])),
+      electrical2: fitting('core', crown,
+        ...[-1, 1].map(s => [coil, [.105, .44, .16], [s * .19, 2.83, .25], 'bevel', [.20, 0, s * .36]]),
+        [m.joint, [.42, .08, .26], [0, 2.7, .24]]),
+      cryo2: fitting('core', crown,
+        ...[-1, 0, 1].map(s => [frost, [.19, s ? .26 : .44, .23],
+          [s * .195, s ? 2.73 : 2.84, .24], 'gem', [.12, 0, s * -.46]])),
+      chemical2: fitting('core', crown,
+        ...[-1, 1].map(s => [acid, [.24, .28, .36], [s * .17, 2.74, .21], 'orb', [.32, 0, 0]]),
+        [m.hem, [.10, .36, .24], [0, 2.77, .22]]),
+      kinetic2: fitting('core', crown,
+        ...[-1, 1].map(s => [kinetic, [.07, .12, .61], [s * .13, 2.76, .30]]),
+        [m.plate, [.36, .15, .44], [0, 2.7, .24]]),
+      demolition2: fitting('core', crown,
+        ...[-1, 1].flatMap(s => [
+          [m.joint, [.25, .28, .29], [s * .17, 2.73, .27], 'piston', [.2, 0, s * .34]],
+          [flare, [.19, .10, .22], [s * .22, 2.87, .29], 'piston', [.2, 0, s * .34]],
+        ])),
+      mobility2: fitting('core', crown,
+        ...[-1, 1].map(s => [coil, [.10, .16, .46], [s * .19, 2.75, .24], 'bevel', [.38, s * .56, 0]]),
+        [m.plate, [.42, .11, .30], [0, 2.69, .24]]),
+      fracture: fitting('core', crown,
+        [m.violet, [.36, .12, .41], [0, 2.7, .25], 'piston', [.45, 0, 0]],
+        [frost, [.24, .35, .29], [.02, 2.80, .29], 'gem', [.30, 0, -.28]]),
+      plasma: fitting('core', crown,
+        [heat, [.16, .30, .41], [-.16, 2.75, .25], 'gem', [.25, 0, -.46]],
+        [coil, [.18, .36, .26], [.15, 2.82, .24], 'piston', [.23, 0, .42]]),
+      fallout: fitting('core', crown,
+        [acid, [.35, .33, .30], [0, 2.76, .24], 'orb'],
+        [flare, [.15, .25, .23], [.21, 2.79, .24], 'piston', [0, 0, .6]],
+        [m.plate, [.12, .26, .31], [-.22, 2.72, .24]]),
     },
     targeting: {
       crowd: fitting('core', scannerMount,
@@ -2533,10 +2673,12 @@ function flatsSpawnView() {
 
 const RANGE_FX_TIME = { beam: .19, 'arc-segment': .27, chain: .60, hit: .32,
   dash: .29, burst: .40, frost: .34, shard: .23, mortar: .48, orbital: .43,
-  implosion: .43, mine: .38, infection: .49, unstable: .48, rebound: .34, aftershock: .34, relay: .40 };
+  implosion: .43, mine: .38, infection: .49, unstable: .48, rebound: .34, aftershock: .34, relay: .40,
+  'research-beam': .29, notice: .47, 'second-notice': .40, fallout: .51, rebate: .38 };
 const RANGE_ARSENAL_TINT = {
   mortar: 'kinetic', orbital: 'orbital', unstable: 'red', aftershock: 'red', 'fuse-shot': 'red',
   mine: 'kinetic', implosion: 'violet', rebound: 'violet', 'acid-shot': 'acid', infection: 'infection', relay: 'hazard',
+  notice: 'kinetic', 'second-notice': 'orbital', fallout: 'acid', rebate: 'kinetic',
 };
 const RANGE_SPLINTER_TINT = rangeTone('magenta', .65, .72);
 
@@ -2554,7 +2696,7 @@ function fx(kind, x, z, r, x2, z2) {
     return;
   }
   const effect = a.effects[a.effectCursor++ % a.effects.length];
-  const arc = kind === 'arc-segment', beam = kind === 'beam';
+  const arc = kind === 'arc-segment', beam = kind === 'beam' || kind === 'research-beam';
   const frost = kind === 'frost', shard = kind === 'shard';
   const drone = shard && kit === 5 && r === 0.18;
   const payloadRay = kind === 'acid-shot' || kind === 'fuse-shot';
@@ -2586,7 +2728,7 @@ function fx(kind, x, z, r, x2, z2) {
     // Splinter rays use .22; Bank Shot segments use .26.
     if (!payloadRay) u.tint.value = frost ? a.tint.frost :
       shard ? (drone ? a.tint.cold : r === .22 ? RANGE_SPLINTER_TINT : a.tint.kinetic) :
-        arc ? a.tint.violet : kit === 1 ? a.tint.cold : a.tint.helio;
+        arc ? a.tint.violet : kind === 'research-beam' ? a.tint.kinetic : kit === 1 ? a.tint.cold : a.tint.helio;
     // The Bank Shot muzzle follows the outgoing shot, not later bounces or a death shatter.
     if (beam || ((payloadRay || shard && kit === 2) && x === sim.p.x && z === sim.p.z)) {
       a.aim = Math.atan2(dx, dz);
@@ -2640,14 +2782,14 @@ function rangeDrawEffects(dt) {
 function rangeDrawFields() {
   const a = rangeArt, time = sim.time;
   for (let i = 0; i < sim.zones.length; i++) {
-    const zone = sim.zones[i], isFire = zone.kind === 'fire';
+    const zone = sim.zones[i], isFire = zone.kind === 'fire', isFrost = zone.kind === 'frost';
     const v = a.fields[i] ?? (a.fields[i] = rangeEffect(a.arena, 0, a.tint.violet));
     const u = v.material.uniforms, opacity = rangeClamp(zone.life * 2.8);
     v.visible = true;
     v.position.set(zone.x, isFire ? .034 : .053, zone.z);
     v.scale.setScalar(zone.r * 2.18);
     u.mode.value = isFire ? 1 : 0;
-    u.tint.value = isFire ? a.tint.helio : a.tint.violet;
+    u.tint.value = isFire ? a.tint.helio : isFrost || zone.chilling ? a.tint.frost : a.tint.violet;
     u.t.value = time + i * .73;
     u.life.value = opacity;
     for (let j = 0; j < 22; j++) {
@@ -2706,7 +2848,8 @@ function rangeDrawOrdnance() {
     return v;
   }
   for (const wire of experiments.wires) {
-    const cable = marker(wire.x + wire.dx / 2, wire.z + wire.dz / 2, 1, 4, a.tint.kinetic, sim.time % 1, .8);
+    const cable = marker(wire.x + wire.dx / 2, wire.z + wire.dz / 2, 1, 4,
+      wire.footTraffic ? a.tint.hazard : a.tint.kinetic, sim.time % 1, .8);
     cable.scale.set(Math.sqrt(wire.length2), wire.width * .8, 1);
     cable.rotation.z = -Math.atan2(wire.dz, wire.dx);
   }
@@ -2799,6 +2942,7 @@ function rangeDrawEnemies() {
           e.z + Math.cos(angle) * radius, body * (outer ? .26 : .21),
           outer ? a.tint.frost : a.tint.pearl, alpha, 1);
       }
+      if (e.brittle) rangeSpark(e.x, body + .5, e.z, .56, a.tint.frost, alpha, 1);
     } else if (e.burn > 0) {
       for (let j = 0; j < 5; j++) {
         const rise = (sim.time * 2.5 + j * .31 + i * .19) % 1;
@@ -3068,7 +3212,8 @@ const sim = {
   site: combatSites.range, pad: null, boostPad: null, boost: 0,
   enemies: [], zones: [], strikes: [], mines: [], time: 0, chains: 0, lock: null,
 };
-const observations = { gravity: 0, thermal: 0, electrical: 0 };
+const observations = { gravity: 0, thermal: 0, electrical: 0, cryo: 0, chemical: 0,
+  kinetic: 0, demolition: 0, mobility: 0 };
 const combat = { spawn: 0, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false,
   tuning: combatWaves[0], offerEntropy: 0, nextSalvage: 0, nextHeat: 0, nextDischarge: 0, droneShot: 0 };
 const combatTrail = { x: 0, z: 0, toNext: 0, footprints: 0 };
@@ -3080,6 +3225,10 @@ function combatExperimentState() {
   };
 }
 let experiments = combatExperimentState();
+function combatProtocolState() {
+  return { next: 0, wireDistance: 0, lastDefeat: -Infinity, defeatStreak: 0 };
+}
+let protocolField = combatProtocolState();
 const combatTrailLimit = 14;
 const combatZoneLimit = combatTrailLimit + 1;
 const combatStrikeLimit = 24;
@@ -3104,10 +3253,11 @@ function resetCombat(site = 'range') {
   sim.enemies.length = sim.zones.length = sim.strikes.length = sim.mines.length = 0;
   sim.time = sim.chains = score = shake = 0;
   sim.lock = null;
-  observations.gravity = observations.thermal = observations.electrical = 0;
+  for (const id in observations) observations[id] = 0;
   fieldMods.length = 0;
   fieldModRevision++;
   experiments = combatExperimentState();
+  protocolField = combatProtocolState();
   fieldOffer = null;
   Object.assign(combat, { spawn: 0.15, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false,
     tuning: combatWaves[0], offerEntropy: 0, nextSalvage: 0, nextHeat: 0, nextDischarge: 0, droneShot: 0 });
@@ -3342,7 +3492,7 @@ function combatSpawn(wave, isOnscreen) {
 
 function combatZone(kind, x, z, r, life, auxiliary = false) {
   if (sim.zones.length >= combatZoneLimit) {
-    const oldest = sim.zones.findIndex(zone => zone.kind === 'fire');
+    const oldest = sim.zones.findIndex(zone => zone.kind === 'fire' || zone.kind === 'frost');
     if (oldest < 0) return null;
     sim.zones.splice(oldest, 1);
   }
@@ -3370,16 +3520,19 @@ function combatDamage(e, damage, arc = false, continuous = false) {
     combatDist2(e.x, e.z, zone.x, zone.z) < zone.r ** 2)) observations.gravity++;
   if (e.charger && e.burn > 0 && !usesCryo()) observations.thermal++;
   if (arc) observations.electrical++;
+  if (e.chill > 0) observations.cryo++;
+  if (e.acidUntil > sim.time) observations.chemical++;
+  if (kit === 1 || kit === 2 || kit === 5) observations.kinetic++;
   return true;
 }
 
 function combatMark(e, cold, duration) {
   if (cold) e.chill = Math.max(e.chill ?? 0, duration);
-  else e.burn = Math.max(e.burn, duration);
+  else e.burn = Math.max(e.burn ?? 0, duration);
 }
 
 function combatMarked(e) {
-  return (usesCryo() ? e.chill > 0 : e.burn > 0) || e.acidUntil > sim.time ||
+  return e.chill > 0 || e.burn > 0 || e.acidUntil > sim.time ||
     e.chargeUntil > sim.time || e.infectedUntil > sim.time || Boolean(e.fuse);
 }
 
@@ -3619,6 +3772,10 @@ function combatMovePlayer(dt) {
       sound(152, 0.19, 'sine', 39, 0.10);
     }
     if (typeof cascade !== 'undefined' && cascade) combatPulse(p.x, p.z, 3.5, 0.92);
+    if (activeProtocol === 'mobility2') {
+      fx('relay', p.x, p.z, 3.2);
+      combatArc(p.x, p.z, 6, null, 3.2, 1.35);
+    }
     const arc = combatModStats('dash-arc');
     if (arc && combatArc(p.x, p.z, arc.contacts, null, arc.range, arc.damage).fired)
       sound(495, 0.15, 'sawtooth', 920, 0.075);
@@ -3648,12 +3805,17 @@ function combatMovePlayer(dt) {
         fx('hit', x, z, ram.radius);
       }
     }
-    if (combat.dash === 0 && fieldMods.length) combatDashEnd({ x: combatX(p.x), z: combatZ(p.z) });
-    if (combat.dash === 0 && activeProtocol === 'fusion' &&
-      combatArc(combatX(p.x), combatZ(p.z)).fired) sound(420, 0.18, 'sawtooth', 770, 0.095);
+    if (combat.dash === 0) {
+      const x = combatX(p.x), z = combatZ(p.z);
+      observations.mobility++;
+      if (fieldMods.length) combatDashEnd({ x, z });
+      combatProtocolLanding(x, z);
+    }
   }
   const speed = combatPadSpeed(mx, mz, dt, dashing);
   const walking = Boolean((mx || mz) && dt > 0);
+  const layingWire = walking && activeProtocol === 'mobility';
+  const walkX = layingWire ? combatX(p.x) : 0, walkZ = layingWire ? combatZ(p.z) : 0;
   const running = combatRunningSpeed(mx, mz, dt, walking);
   if (walking) {
     const glide = sim.time < experiments.glide ? combatModStats('afterburn')?.speed ?? 1 : 1;
@@ -3663,6 +3825,7 @@ function combatMovePlayer(dt) {
   }
   p.x = combatX(p.x);
   p.z = combatZ(p.z);
+  if (layingWire) combatProtocolWire(walkX, walkZ, p);
   const mines = combatModStats('scatter-cache');
   if (mines) {
     experiments.mineDistance += Math.hypot(p.x - startX, p.z - startZ);
@@ -3677,9 +3840,9 @@ function combatMovePlayer(dt) {
   }
 }
 
-function combatRail(ax, az, length, damage, width = 1, mark = false) {
+function combatRail(ax, az, length, damage, width = 1, mark = false, effect = 'beam') {
   const p = sim.p;
-  fx('beam', p.x, p.z, .36 * width, p.x + ax * length, p.z + az * length);
+  fx(effect, p.x, p.z, .36 * width, p.x + ax * length, p.z + az * length);
   for (const e of sim.enemies) {
     const dx = e.x - p.x, dz = e.z - p.z;
     const along = dx * ax + dz * az;
@@ -3988,6 +4151,7 @@ function combatProjectFire(aim, contact) {
 function combatAcidHit(x, z, target, life = 2.1) {
   fx('acid-shot', x, z, 0.24, target.x, target.z);
   target.acidUntil = sim.time + life;
+  target.researchAcid = false;
   combatDamage(target, 0.44);
 }
 
@@ -4188,6 +4352,105 @@ function combatTripwire(wire) {
   }
 }
 
+function combatProtocolWire(x, z, p) {
+  const dx = p.x - x, dz = p.z - z, distance = Math.hypot(dx, dz);
+  if (!distance) return;
+  const spacing = 3.8;
+  protocolField.wireDistance += distance;
+  if (protocolField.wireDistance < spacing) return;
+  protocolField.wireDistance %= spacing;
+  // Lay the wire across the direction of travel, not through the rig.
+  const ax = dz / distance * 1.45, az = -dx / distance * 1.45;
+  const xx = combatFieldX(x - ax), zz = combatFieldZ(z - az);
+  const endX = combatFieldX(x + ax), endZ = combatFieldZ(z + az);
+  const length2 = combatDist2(xx, zz, endX, endZ);
+  if (!length2) return;
+  experiments.wires.push({ x: xx, z: zz, dx: endX - xx, dz: endZ - zz, length2,
+    width: .56, damage: .83, snag: .42, until: sim.time + 2.25, footTraffic: true, tripped: new WeakSet() });
+}
+
+function combatProtocolLanding(x, z) {
+  if (activeProtocol === 'fusion' && combatArc(x, z).fired) {
+    sound(420, 0.18, 'sawtooth', 770, 0.095);
+  } else if (activeProtocol === 'cryo') {
+    fx('frost', x, z, 3.2);
+    for (const e of sim.enemies) {
+      if (e.hp > 0 && combatDist2(e.x, e.z, x, z) <= 3.2 ** 2) combatMark(e, true, 2.2);
+    }
+  } else if (activeProtocol === 'fracture') {
+    const well = combatZone('gravity', x, z, 3.6, 1.9, true);
+    if (well) well.chilling = true;
+    fx('frost', x, z, 3.6);
+  }
+}
+
+const PROTOCOL_PERIOD = {
+  chemical: 2.4, demolition: 4.6, gravity2: 5.6, thermal2: 3.5,
+  electrical2: 2.1, cryo2: 3.3, kinetic2: 2.6, plasma: 3.4, fallout: 4.8,
+};
+function combatProtocolStep() {
+  const period = PROTOCOL_PERIOD[activeProtocol];
+  if (!period || sim.time < protocolField.next) return;
+  protocolField.next = sim.time + (activeProtocol === 'electrical2' ? .10 : .30);
+  if (combatProtocolFire(activeProtocol, sim.p)) protocolField.next = sim.time + period;
+}
+
+function combatProtocolFire(id, p) {
+  if (id === 'thermal2') {
+    if (!combatNearest(p.x, p.z, 3.7).enemy) return false;
+    combatPulse(p.x, p.z, 3.7, 1.25, { mark: 2.5 });
+    return true;
+  }
+  const target = id === 'chemical'
+    ? combatAim('strongest', 12, e => !(e.acidUntil > sim.time))
+    : id === 'electrical2' ? combatAim('proximity', 8.5, e => e.phase === 'tell')
+    : id === 'demolition' || id === 'gravity2' ? combatAim('crowd', 12)
+    : id === 'cryo2' ? combatAim('strongest', 10, e => !e.brittle)
+    : combatAim('proximity', 12);
+  if (!target) return false;
+  const { x, z } = target;
+  switch (id) {
+    case 'chemical':
+      combatAcidHit(p.x, p.z, target, 3.2);
+      return true;
+    case 'demolition': {
+      const aim = combatGroundAim(target, 'predictive', 13, .65, 2.8);
+      return Boolean(combatScheduleStrike('notice', aim.x, aim.z, .65, 3.45, 1.7));
+    }
+    case 'gravity2':
+      return Boolean(combatZone('gravity', x, z, 5.2, 1.65));
+    case 'electrical2':
+      combatInterrupt(target, .8);
+      combatChargeHit(p.x, p.z, target, 1.6);
+      return true;
+    case 'cryo2':
+      target.brittle = true;
+      combatMark(target, true, 2.8);
+      fx('frost', p.x, p.z, .32, x, z);
+      return true;
+    case 'kinetic2': {
+      const dx = x - p.x, dz = z - p.z, distance = Math.hypot(dx, dz);
+      const ax = distance ? dx / distance : Math.sin(p.angle);
+      const az = distance ? dz / distance : Math.cos(p.angle);
+      combatRail(ax, az, 19, 1.8, 1.10, false, 'research-beam');
+      return true;
+    }
+    case 'plasma':
+      combatChargeHit(p.x, p.z, target, 1.25);
+      combatZone(usesCryo() ? 'frost' : 'fire', x, z, 2.5, 2.25, true);
+      return true;
+    case 'fallout': {
+      const strike = combatScheduleStrike('fallout', x, z, 1.08, 3.15, 1.25, { host: target });
+      if (!strike) return false;
+      target.fallout = strike;
+      fx('acid-shot', p.x, p.z, .26, x, z);
+      return true;
+    }
+    default:
+      return false;
+  }
+}
+
 function combatExperimentStep() {
   // Dash cooldown and short lifetimes bound both lists even when Afterburn overlaps deployments.
   for (let i = 0; i < experiments.decoys.length;) {
@@ -4203,6 +4466,9 @@ function combatExperimentStep() {
   combatJammer();
   combatHarpoon();
   combatBunker();
+}
+
+function combatStepWires() {
   for (let i = 0; i < experiments.wires.length;) {
     const wire = experiments.wires[i];
     if (wire.until <= sim.time) experiments.wires.splice(i, 1);
@@ -4276,15 +4542,17 @@ function combatMoveEnemies(dt, wave) {
     }
     let speed = e.phase === 'charge' ? 13.7 : e.phase === 'pursue' ? wave.speed * e.stride * (e.charger ? 0.86 : 1) : 0;
     if (e.snaredUntil > sim.time) speed = 0;
-    if (cold && e.chill > 0) speed *= 0.54;
+    if (e.chill > 0) speed *= 0.54;
     let vx = Math.sin(e.angle) * speed, vz = Math.cos(e.angle) * speed;
     const separation = e.phase === 'charge' ? 0.15 : 1;
     vx += combatClamp(e.sx, 3) * separation;
     vz += combatClamp(e.sz, 3) * separation;
     for (const zone of sim.zones) {
-      if (zone.kind !== 'gravity') continue;
+      if (zone.kind === 'fire') continue;
       const dx = zone.x - e.x, dz = zone.z - e.z, d2 = dx * dx + dz * dz;
       if (d2 >= zone.r * zone.r) continue;
+      if (zone.chilling || zone.kind === 'frost') combatMark(e, true, 1.05);
+      if (zone.kind !== 'gravity') continue;
       const scale = zone.auxiliary ? 0.78 : e.phase === 'charge' ? 0.65 : 0.35;
       const pull = (zone.auxiliary ? 4.6 : 8.1) / Math.max(0.85, Math.sqrt(d2));
       vx = vx * scale + dx * pull; vz = vz * scale + dz * pull;
@@ -4294,12 +4562,14 @@ function combatMoveEnemies(dt, wave) {
     e.vz = dt > 0 ? (z - e.z) / dt : 0;
     e.x = x;
     e.z = z;
-    if (cold) {
-      if (e.chill > 0) {
-        e.chill = Math.max(0, e.chill - dt);
-        if (e.chill === 0) expiredMarks?.push(e);
+    if (e.chill > 0) {
+      e.chill = Math.max(0, e.chill - dt);
+      if (e.chill === 0) {
+        e.brittle = false;
+        expiredMarks?.push(e);
       }
-    } else {
+    }
+    if (!cold) {
       e.burn = Math.max(0, e.burn - dt);
       if (sim.zones.some(z => z.kind === 'fire' && combatDist2(e.x, e.z, z.x, z.z) < z.r * z.r)) {
         e.burn = Math.max(e.burn, 1.0);
@@ -4309,27 +4579,28 @@ function combatMoveEnemies(dt, wave) {
       }
     }
     if (e.acidUntil > sim.time) {
-      if (e.hp > 0) combatDamage(e, 0.96 * dt, false, true);
+      if (e.hp > 0 && combatDamage(e, 0.96 * dt, false, true) && e.researchAcid) combatChainKills(1);
     } else if (e.acidUntil > 0) {
       e.acidUntil = 0;
+      e.researchAcid = false;
       expiredMarks?.push(e);
     }
-    if (e.hp > 0 && e.infectedUntil > sim.time && combatDamage(e, 1.18 * dt, false, true)) sim.chains++;
+    if (e.hp > 0 && e.infectedUntil > sim.time && combatDamage(e, 1.18 * dt, false, true)) combatChainKills(1);
   }
   if (expiredMarks && sim.time >= combat.nextDischarge) {
     for (const e of expiredMarks) if (combatResidualVoltage(e.x, e.z, e)) break;
   }
 }
 
-function combatSplinter(source, count, length = 7, damage = 1.10) {
+function combatSplinter(source, count, length = 7, damage = 1.10, effect = 'shard') {
   const target = combatNearest(source.x, source.z, 7).enemy;
-  const angle = target ? Math.atan2(target.x - source.x, target.z - source.z) : source.angle;
+  const angle = target ? Math.atan2(target.x - source.x, target.z - source.z) : (source.angle ?? 0);
   const struck = new Set();
   let kills = 0;
   for (let i = 0; i < count; i++) {
     const ray = angle + i * Math.PI * 2 / count;
     const ax = Math.sin(ray), az = Math.cos(ray);
-    fx('shard', source.x, source.z, 0.22, source.x + ax * length, source.z + az * length);
+    fx(effect, source.x, source.z, 0.22, source.x + ax * length, source.z + az * length);
     for (const e of sim.enemies) {
       if (e.hp <= 0 || struck.has(e)) continue;
       const dx = e.x - source.x, dz = e.z - source.z;
@@ -4378,6 +4649,38 @@ function combatInfect(source) {
   return targets.length > 0;
 }
 
+function combatChainKills(kills) {
+  sim.chains += kills;
+  observations.demolition = sim.chains;
+}
+
+function combatProtocolDefeat(source) {
+  const { x, z } = source;
+  if (activeProtocol === 'cryo2' && source.brittle && source.chill > 0) {
+    fx('frost', x, z, 1.6);
+    combatChainKills(combatSplinter(source, 5, 5.4, 1.24, 'frost'));
+  } else if (activeProtocol === 'chemical2' && sim.time >= protocolField.next &&
+      combatDist2(x, z, sim.p.x, sim.p.z) <= 4.2 ** 2) {
+    const targets = combatContacts(x, z, 3.2, 5, e => !(e.acidUntil > sim.time));
+    if (!targets.length) return;
+    protocolField.next = sim.time + .55;
+    fx('fallout', x, z, 3.2);
+    for (const { e } of targets) {
+      e.acidUntil = sim.time + 2.35;
+      e.researchAcid = true;
+    }
+  } else if (activeProtocol === 'demolition2' && sim.time >= protocolField.next) {
+    protocolField.defeatStreak = (sim.time - protocolField.lastDefeat <= .65 ? protocolField.defeatStreak : 0) + 1;
+    protocolField.lastDefeat = sim.time;
+    if (protocolField.defeatStreak < 3 || !combatStrikeRoom(2)) return;
+    protocolField.next = sim.time + 3.1;
+    protocolField.defeatStreak = 0;
+    const dx = Math.sin(source.angle ?? 0), dz = Math.cos(source.angle ?? 0);
+    combatScheduleStrike('second-notice', x, z, .46, 2.5, 1.3);
+    combatScheduleStrike('second-notice', x - dx * 2.5, z - dz * 2.5, .88, 2.85, 1.5);
+  }
+}
+
 function combatStepOrdnance() {
   let impacts = 0;
   for (let i = 0; i < sim.strikes.length;) {
@@ -4390,11 +4693,23 @@ function combatStepOrdnance() {
     sim.strikes.splice(i, 1);
     const { kind, x, z, r, damage, host } = strike;
     // A host killed earlier this tick is still marked for its defeat reaction.
-    if (host?.hp > 0) host.fuse = null;
+    if (host?.hp > 0) {
+      if (kind === 'fallout') host.fallout = null;
+      else host.fuse = null;
+    }
     fx(kind, x, z, r);
+    if (kind === 'fallout') {
+      for (const e of sim.enemies) {
+        if (e.hp <= 0 || combatDist2(e.x, e.z, x, z) > r * r) continue;
+        e.acidUntil = Math.max(e.acidUntil ?? 0, sim.time + 2.6);
+        combatDamage(e, damage);
+      }
+      impacts++;
+      continue;
+    }
     const marks = kind === 'unstable' || kind === 'aftershock' || kind === 'rebound';
     const kills = combatBlastAt(x, z, r, damage, marks, strike.pull);
-    if (kind === 'rebound') sim.chains += kills;
+    if (kind === 'rebound' || kind === 'second-notice') combatChainKills(kills);
     if (strike.echoAgain) combatScheduleStrike(kind, x, z, .26, r, damage, { pull: strike.pull });
     if (kind === 'unstable') {
       combatResidualVoltage(x, z, host);
@@ -4414,9 +4729,9 @@ function combatStepOrdnance() {
     if (mine.cache) {
       if (mine.cache.shards) combatSplinter(mine, mine.cache.shards);
     } else {
-      sim.chains += kills;
+      combatChainKills(kills);
       const shards = combatModStats('mine-shards');
-      if (shards) sim.chains += combatSplinter(mine, shards.count, shards.length, shards.damage);
+      if (shards) combatChainKills(combatSplinter(mine, shards.count, shards.length, shards.damage));
     }
     impacts++;
   }
@@ -4432,7 +4747,7 @@ function combatRelay(source, relay) {
   for (const { e } of targets) {
     fx('arc', source.x, source.z, .26, e.x, e.z);
     combatMark(e, usesCryo(), 1.35);
-    if (combatLightningDamage(e, source.x, source.z, relay.damage)) sim.chains++;
+    if (combatLightningDamage(e, source.x, source.z, relay.damage)) combatChainKills(1);
   }
 }
 
@@ -4471,27 +4786,32 @@ function combatDeaths() {
         Object.assign(e.fuse, { host: null, x: e.x, z: e.z });
         e.fuse = null;
       }
+      if (e.fallout) {
+        Object.assign(e.fallout, { host: null, x: e.x, z: e.z });
+        e.fallout = null;
+      }
+      combatProtocolDefeat(e);
       if (!marked) continue;
       if (relay) combatRelay(e, relay);
       if (arc) {
         const profile = e.charger && thirdArc;
         const { kills, fired } = combatArc(e.x, e.z, profile?.contacts ?? 2, null, profile?.range ?? 5, profile?.damage ?? 1.1);
-        sim.chains += kills;
+        combatChainKills(kills);
         if (fired) blasts++;
       } else if (shards) {
-        sim.chains += combatSplinter(e, splinter?.count ?? 3, splinter?.length ?? 7, splinter?.damage ?? 1.1);
+        combatChainKills(combatSplinter(e, splinter?.count ?? 3, splinter?.length ?? 7, splinter?.damage ?? 1.1));
         blasts++;
       } else if (reaction === 'mines') {
         combatMine(e);
       } else if (reaction === 'implosion') {
-        sim.chains += combatImplode(e);
+        combatChainKills(combatImplode(e));
         blasts++;
       } else if (reaction === 'infection') {
         if (combatInfect(e)) blasts++;
       } else {
         blasts++;
         const profile = e.charger && widePulse;
-        sim.chains += combatPulse(e.x, e.z, profile?.radius ?? 2.25, profile?.damage ?? .83, profile);
+        combatChainKills(combatPulse(e.x, e.z, profile?.radius ?? 2.25, profile?.damage ?? .83, profile));
       }
     }
   } while (pending.length > 0);
@@ -4536,6 +4856,12 @@ function combatImpact(p) {
   const cooler = combatModStats('intercooler');
   p.hp--;
   p.inv = cooler?.inv ?? 1.1;
+  if (activeProtocol === 'kinetic') {
+    fx('rebate', p.x, p.z, 3.2);
+    for (const e of sim.enemies) {
+      if (e.hp > 0 && combatDist2(p.x, p.z, e.x, e.z) <= 3.2 ** 2) combatRepel(e, p.x, p.z, 2.35);
+    }
+  }
   if (cooler?.dash) p.dashCD = Math.min(p.dashCD, cooler.dash);
   if (cooler?.ready) combat.special = 0;
   fx('hit', p.x, p.z, 1.35);
@@ -4584,7 +4910,9 @@ function stepCombat(dt) {
   }
   combatMovePlayer(dt);
   combatWeapons(dt);
+  combatProtocolStep();
   if (fieldMods.length) combatExperimentStep();
+  if (experiments.wires.length) combatStepWires();
   combatMoveEnemies(dt, wave);
   if (sim.strikes.length || sim.mines.length) combatStepOrdnance();
   if (activeProtocol === 'thermal') combatSpreadMark();
@@ -5181,6 +5509,11 @@ function showLabDialog(request) {
   request.trigger.closest('.screen').classList.replace('show', 'lab-modal-backdrop');
   dialog.showModal();
   dialog.querySelector('.bench-work, .research-work').scrollTop = 0;
+  if (dialog !== bench) {
+    $('research-file-detail').scrollTop = 0;
+    const selected = researchLedger.querySelector('[aria-pressed="true"]');
+    if (selected) researchLedger.scrollTop = Math.max(0, selected.offsetTop - 24);
+  }
 }
 
 function closeLabDialog() {
@@ -5333,26 +5666,36 @@ function researchCount(value, max) {
   return Number.isSafeInteger(value) ? Math.max(0, Math.min(max, value)) : 0;
 }
 
-function fusionRequirements(progress) {
+function crossoverRequirements(id, progress) {
   return [
-    ['Gravity research', protocolUnlocked('gravity', progress)],
-    ['Electrical research', protocolUnlocked('electrical', progress)],
-    ['Successful extraction', progress.extracted],
+    ...CROSSOVER_REQUIREMENTS[id].map(base => [
+      `${RESEARCH_FILES[base].label} I · ${RESEARCH_FILES[base].title}`, protocolUnlocked(base, progress),
+      `${Math.min(progress[base], DISCIPLINE_GOALS[base])}/${DISCIPLINE_GOALS[base]}`,
+    ]),
+    ['Successful extraction', progress.extracted, '0/1'],
   ];
 }
 
 function protocolUnlocked(id, progress) {
-  if (id === 'fusion') return fusionRequirements(progress).every(([, complete]) => complete);
-  return typeof id === 'string' && Object.hasOwn(DISCIPLINE_GOALS, id) && progress[id] === DISCIPLINE_GOALS[id];
+  if (typeof id !== 'string' || !Object.hasOwn(RESEARCH_FILES, id)) return false;
+  if (Object.hasOwn(CROSSOVER_REQUIREMENTS, id)) {
+    return progress.extracted && CROSSOVER_REQUIREMENTS[id].every(base => protocolUnlocked(base, progress));
+  }
+  const base = researchFamily(id);
+  return progress[base] >= (base === id ? DISCIPLINE_GOALS[base] : MASTERY_GOALS[base]);
 }
 
-function readDisciplines(value, legacy = false) {
+function readDisciplines(value, version = RESEARCH_SAVE_VERSION) {
   const progress = { extracted: value?.extracted === true };
   for (const id of DISCIPLINE_IDS) {
-    const goal = DISCIPLINE_GOALS[id];
-    const count = researchCount(value?.[id], goal);
-    // Only legacy records treat an old cap as a completed discovery.
-    progress[id] = legacy && count >= LEGACY_DISCIPLINE_GOALS[id] ? goal : count;
+    const oldGoal = version === 1 ? LEGACY_DISCIPLINE_GOALS[id]
+      : version === 2 && Object.hasOwn(LEGACY_DISCIPLINE_GOALS, id) ? DISCIPLINE_GOALS[id] : undefined;
+    if (version < 3 && oldGoal === undefined) progress[id] = 0;
+    else {
+      const count = researchCount(value?.[id], oldGoal ?? MASTERY_GOALS[id]);
+      // A completed old file grants its first tier, never mastery credit beyond it.
+      progress[id] = count === oldGoal ? DISCIPLINE_GOALS[id] : count;
+    }
   }
   return { progress, equipped: protocolUnlocked(value?.equipped, progress) ? value.equipped : 'none' };
 }
@@ -5360,14 +5703,15 @@ function readDisciplines(value, legacy = false) {
 function researchRunProgress(previous, run, extracted) {
   const progress = { extracted: previous.extracted || extracted };
   for (const id of DISCIPLINE_IDS) {
-    progress[id] = Math.min(DISCIPLINE_GOALS[id], previous[id] + researchCount(run[id], DISCIPLINE_GOALS[id]));
+    const cap = MASTERY_GOALS[id];
+    progress[id] = Math.min(cap, researchCount(previous[id], cap) + researchCount(run?.[id], cap));
   }
   return progress;
 }
 
 function syncDisciplines() {
-  const record = readResearchSave('disciplines', legacy => {
-    const { progress, equipped } = readDisciplines(legacy, true);
+  const record = readResearchSave('disciplines', (old, version) => {
+    const { progress, equipped } = readDisciplines(old, version);
     return { version: RESEARCH_SAVE_VERSION, ...progress, equipped };
   });
   if (record?.version === RESEARCH_SAVE_VERSION) {
@@ -5387,21 +5731,29 @@ function hasPendingDisciplines() {
     || DISCIPLINE_IDS.some(id => pendingDisciplineProgress[id] > 0);
 }
 
-function researchSaveKey(key) {
-  return `omarchy-game:${NAME}:${key}-v${RESEARCH_SAVE_VERSION}`;
+function researchSaveKey(key, version = RESEARCH_SAVE_VERSION) {
+  return `omarchy-game:${NAME}:${key}${version === 1 ? '' : `-v${version}`}`;
+}
+
+function parseResearchSave(raw) {
+  try { return JSON.parse(raw); }
+  catch { return null; }
 }
 
 function readResearchSave(key, migrate) {
-  let legacy;
+  let old, version;
   try {
     const stored = localStorage.getItem(researchSaveKey(key));
-    // A present v2 key is authoritative even if it holds no usable progress.
-    if (stored !== null) return JSON.parse(stored);
-    legacy = JSON.parse(localStorage.getItem(`omarchy-game:${NAME}:${key}`));
+    // Presence, not validity, determines authority. Never revive older progress.
+    if (stored !== null) return parseResearchSave(stored);
+    const v2 = localStorage.getItem(researchSaveKey(key, 2));
+    version = v2 === null ? 1 : 2;
+    old = parseResearchSave(version === 1 ? localStorage.getItem(researchSaveKey(key, 1)) : v2);
+    if (version === 2 && old?.version !== 2) old = null;
   } catch {
     return null;
   }
-  const record = migrate(legacy);
+  const record = migrate(old, version);
   writeResearchSave(key, record);
   return record;
 }
@@ -5431,20 +5783,39 @@ function storeDisciplines() {
 function protocolName(id) { return id === 'none' ? 'None' : RESEARCH_FILES[id].title; }
 
 function researchProgress(id, progress) {
-  return id === 'fusion'
-    ? [fusionRequirements(progress).filter(([, complete]) => complete).length, 3]
-    : [progress[id], DISCIPLINE_GOALS[id]];
+  if (Object.hasOwn(CROSSOVER_REQUIREMENTS, id)) {
+    return [crossoverRequirements(id, progress).filter(([, complete]) => complete).length, 3];
+  }
+  const base = researchFamily(id);
+  const goal = base === id ? DISCIPLINE_GOALS[id] : MASTERY_GOALS[base];
+  return [Math.min(progress[base], goal), goal];
+}
+
+function researchFamily(id) {
+  return id.endsWith('2') ? id.slice(0, -1) : id;
 }
 
 function paintProtocolSummary(surface, protocol, comparison = null, pending = false) {
   $(`${surface}-protocol`).textContent = protocolName(protocol);
-  $(`${surface}-disciplines`).replaceChildren(...researchFileIds.map(id => {
-    const [count, goal] = researchProgress(id, disciplineProgress);
+  const unlocked = researchFileIds.filter(id => protocolUnlocked(id, disciplineProgress)).length;
+  const total = fieldText('span', '', 'protocol-metric');
+  total.append(fieldText('span', 'Files unlocked', 'label'), fieldText('strong', `${unlocked}/${researchFileIds.length}`));
+  const progress = pending && comparison ? comparison : disciplineProgress;
+  const next = DISCIPLINE_IDS.map(id => {
+    const file = protocolUnlocked(id, disciplineProgress) ? `${id}2` : id;
+    const [count, goal] = researchProgress(file, progress);
+    const delta = !comparison ? 0 : pending
+      ? count - Math.min(disciplineProgress[id], goal)
+      : disciplineProgress[id] - comparison[id];
+    return { id, file, count, goal, delta };
+  }).filter(({ count, goal, delta }) => delta || (!comparison && count < goal));
+  next.sort((a, b) => b.delta - a.delta || b.count / b.goal - a.count / a.goal);
+  $(`${surface}-disciplines`).replaceChildren(total, ...next.slice(0, 3).map(({ id, file, count, goal, delta }) => {
     const measure = fieldText('span', '', 'protocol-metric');
-    measure.dataset.researchId = id;
-    measure.dataset.unlocked = protocolUnlocked(id, disciplineProgress);
-    const delta = comparison ? Math.abs(researchProgress(id, comparison)[0] - count) : 0;
-    measure.append(fieldText('span', RESEARCH_FILES[id].label, 'label'), fieldText('strong', `${count}/${goal}`));
+    measure.dataset.researchFamily = id;
+    measure.dataset.unlocked = protocolUnlocked(file, progress);
+    measure.append(fieldText('span', `${RESEARCH_FILES[id].label}${file !== id ? ' II' : ''}`, 'label'),
+      fieldText('strong', `${count}/${goal}`));
     if (delta) measure.append(fieldText('small', `+${delta}${pending ? ' pending' : ' this test'}`));
     return measure;
   }));
@@ -5453,48 +5824,71 @@ function paintProtocolSummary(surface, protocol, comparison = null, pending = fa
 function paintLabResearchSummaries() {
   paintProtocolSummary('lab', equippedProtocol);
   paintProtocolSummary('help', equippedProtocol);
+  $('over-next-protocol').textContent = protocolName(equippedProtocol);
 }
 
 function buildResearchLedger() {
-  researchLedger.replaceChildren(...researchFileIds.map(id => {
+  const groups = [
+    ['First discoveries', DISCIPLINE_IDS],
+    ['Masteries', DISCIPLINE_IDS.map(id => `${id}2`)],
+    ['Crossovers', Object.keys(CROSSOVER_REQUIREMENTS)],
+  ];
+  const makeFile = id => {
     const button = fieldText('button', '', 'research-file');
     button.type = 'button';
     button.dataset.researchId = id;
+    button.dataset.researchFamily = researchFamily(id);
     button.setAttribute('aria-controls', 'research-file-detail');
     const meter = fieldText('span', '', 'research-meter');
     meter.append(fieldText('span', ''));
     meter.setAttribute('aria-hidden', 'true');
-    button.append(fieldText('strong', RESEARCH_FILES[id].label), fieldText('span', '', 'research-file-count'),
+    button.append(fieldText('strong', protocolName(id)), fieldText('span', '', 'research-file-count'),
       meter, fieldText('span', '', 'label research-file-state'));
     return button;
+  };
+  researchLedger.replaceChildren(...groups.map(([label, ids], i) => {
+    const group = fieldText('section', '', 'research-group');
+    const heading = fieldText('h3', label, 'label research-group-heading');
+    heading.id = `research-group-${i}`;
+    group.setAttribute('aria-labelledby', heading.id);
+    group.append(heading, ...ids.map(makeFile));
+    return group;
   }));
 }
 
 function paintResearchDept() {
-  for (const button of researchLedger.children) {
+  for (const button of researchLedger.querySelectorAll('.research-file')) {
     const id = button.dataset.researchId;
     const unlocked = protocolUnlocked(id, disciplineProgress);
     const [count, goal] = researchProgress(id, disciplineProgress);
     button.dataset.locked = !unlocked;
     button.setAttribute('aria-pressed', id === researchFile);
     button.querySelector('.research-file-count').textContent = `${count}/${goal}`;
-    button.querySelector('.research-file-state').textContent = id === equippedProtocol ? 'Equipped' : unlocked ? 'Unlocked' : 'Locked';
+    button.querySelector('.research-file-state').textContent = id === equippedProtocol ? 'Equipped'
+      : newlyUnlocked.includes(id) ? 'New' : unlocked ? 'Unlocked' : 'Locked';
     button.querySelector('.research-meter span').style.width = `${100 * count / goal}%`;
   }
   const file = RESEARCH_FILES[researchFile];
+  const base = researchFamily(researchFile);
+  const cross = Object.hasOwn(CROSSOVER_REQUIREMENTS, researchFile);
+  const kind = cross ? 'Crossover' : base === researchFile ? 'First discovery' : 'Mastery';
   const unlocked = protocolUnlocked(researchFile, disciplineProgress);
-  $('research-file-detail').dataset.researchId = researchFile;
-  $('research-file-type').textContent = `${file.label} · ${unlocked ? 'Discovery on file' : 'Discovery pending'}`;
+  const status = researchFile === equippedProtocol ? 'Equipped' : newlyUnlocked.includes(researchFile) ? 'New'
+    : unlocked ? 'Unlocked' : 'Locked';
+  $('research-file-detail').dataset.researchFamily = base;
+  $('research-file-type').textContent = `${cross ? 'Joint protocol' : file.label} · ${kind} · ${status}`;
   $('research-file-title').textContent = file.title;
   $('research-file-effect').textContent = file.effect;
-  $('research-file-goal').textContent = file.goal;
-  $('research-file-goal').hidden = unlocked;
-  const requirements = $('research-fusion-requirements');
-  requirements.hidden = researchFile !== 'fusion' || unlocked;
+  const [count, goal] = researchProgress(researchFile, disciplineProgress);
+  $('research-file-goal').textContent = cross ? 'Complete both first discoveries and extract once, in any order.'
+    : `${count}/${goal} career observations. ${RESEARCH_FILES[base].goal}`;
+  $('research-file-goal').hidden = cross && unlocked;
+  const requirements = $('research-file-requirements');
+  requirements.hidden = !cross || unlocked;
   if (!requirements.hidden) {
-    requirements.replaceChildren(...fusionRequirements(disciplineProgress).map(([label, complete]) => {
+    requirements.replaceChildren(...crossoverRequirements(researchFile, disciplineProgress).map(([label, complete, progress]) => {
       const item = fieldText('li', label);
-      item.append(fieldText(complete ? 'strong' : 'span', complete ? 'Complete' : 'Pending'));
+      item.append(fieldText(complete ? 'strong' : 'span', complete ? 'Complete' : `Needed · ${progress}`));
       return item;
     }));
   }
@@ -5535,7 +5929,7 @@ function bindResearchDept() {
     if (!file) return;
     researchFile = file.dataset.researchId;
     paintResearchDept();
-    if (matchMedia('(max-width: 31rem)').matches) $('research-file-detail').scrollIntoView({ block: 'nearest' });
+    $('research-file-detail').scrollTop = 0;
   });
   $('research-equip').addEventListener('click', event => {
     if (event.currentTarget.getAttribute('aria-disabled') !== 'true') equipResearchProtocol(researchFile);
@@ -5544,7 +5938,7 @@ function bindResearchDept() {
 }
 
 function bindPanelScrollCues() {
-  const panels = ['lab-work', 'debrief-work', 'research-work', 'bench-work'].map($);
+  const panels = ['lab-work', 'debrief-work', 'research-file-detail', 'bench-work'].map($);
   let queued = false;
   function updateCues() {
     queued = false;
@@ -5571,7 +5965,7 @@ function fileResearchResults(won) {
   if (!FIXED_SEED) syncDisciplines();
   const previous = disciplineProgress;
   if (!FIXED_SEED) {
-    disciplineProgress = researchRunProgress(previous, observations, won);
+    disciplineProgress = researchRunProgress(previous, researchFieldSample(), won);
     const earned = {};
     for (const id of DISCIPLINE_IDS) earned[id] = disciplineProgress[id] - previous[id];
     pendingDisciplineProgress = researchRunProgress(pendingDisciplineProgress, earned, !previous.extracted && won);
@@ -5580,18 +5974,24 @@ function fileResearchResults(won) {
   newlyUnlocked = researchFileIds.filter(id => !protocolUnlocked(id, previous) && protocolUnlocked(id, disciplineProgress));
   const news = $('research-unlocks');
   news.hidden = newlyUnlocked.length === 0;
-  news.textContent = newlyUnlocked.length ? `New ${newlyUnlocked.length === 1 ? 'discovery' : 'discoveries'}: ${newlyUnlocked.map(protocolName).join(' · ')}` : '';
+  const named = newlyUnlocked.slice(0, 2).map(protocolName).join(' · ');
+  const others = newlyUnlocked.length > 2 ? ` · +${newlyUnlocked.length - 2} more` : '';
+  news.textContent = named ? `New lab mail: ${named}${others}` : '';
   $('debrief-research-button').querySelector('span').textContent = newlyUnlocked.length ? 'Read lab mail' : 'Research Dept';
   paintProtocolSummary('over', activeProtocol, previous);
   paintLabResearchSummaries();
 }
 
+function researchFieldSample() {
+  return { ...observations, demolition: sim.chains };
+}
+
 function syncCascadeResearch() {
-  const record = readResearchSave('research', legacy => {
-    let kills = 0;
-    if (Number.isFinite(legacy)) {
-      kills = legacy >= LEGACY_CASCADE_KILL_GOAL ? CASCADE_KILL_GOAL : Math.max(0, Math.floor(legacy));
-    }
+  const record = readResearchSave('research', (old, version) => {
+    const legacy = version === 1;
+    const count = legacy && Number.isFinite(old) ? Math.min(LEGACY_CASCADE_KILL_GOAL, Math.floor(old)) : old?.kills;
+    const kills = legacy && count === LEGACY_CASCADE_KILL_GOAL
+      ? CASCADE_KILL_GOAL : researchCount(count, CASCADE_KILL_GOAL);
     return { version: RESEARCH_SAVE_VERSION, kills };
   });
   if (record?.version === RESEARCH_SAVE_VERSION) {
@@ -5882,7 +6282,7 @@ function draw(dt) {
   if (state === 'paused' && previousDrawState !== 'paused') {
     readout('paused-site', sim.site.name);
     paintFieldModRecord('paused-mods');
-    const pending = FIXED_SEED ? null : researchRunProgress(disciplineProgress, observations, false);
+    const pending = FIXED_SEED ? null : researchRunProgress(disciplineProgress, researchFieldSample(), false);
     paintProtocolSummary('paused', activeProtocol, pending, true);
   }
   previousDrawState = state;
