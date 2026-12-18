@@ -44,6 +44,8 @@ function harness(localStorage = profile()) {
       if (!elements.has(id)) elements.set(id, { querySelector: () => ({}) });
       return elements.get(id);
     },
+    labSitePicker: { value: 'range' },
+    rangeArt: { effects: [] },
     ensureAvailableKit() {},
     resetCombat() {},
     paintProtocolSummary() {},
@@ -54,7 +56,7 @@ function harness(localStorage = profile()) {
     formatScore: String,
     fieldClock: String,
     fieldWave: () => 1,
-    sim: { time: 10, chains: 0 },
+    sim: { time: 10, chains: 0, site: { name: 'Test Range 07' } },
     endRound() {},
   });
   const run = code => vm.runInContext(code, context);

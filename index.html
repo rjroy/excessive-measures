@@ -77,6 +77,13 @@
   :is(.debrief-work, .research-work):focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
   .lab-footer { padding-top: 0.25rem; }
   .lab-action-row, .debrief-kit-caption { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
+  .lab-field { display: flex; flex-wrap: wrap; align-items: center; gap: 0.28rem 0.55rem; margin-bottom: 0.6rem; }
+  #site-picker {
+    max-width: 100%; padding: 0.38rem 0.55rem; border: 1px solid var(--rule); border-radius: 0;
+    background: var(--panel); color: var(--foreground); font: inherit; font-size: 0.8rem; font-weight: 750;
+  }
+  #site-picker:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #site-detail { flex-basis: 100%; color: var(--quiet); font-size: 0.73rem; }
   .scroll-cue { color: var(--quiet); font-size: 0.71rem; line-height: 1.3; }
   :is(#engineering-bench, #over) .scroll-cue { color: var(--foreground); }
   .lab-action-row .scroll-cue { text-align: end; }
@@ -576,6 +583,14 @@
       </div>
     </div>
     <p class="research" id="lab-research" hidden><strong>Cascade research</strong> · <span id="lab-research-status"></span></p>
+    <div class="lab-field">
+      <label class="label" for="site-picker">Field</label>
+      <select id="site-picker" aria-describedby="site-detail">
+        <option value="range">Test Range 07</option>
+        <option value="flats">Relay Flats</option>
+      </select>
+      <span id="site-detail" aria-live="polite">Compact test bay · fixed view</span>
+    </div>
     <div class="lab-action-row">
       <div class="actions">
         <button type="button" class="primary" id="deploy">Deploy <kbd>[Space]</kbd></button>
@@ -613,6 +628,7 @@
 <div id="paused" class="screen"><div>
   <div class="eyebrow">Field Test · Hold</div>
   <h2>Test suspended</h2>
+  <p class="mod-record">Field site · <strong id="paused-site">Test Range 07</strong></p>
   <p class="mod-record">Targeting · <strong id="paused-targeting">Proximity</strong></p>
   <p class="mod-record">Field mods · <strong id="paused-mods">None authorized</strong></p>
   <section class="protocol-strip" aria-label="Research Dept">
@@ -629,6 +645,7 @@
     <div>
       <div class="eyebrow">Field Test · Debrief</div>
       <h2 id="over-title">Test concluded</h2>
+      <p class="mod-record">Field site · <strong id="over-site">Test Range 07</strong></p>
       <dl class="results">
         <div><dt class="label">Kills</dt><dd id="result-kills">0</dd></div>
         <div><dt class="label">Time</dt><dd id="result-time">0:00</dd></div>
@@ -685,7 +702,7 @@
     <tr><td class="key">A D / ← →</td><td>Select kit in the lab or debrief</td></tr>
     <tr><td class="key">E</td><td>Open the engineering bench and Parts catalog in the lab</td></tr>
     <tr><td class="key">B</td><td>Open Research Dept in the lab or debrief</td></tr>
-    <tr><td class="key">Space</td><td>Deploy the selected kit, retry, or dash (3s cooldown)</td></tr>
+    <tr><td class="key">Space</td><td>Deploy to the selected field site, retry the same site, or dash (3s cooldown)</td></tr>
     <tr><td class="key">1 / 2 / 3</td><td>Authorize a field mod when offered</td></tr>
     <tr><td class="key">C / X</td><td>Continue without a new mod / extract when available</td></tr>
     <tr><td class="key">L</td><td>Return to the lab from the debrief</td></tr>
@@ -694,6 +711,7 @@
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">?</td><td>This help</td></tr>
   </table>
+  <p>Choose Field in the lab: Test Range 07 is a compact fixed bay; Relay Flats is a scrolling salt yard. Walk with the painted chevrons for a brief speed boost. The gold locator confirms activation. You still steer, and reverse travel and dashes do not trigger pads.</p>
   <p>At the bench, choose delivery, payload, defeat reaction and targeting. Save the build as a named prototype. Tab moves between controls; arrow keys change a focused component.</p>
   <p id="parts-help"></p>
   <p>Attacks aim automatically. Both presets use Proximity: the nearest enemy by default, but wells seek clusters and fire pools can follow them. Other targeting systems are in the Parts catalog.</p>
@@ -1402,6 +1420,101 @@ function rangeStencil(text, color, w, h, pos, rot = [-Math.PI / 2, 0, 0]) {
   }), [w, h, 1], pos, 'plane', rot);
 }
 
+function flatsArena() {
+  const root = new THREE.Group(), landscape = new THREE.Group(), structures = new THREE.Group();
+  const { halfX, halfZ, pads } = combatSites.flats;
+  const salt = new THREE.Color(_light ? '#c4bbab' : '#73767b');
+  const slate = new THREE.Color(_light ? '#535d64' : '#303a47');
+  const stencil = new THREE.Color(_light ? '#faf1cf' : '#e7dec0');
+  const metal = rangeSolid(slate, .13, .84), terrain = rangeSolid(salt, .03, .98);
+  const track = rangeInk(rangeMix(salt, slate, .48)), rim = rangeInk(rangeMix(salt, slate, .78));
+  const grit = rangeInk(rangeMix(salt, slate, .13));
+  const paint = rangeInk(stencil), signal = rangeInk(rangeArt.tint.hazard);
+  const segment = (group, mat, ax, az, bx, bz, width, y) => {
+    const dx = bx - ax, dz = bz - az;
+    rangePart(group, mat, [Math.hypot(dx, dz), .008, width], [(ax + bx) / 2, y, (az + bz) / 2],
+      'box', [0, Math.atan2(-dz, dx), 0]);
+  };
+  root.add(landscape, structures);
+  rangeFlat(landscape, terrain, 0, 0, 0, halfX * 3, halfZ * 3);
+  // Sparse salt bands and a painted boundary, not a wall.
+  for (let row = -6; row <= 6; row++) for (let col = -9; col <= 9; col++) {
+    const x = col * 8 + Math.sin(row * 3.17 + col) * 2.4;
+    const z = row * 7 + Math.cos(row + col * 4.27) * 2.1;
+    const width = 1.5 + 3 * Math.abs(Math.sin(row + col * 2.1));
+    segment(landscape, grit, x, z, x + width, z - width * .21, .12 + width * .05, .008);
+  }
+  for (const side of [-1, 1]) {
+    segment(landscape, rim, -halfX, side * halfZ, halfX, side * halfZ, .22, .014);
+    segment(landscape, rim, side * halfX, -halfZ, side * halfX, halfZ, .22, .014);
+    for (let x = -halfX + 3; x < halfX; x += 4) {
+      segment(landscape, rim, x, side * halfZ, x + .5, side * (halfZ + .78), .17, .014);
+    }
+    for (let z = -halfZ + 3; z < halfZ; z += 4) {
+      segment(landscape, rim, side * halfX, z, side * (halfX + .78), z + .5, .17, .014);
+    }
+  }
+  const [mast, drums, gantry] = flatsLandmarks;
+  const approach = [{ x: -3, z: 0 }, { x: mast.x, z: 0 }, mast];
+  const routes = [approach, [mast, drums, gantry, mast]];
+  for (const route of routes) for (let i = 1; i < route.length; i++) {
+    const { x, z } = route[i - 1], dx = route[i].x - x, dz = route[i].z - z;
+    const length = Math.hypot(dx, dz);
+    for (let at = .5; at + 1.25 < length; at += 2.4) {
+      segment(landscape, track, x + dx * at / length, z + dz * at / length,
+        x + dx * (at + 1.25) / length, z + dz * (at + 1.25) / length, .15, .017);
+    }
+  }
+  for (const [x, z, ax, az] of pads) {
+    const { halfLength, halfWidth } = flatsPad;
+    const rot = [0, Math.atan2(-az, ax), 0];
+    rangePart(landscape, signal, [2 * halfLength, .006, 2 * halfWidth], [x, .016, z], 'box', rot);
+    rangePart(landscape, metal, [2 * halfLength - .16, .006, 2 * halfWidth - .16], [x, .020, z], 'box', rot);
+    const point = (along, across) => [x + ax * along - az * across, z + az * along + ax * across];
+    for (const at of [-.68, 0, .68]) for (const side of [-1, 1]) {
+      segment(landscape, paint, ...point(at - .23, side * .49), ...point(at + .22, 0), .15, .027);
+    }
+  }
+  for (const { name, x, z } of flatsLandmarks) {
+    rangeFlat(landscape, rim, x, .023, z + 1.6, 7.5, 1.75);
+    root.add(rangeStencil(name, stencil, 7.2, 1.65, [x, .027, z + 1.6]));
+  }
+
+  // Split mast: a pair of tapered spars and amber tip markers.
+  rangePart(structures, metal, [2.7, .22, 1.7], [mast.x, .11, mast.z - 2.2], 'bevel');
+  for (const s of [-1, 1]) {
+    const x = mast.x + s * .8, z = mast.z - 2.2, top = s < 0 ? 4.3 : 3.5;
+    rangeRod(structures, metal, [mast.x + s * .3, .18, z], [x, top, z], .36, 'box');
+    rangePart(structures, signal, [.38, .25, .38], [x, top, z]);
+    rangePart(structures, metal, [1.04, .11, .17], [x, top - .65, z]);
+  }
+  // Three low drums on a slate skid.
+  rangePart(structures, metal, [5.5, .19, 2.1], [drums.x, .095, drums.z - 2.3], 'bevel');
+  for (const i of [-1, 0, 1]) {
+    const x = drums.x + i * 1.6, z = drums.z - 2.3;
+    rangePart(structures, metal, [1.35, .96, 1.35], [x, .6, z], 'disc');
+    rangePart(structures, signal, [1.38, .12, 1.38], [x, .84, z], 'disc');
+    rangePart(structures, paint, [.88, .045, .88], [x, 1.09, z], 'disc');
+  }
+  // Skeletal gantry with an open middle and diagonal webbing.
+  const gz = gantry.z - 2.4;
+  for (const s of [-1, 1]) {
+    const x = gantry.x + s * 3;
+    rangePart(structures, metal, [1.05, .18, 1.4], [x, .09, gz]);
+    rangePart(structures, metal, [.28, 3.2, .36], [x, 1.6, gz]);
+    rangeRod(structures, metal, [x, 2.15, gz], [x - s, 3.15, gz], .19, 'box');
+    rangePart(structures, signal, [.3, .24, .4], [x, 3.5, gz]);
+  }
+  for (const y of [3.15, 3.68]) rangePart(structures, metal, [6.4, .16, .29], [gantry.x, y, gz]);
+  for (let i = -3; i < 3; i++) {
+    const lo = i % 2 ? 3.68 : 3.15, hi = i % 2 ? 3.15 : 3.68;
+    rangeRod(structures, metal, [gantry.x + i, lo, gz], [gantry.x + i + 1, hi, gz], .13, 'box');
+  }
+  rangeBake(landscape, { receive: true });
+  rangeBake(structures, { cast: true, receive: true });
+  return root;
+}
+
 function rangeArena() {
   const a = rangeArt, m = a.mat, root = new THREE.Group(), hard = new THREE.Group();
   root.add(hard);
@@ -2094,10 +2207,15 @@ function rangeFieldFrame(rig) {
   for (const x of [-16 - reach, 16 + reach]) for (const z of [-9 - reach, 9 + reach]) {
     corners.push(new THREE.Vector3(x, -.16, z), new THREE.Vector3(x, top + .05, z));
   }
-  return { corners, centerY: top / 2 };
+  const localCorners = [];
+  // Frame a local combat window, including up to five units of follow/edge offset.
+  for (const x of [-13 - reach, 13 + reach]) for (const z of [-9 - reach, 9 + reach]) {
+    localCorners.push(new THREE.Vector3(x, -.16, z), new THREE.Vector3(x, top + .05, z));
+  }
+  return { corners, centerY: top / 2, local: { corners: localCorners, centerY: top / 2 } };
 }
 
-function rangeFitField(camera, { corners, centerY }, width, height, hudBottom) {
+function rangeFitField(camera, { corners, centerY }, width, height, hudBottom, extend = false) {
   const pad = rangeClamp(height * .014, 6, 12), tilt = 1.39;
   const horizontal = 1 - 2 * pad / width;
   const vertical = 2 * (1 - (hudBottom + 2 * pad) / height);
@@ -2117,18 +2235,31 @@ function rangeFitField(camera, { corners, centerY }, width, height, hudBottom) {
       right = Math.max(right, Math.abs(point.x));
     }
   };
+  const fits = () => right <= horizontal && top - bottom <= vertical;
   let near = 5, far = camera.far * .8;
+  if (extend && horizontal > 0 && vertical > 0) {
+    // A narrow Flats view can need more distance than the stock camera allows.
+    project(far);
+    for (let i = 0; i < 4 && !fits(); i++) {
+      near = far;
+      far *= 2;
+      project(far);
+    }
+  }
   for (let i = 0; i < 24; i++) {
     const distance = (near + far) / 2;
     project(distance);
-    if (right <= horizontal && top - bottom <= vertical) far = distance;
+    if (fits()) far = distance;
     else near = distance;
   }
   project(far);
   // Center the projected envelope in the canvas area below the HUD, not in the full window.
   const offset = -(hudBottom + height * (top + bottom) / 2) / 2;
   camera.setViewOffset(width, height, 0, offset, width, height);
+  return far;
 }
+
+const FLATS_FOG_NEAR = 46, FLATS_FOG_SPAN = 66;
 
 function buildWorld() {
   const a = rangeArt;
@@ -2139,12 +2270,17 @@ function buildWorld() {
   a.tint.acid = rangeTone('green', .85, .63);
   a.tint.infection = rangeTone('magenta', .79, .72);
   a.fov = camera.fov;
+  a.cameraFar = camera.far;
   a.fog = scene.fog;
   a.fogNear = scene.fog?.near;
   a.fogSpan = scene.fog ? scene.fog.far - scene.fog.near : 0;
   a.background = scene.background;
   a.stageFog = new THREE.Fog(a.tint.base, 9, 24);
-  a.arena = rangeArena();
+  a.arena = new THREE.Group();
+  a.range = rangeArena();
+  a.arena.add(a.range);
+  a.sunHome = sun.position.clone();
+  scene.add(sun.target);
   a.stage = rangeStage();
   a.fittings = rangeMechFittings();
   a.rig = rangeMech(false);
@@ -2203,11 +2339,26 @@ function resizeWorld() {
   if (!a.built) return;
   const title = state === 'title';
   a.title = title;
+  a.site = sim.site;
+  a.followFlats = !title && sim.site === combatSites.flats;
+  if (a.followFlats && !a.flats) {
+    a.flats = flatsArena();
+    a.arena.add(a.flats);
+    a.flatsFog = new THREE.Fog(_light ? '#b5b3ac' : '#626972', FLATS_FOG_NEAR, FLATS_FOG_NEAR + FLATS_FOG_SPAN);
+  }
+  a.range.visible = !a.followFlats;
+  if (a.flats) a.flats.visible = a.followFlats;
   a.stage.visible = title;
   a.arena.visible = !title;
   a.particles.points.material.uniforms.px.value = innerHeight * renderer.getPixelRatio();
-  scene.fog = title ? a.stageFog : a.fog;
-  scene.background = title ? a.tint.base : a.background;
+  scene.fog = title ? a.stageFog : a.followFlats ? a.flatsFog : a.fog;
+  scene.background = title ? a.tint.base : a.followFlats ? a.flatsFog.color : a.background;
+  if (!a.followFlats) {
+    sun.position.copy(a.sunHome);
+    sun.target.position.set(0, 0, 0);
+    a.follow = null;
+  }
+  camera.far = a.cameraFar;
   camera.clearViewOffset();
   if (title) {
     camera.fov = rangeClamp(2 * Math.atan(.51 / camera.aspect) * 180 / Math.PI, 35, 75);
@@ -2220,20 +2371,44 @@ function resizeWorld() {
     camera.updateProjectionMatrix();
     const hud = $('hud');
     if (!hud.hidden) a.hudBottom = hud.getBoundingClientRect().bottom;
-    rangeFitField(camera, a.fieldFrame, innerWidth, innerHeight, a.hudBottom ?? 0);
-    if (a.fog) {
+    const frame = a.followFlats ? a.fieldFrame.local : a.fieldFrame;
+    const fitDepth = rangeFitField(camera, frame, innerWidth, innerHeight, a.hudBottom ?? 0, a.followFlats);
+    if (a.followFlats) {
+      // Use camera-space fit depth before follow translates the camera through the world.
+      a.flatsFog.near = Math.max(FLATS_FOG_NEAR, fitDepth * 1.25);
+      a.flatsFog.far = a.flatsFog.near + FLATS_FOG_SPAN;
+      camera.far = Math.max(a.cameraFar, a.flatsFog.far);
+      camera.updateProjectionMatrix();
+      a.followBase = camera.position.toArray();
+      flatsFollow(0);
+    } else if (a.fog) {
       a.fog.near = Math.max(a.fogNear, camera.position.length() * 1.25);
       a.fog.far = a.fog.near + a.fogSpan;
     }
   }
 }
 
+function flatsFollow(dt) {
+  const a = rangeArt, { p, site } = sim;
+  const x = combatClamp(p.x, site.halfX - 3), z = combatClamp(p.z, site.halfZ - 3);
+  const follow = a.follow ??= { x, z };
+  const fade = 1 - Math.exp(-12 * dt);
+  follow.x = x + combatClamp((follow.x - x) * (1 - fade), 2);
+  follow.z = z + combatClamp((follow.z - z) * (1 - fade), 2);
+  const [bx, by, bz] = a.followBase;
+  camera.position.set(bx + follow.x, by, bz + follow.z);
+  sun.position.copy(a.sunHome);
+  sun.position.x += follow.x;
+  sun.position.z += follow.z;
+  sun.target.position.set(follow.x, 0, follow.z);
+}
+
 const RANGE_FX_TIME = { beam: .19, 'arc-segment': .27, chain: .60, hit: .32,
   dash: .29, burst: .40, frost: .34, shard: .23, mortar: .48, orbital: .43,
-  implosion: .43, mine: .38, infection: .49, unstable: .48, rebound: .34, aftershock: .34 };
+  implosion: .43, mine: .38, infection: .49, unstable: .48, rebound: .34, aftershock: .34, relay: .40 };
 const RANGE_ARSENAL_TINT = {
   mortar: 'kinetic', orbital: 'orbital', unstable: 'red', aftershock: 'red', 'fuse-shot': 'red',
-  mine: 'kinetic', implosion: 'violet', rebound: 'violet', 'acid-shot': 'acid', infection: 'infection',
+  mine: 'kinetic', implosion: 'violet', rebound: 'violet', 'acid-shot': 'acid', infection: 'infection', relay: 'hazard',
 };
 const RANGE_SPLINTER_TINT = rangeTone('magenta', .65, .72);
 
@@ -2249,6 +2424,18 @@ function fx(kind, x, z, r, x2, z2) {
     fx('arc-segment', ax, az, r, bx, bz);
     fx('arc-segment', bx, bz, r, x2, z2);
     return;
+  }
+  if (sim.site === combatSites.flats) {
+    x = combatX(x);
+    z = combatZ(z);
+    if (Number.isFinite(x2) && Number.isFinite(z2)) {
+      const dx = x2 - x, dz = z2 - z, { halfX, halfZ } = sim.site;
+      const tx = dx ? (Math.sign(dx) * halfX - x) / dx : Infinity;
+      const tz = dz ? (Math.sign(dz) * halfZ - z) / dz : Infinity;
+      const t = Math.min(1, tx, tz);
+      x2 = x + dx * t;
+      z2 = z + dz * t;
+    }
   }
   const effect = a.effects[a.effectCursor++ % a.effects.length];
   const arc = kind === 'arc-segment', beam = kind === 'beam';
@@ -2518,7 +2705,7 @@ function rangeDrawLock() {
 
 function drawWorld(dt) {
   const a = rangeArt;
-  if (a.title !== (state === 'title')) resizeWorld();
+  if (a.title !== (state === 'title') || a.site !== sim.site) resizeWorld();
   a.time += dt;
   a.sparks = 0;
   if (a.title) {
@@ -2533,6 +2720,7 @@ function drawWorld(dt) {
         .032 + i % 6 * .009, i % 4 ? a.tint.cold : a.tint.helio, Math.sin(cycle * Math.PI) * .47);
     }
   } else {
+    if (a.followFlats) flatsFollow(dt);
     const p = sim.p, rig = a.rig, reset = sim.time < (a.lastSimTime ?? 0);
     if (reset) {
       for (const e of a.effects) e.mesh.visible = false;
@@ -2558,6 +2746,7 @@ function drawWorld(dt) {
     a.shadow.position.set(p.x + .14, .025, p.z - .09);
     a.locator.position.set(p.x, .068, p.z);
     a.locator.rotation.z = Math.PI + p.angle;
+    a.locator.material.uniforms.tint.value = sim.boost > 0 ? a.tint.hazard : a.tint.cold;
     rangeDrawFields();
     rangeDrawOrdnance();
     rangeDrawEnemies();
@@ -2583,6 +2772,23 @@ const combatLateWaves = Array.from({ length: 8 }, (_, level) => [
   ...profile, charger: profile.charger + 0.02 * level,
   chargerHP: 4.9 + 0.34 * level, speed: 4.2 + 0.16 * level,
 })));
+const flatsLandmarks = [
+  { name: '01 MAST', x: 21, z: -6 },
+  { name: '02 DRUMS', x: -3, z: -23 },
+  { name: '03 GANTRY', x: -24, z: 12 },
+];
+const combatSites = {
+  range: { name: 'Test Range 07', halfX: 16, halfZ: 9 },
+  flats: { name: 'Relay Flats', halfX: 60, halfZ: 42, pads: [
+    [6, 0, 1, 0],
+    ...flatsLandmarks.map((from, i) => {
+      const to = flatsLandmarks[(i + 1) % flatsLandmarks.length];
+      const dx = to.x - from.x, dz = to.z - from.z, distance = Math.hypot(dx, dz);
+      return [from.x + dx * .35, from.z + dz * .35, dx / distance, dz / distance];
+    }),
+  ] },
+};
+const flatsPad = { halfLength: 1.3, halfWidth: .85, duration: .4, speed: 1.85 };
 const fieldModCatalog = {
   universal: [
     { id: 'dash-arc', name: 'Live Egress', detail: 'Starting a dash shocks and ignites up to two nearby enemies.',
@@ -2636,6 +2842,7 @@ const fieldMods = [];
 let fieldOffer = null;
 const sim = {
   p: { x: 0, z: 0, hp: 6, inv: 0, dashCD: 0, angle: 0 },
+  site: combatSites.range, pad: null, boostPad: null, boost: 0,
   enemies: [], zones: [], strikes: [], mines: [], time: 0, chains: 0, lock: null,
 };
 const observations = { gravity: 0, thermal: 0, electrical: 0 };
@@ -2647,9 +2854,14 @@ const combatZoneLimit = combatTrailLimit + 1;
 const combatStrikeLimit = 24;
 const combatDist2 = (x, z, xx, zz) => (x - xx) ** 2 + (z - zz) ** 2;
 const combatClamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
+const combatX = x => combatClamp(x, sim.site.halfX);
+const combatZ = z => combatClamp(z, sim.site.halfZ);
 const combatHasMod = id => fieldMods.some(mod => mod.id === id);
 
-function resetCombat() {
+function resetCombat(site = 'range') {
+  sim.site = Object.hasOwn(combatSites, site) ? combatSites[site] : combatSites.range;
+  sim.pad = sim.boostPad = null;
+  sim.boost = 0;
   Object.assign(sim.p, { x: 0, z: 0, hp: 6, inv: 0, dashCD: 0, angle: 0 });
   sim.enemies.length = sim.zones.length = sim.strikes.length = sim.mines.length = 0;
   sim.time = sim.chains = score = shake = 0;
@@ -2716,7 +2928,54 @@ function resolveOffer(action) {
   return true;
 }
 
+function combatAddEnemy(wave, x, z, flank, bending = false, bendX = 0, bendZ = 0) {
+  const charger = sim.time > 5 && random() < (flank ? 0.90 : wave.charger);
+  const chargeCD = 0.45 + random() * 1.2;
+  const strideRoll = random();
+  combat.offerEntropy = strideRoll * 4294967296;
+  sim.enemies.push({
+    x, z, angle: Math.atan2(sim.p.x - x, sim.p.z - z), charger, warning: false, burn: 0,
+    hp: charger ? wave.chargerHP : 1.05, phase: 'pursue', timer: 0,
+    chargeCD, stride: 0.87 + strideRoll * 0.25, sx: 0, sz: 0, vx: 0, vz: 0,
+    bendX, bendZ, bending,
+  });
+}
+
+function combatSpawnFlats(wave) {
+  const { p, site: { halfX, halfZ }, enemies } = sim;
+  const nearEdge = Math.min(halfX - Math.abs(p.x), halfZ - Math.abs(p.z)) < 5;
+  const size = wave.pack + (nearEdge ? wave.flankExtras : 0);
+  // Free distant slots rather than letting enemies left behind shut down reinforcements.
+  // An armed enemy keeps its slot until its fuse resolves. Recycling never counts as a defeat.
+  const distant = [];
+  for (let i = enemies.length - 1; i >= 0; i--) {
+    const e = enemies[i], d2 = combatDist2(e.x, e.z, p.x, p.z);
+    if (!e.fuse && e.hp > 0 && d2 > 28 ** 2) enemies.splice(i, 1);
+    else if (!e.fuse && e.hp > 0 && d2 > 18 ** 2) distant.push({ e, d2 });
+  }
+  if (enemies.length + size > 100) {
+    distant.sort((a, b) => b.d2 - a.d2);
+    for (const { e } of distant.slice(0, enemies.length + size - 100)) enemies.splice(enemies.indexOf(e), 1);
+  }
+  let heading;
+  for (let i = 0; i < size && enemies.length < 100; i++) {
+    // Cluster packs, and put some pressure ahead of the player as they cross the Flats.
+    if (i % 3 === 0) heading = p.angle + (random() - .5) * Math.PI * (i ? 2 : 1.2);
+    const side = (random() - .5) * .36, reach = 9 + random() * 5;
+    let angle = heading + side;
+    // Rotate the ring inward at edges, never shorten it by clamping onto the player.
+    for (let turn = 0; turn < 8; turn++, angle += Math.PI / 4) {
+      const x = p.x + Math.sin(angle) * reach, z = p.z + Math.cos(angle) * reach;
+      if (Math.abs(x) <= halfX && Math.abs(z) <= halfZ) {
+        combatAddEnemy(wave, x, z, i >= wave.pack);
+        break;
+      }
+    }
+  }
+}
+
 function combatSpawn(wave) {
+  if (sim.site === combatSites.flats) return combatSpawnFlats(wave);
   const p = sim.p;
   const width = 31.6, depth = 17.6, rim = 2 * (width + depth);
   const px = combatClamp(p.x, width / 2), pz = combatClamp(p.z, depth / 2);
@@ -2758,16 +3017,7 @@ function combatSpawn(wave) {
         else z = -z;
       }
     }
-    const charger = sim.time > 5 && random() < (flank ? 0.90 : wave.charger);
-    const chargeCD = 0.45 + random() * 1.2;
-    const strideRoll = random();
-    combat.offerEntropy = strideRoll * 4294967296;
-    sim.enemies.push({
-      x, z, angle: Math.atan2(sim.p.x - x, sim.p.z - z), charger, warning: false, burn: 0,
-      hp: charger ? wave.chargerHP : 1.05, phase: 'pursue', timer: 0,
-      chargeCD, stride: 0.87 + strideRoll * 0.25, sx: 0, sz: 0, vx: 0, vz: 0,
-      bendX, bendZ, bending,
-    });
+    combatAddEnemy(wave, x, z, flank, bending, bendX, bendZ);
   }
 }
 
@@ -2777,7 +3027,7 @@ function combatZone(kind, x, z, r, life, auxiliary = false) {
     if (oldest < 0) return null;
     sim.zones.splice(oldest, 1);
   }
-  const zone = { kind, x, z, r, life, max: life, auxiliary };
+  const zone = { kind, x: combatX(x), z: combatZ(z), r, life, max: life, auxiliary };
   sim.zones.push(zone);
   return zone;
 }
@@ -2838,8 +3088,8 @@ function combatLayTrail() {
     combatFootprint(x, z, 1.65, 3.2);
     if (flares && ++trail.footprints % 3 === 0) {
       const side = trail.footprints % 2 ? 1 : -1;
-      const fxX = combatClamp(x + dz / distance * side * 1.9, 16);
-      const fxZ = combatClamp(z - dx / distance * side * 1.9, 9);
+      const fxX = combatX(x + dz / distance * side * 1.9);
+      const fxZ = combatZ(z - dx / distance * side * 1.9);
       combatFootprint(fxX, fxZ, 1.3, 2.0);
       fx('chain', fxX, fxZ, 1.3);
       sound(140, 0.08, 'triangle', 78, 0.055);
@@ -2931,6 +3181,29 @@ function combatResidualVoltage(x, z, source = null) {
   return true;
 }
 
+function combatPadSpeed(mx, mz, dt, dashing) {
+  if (!sim.site.pads) return 1;
+  const { p } = sim;
+  const pad = sim.site.pads.find(([x, z, ax, az]) => {
+    const dx = p.x - x, dz = p.z - z;
+    return Math.abs(dx * ax + dz * az) <= flatsPad.halfLength &&
+      Math.abs(dx * az - dz * ax) <= flatsPad.halfWidth;
+  });
+  const walking = !dashing && dt > 0 && (mx || mz);
+  if (walking && pad && sim.pad !== pad && mx * pad[2] + mz * pad[3] >= .65 * Math.hypot(mx, mz)) {
+    sim.boost = flatsPad.duration;
+    sim.boostPad = pad;
+    fx('relay', p.x, p.z, 1.55);
+    sound(340, .18, 'triangle', 710, .11);
+  }
+  if (!pad || walking || dashing) sim.pad = pad;
+  if (!sim.boost) return 1;
+  const boostStep = Math.min(dt, sim.boost);
+  sim.boost -= boostStep;
+  if (!walking || mx * sim.boostPad[2] + mz * sim.boostPad[3] < 0) return 1;
+  return 1 + (flatsPad.speed - 1) * boostStep / dt;
+}
+
 function combatMovePlayer(dt) {
   const p = sim.p;
   const mx = Number(isHeld('right')) - Number(isHeld('left'));
@@ -2939,6 +3212,7 @@ function combatMovePlayer(dt) {
   p.dashCD = p.dashCD - dt > 1e-8 ? p.dashCD - dt : 0;
   if (mx || mz) p.angle = Math.atan2(mx, mz);
   if (wasPressed('action') && p.dashCD === 0) {
+    sim.boost = 0;
     p.dashCD = 3;
     combat.dash = 0.23;
     combat.dashAngle = p.angle;
@@ -2953,22 +3227,24 @@ function combatMovePlayer(dt) {
     if (typeof cascade !== 'undefined' && cascade) combatPulse(p.x, p.z, 3.5, 0.92);
     if (combatHasMod('dash-arc') && combatArc(p.x, p.z).fired) sound(495, 0.15, 'sawtooth', 920, 0.075);
   }
-  if (combat.dash > 0) {
+  const dashing = combat.dash > 0;
+  if (dashing) {
     const dashStep = Math.min(dt, combat.dash);
     combat.dash -= dashStep;
     p.x += Math.sin(combat.dashAngle) * 25 * dashStep;
     p.z += Math.cos(combat.dashAngle) * 25 * dashStep;
     dt -= dashStep;
     if (combat.dash === 0 && activeProtocol === 'fusion' &&
-      combatArc(combatClamp(p.x, 16), combatClamp(p.z, 9)).fired) sound(420, 0.18, 'sawtooth', 770, 0.095);
+      combatArc(combatX(p.x), combatZ(p.z)).fired) sound(420, 0.18, 'sawtooth', 770, 0.095);
   }
-  if (mx || mz) {
-    const walk = 7.0 * dt / Math.hypot(mx, mz);
+  const speed = combatPadSpeed(mx, mz, dt, dashing);
+  if ((mx || mz) && dt > 0) {
+    const walk = 7.0 * dt / Math.hypot(mx, mz) * speed;
     p.x += mx * walk;
     p.z += mz * walk;
   }
-  p.x = combatClamp(p.x, 16);
-  p.z = combatClamp(p.z, 9);
+  p.x = combatX(p.x);
+  p.z = combatZ(p.z);
 }
 
 function combatRail(ax, az, length, damage) {
@@ -3100,8 +3376,8 @@ function combatGroundAim(target, mode, range, delay = 0.25, leadLimit = 2) {
   const p = sim.p, vx = target.vx ?? 0, vz = target.vz ?? 0;
   // Predict from the last measured velocity, but bound the lead if a charger changes course.
   const lead = Math.min(delay, leadLimit / Math.hypot(vx, vz));
-  const dx = combatClamp(target.x + vx * lead, 16) - p.x;
-  const dz = combatClamp(target.z + vz * lead, 9) - p.z;
+  const dx = combatX(target.x + vx * lead) - p.x;
+  const dz = combatZ(target.z + vz * lead) - p.z;
   const scale = Math.min(1, range / Math.hypot(dx, dz));
   return { x: p.x + dx * scale, z: p.z + dz * scale };
 }
@@ -3134,7 +3410,7 @@ function combatScheduleStrike(kind, x, z, delay, r, damage, extra = {}) {
   // Rebounds use no launch slots. Each enemy can schedule one on death, and it
   // is removed after 0.38s, bounding pending rebounds by defeats in that window.
   if (kind !== 'rebound' && !combatStrikeRoom(1)) return null;
-  const strike = { kind, x: combatClamp(x, 16), z: combatClamp(z, 9), r, damage,
+  const strike = { kind, x: combatX(x), z: combatZ(z), r, damage,
     start: sim.time, at: sim.time + delay, ...extra };
   sim.strikes.push(strike);
   return strike;
@@ -3183,7 +3459,8 @@ function combatDroneCount() {
 
 function combatDronePosition(index, count) {
   const angle = sim.time * 2.7 + index * Math.PI * 2 / count;
-  return { x: sim.p.x + Math.cos(angle) * 2.15, z: sim.p.z + Math.sin(angle) * 2.15, angle };
+  const x = sim.p.x + Math.cos(angle) * 2.15, z = sim.p.z + Math.sin(angle) * 2.15;
+  return sim.site === combatSites.flats ? { x: combatX(x), z: combatZ(z), angle } : { x, z, angle };
 }
 
 function combatPrimary(target, mode) {
@@ -3413,7 +3690,7 @@ function combatMoveEnemies(dt, wave) {
       const pull = (zone.auxiliary ? 4.6 : 8.1) / Math.max(0.85, Math.sqrt(d2));
       vx = vx * scale + dx * pull; vz = vz * scale + dz * pull;
     }
-    const x = combatClamp(e.x + vx * dt, 16), z = combatClamp(e.z + vz * dt, 9);
+    const x = combatX(e.x + vx * dt), z = combatZ(e.z + vz * dt);
     e.vx = dt > 0 ? (x - e.x) / dt : 0;
     e.vz = dt > 0 ? (z - e.z) / dt : 0;
     e.x = x;
@@ -3624,8 +3901,8 @@ function stepCombat(dt) {
     zone.life -= dt;
     if (zone.life <= 0) lastExpired = i;
     else if (zone.vx || zone.vz) {
-      zone.x = combatClamp(zone.x + zone.vx * dt, 16);
-      zone.z = combatClamp(zone.z + zone.vz * dt, 9);
+      zone.x = combatX(zone.x + zone.vx * dt);
+      zone.z = combatZ(zone.z + zone.vz * dt);
     }
   }
   // Age all wells before resolving expiry hits so simultaneous expirations do not count.
@@ -3662,6 +3939,7 @@ function stepCombat(dt) {
 
 const fieldMaxHP = sim.p.hp;
 const labKitPicker = $('kit-picker');
+const labSitePicker = $('site-picker');
 const hullSlots = document.querySelectorAll('.health-slots span');
 
 function inventionName(value) {
@@ -4683,6 +4961,18 @@ function build() {
   buildWorld();
   paintKit();
   paintLabResearchSummaries();
+  labSitePicker.value = 'range';
+  labSitePicker.addEventListener('change', () => {
+    readout('site-detail', labSitePicker.value === 'flats'
+      ? 'Open salt yard · scrolling view · directional speed pads'
+      : 'Compact test bay · fixed view');
+  });
+  labSitePicker.addEventListener('keydown', event => {
+    // Keep native select controls out of the frame's deploy and kit shortcuts.
+    if (['Space', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(event.code)) {
+      event.stopPropagation();
+    }
+  });
   for (const button of labKitPicker.querySelectorAll('[data-kit-shift]')) {
     button.addEventListener('click', () => shiftKit(Number(button.dataset.kitShift)));
   }
@@ -4713,7 +5003,11 @@ function reset() {
   }
   cascade = !FIXED_SEED && research === CASCADE_KILL_GOAL;
   activeProtocol = FIXED_SEED ? 'none' : equippedProtocol;
-  resetCombat();
+  resetCombat(labSitePicker.value);
+  rangeArt.follow = null;
+  // Flush the previous field even when retrying before another draw.
+  for (const effect of rangeArt.effects) effect.mesh.visible = false;
+  rangeArt.aimLeft = 0;
 }
 function resized() { resizeWorld(); }
 
@@ -4912,6 +5206,7 @@ function draw(dt) {
   $('hud').hidden = !hudVisible;
   if (hudVisible) paintHud();
   if (state === 'paused' && previousDrawState !== 'paused') {
+    readout('paused-site', sim.site.name);
     readout('paused-mods', fieldModRecord());
     const pending = FIXED_SEED ? null : researchRunProgress(disciplineProgress, observations, false);
     paintProtocolSummary('paused', activeProtocol, pending, true);
@@ -4970,6 +5265,7 @@ function finish(won) {
   void filePartsReceipt(won);
   const tested = buildAt(selectedBuild);
   $('over-kit-name').textContent = tested.name;
+  $('over-site').textContent = sim.site.name;
   $('over-recipe').textContent = recipeText(tested);
   $('over-mods').textContent = fieldModRecord();
   $('result-kills').textContent = formatScore(score);
