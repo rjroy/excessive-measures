@@ -347,11 +347,11 @@ test('Wave 3 still offers extraction, and continuing enters regular overtime', (
     game.run('combat.spawn = Infinity;');
     return [1, 2, 3, 4].map(wave => {
       // Exercise actual boundary ticks without fights between offers.
-      game.run(`sim.time = ${wave * 30} - dt; stepCombat(dt);`);
+      game.run(`sim.time = ${wave * 60} - dt; stepCombat(dt);`);
       const offer = game.value('fieldOffer');
       assert.equal(offer?.wave, wave);
       assert.equal(offer.canExtract, wave >= 3);
-      assert.equal(offer.choices.length, wave <= 3 ? 3 : 0);
+      assert.equal(offer.choices.length, 3);
       if (wave < 4) {
         if (wave < 3) assert.equal(game.run("resolveOffer('extract')"), false);
         assert.equal(game.run("resolveOffer('skip')"), true);

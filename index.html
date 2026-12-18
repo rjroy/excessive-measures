@@ -147,6 +147,14 @@
   #help table { margin: 0.6rem auto; border-spacing: 0.7rem 0.4rem; font-size: 0.82rem; text-align: left; }
   .screen .mod-record { color: var(--quiet); font-size: 0.76rem; overflow-wrap: anywhere; }
   .mod-record strong { color: var(--foreground); }
+  .mod-list {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+    gap: .25rem 1rem; max-width: 44rem; margin: .3rem auto .55rem; padding: 0;
+    color: var(--foreground); list-style: none; font: .75rem/1.35 system-ui, sans-serif;
+  }
+  .mod-list li { padding: .22rem .4rem; border-block-start: 1px solid var(--rule); }
+  .mod-list b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #paused > div { max-height: 100%; overflow: auto; }
   #field-auth {
     --field-bed: color-mix(in srgb, var(--background) 95%, var(--foreground));
     --field-line: color-mix(in srgb, var(--foreground) 34%, var(--panel));
@@ -197,13 +205,15 @@
   }
   #field-choices:empty { display: none; }
   .field-choice {
-    --mod-ink: color-mix(in srgb, var(--cyan) 45%, var(--foreground));
-    display: grid; grid-template-rows: auto auto 1fr auto; gap: 0.45rem; min-width: 0;
+    --mod-ink: var(--foreground);
+    display: grid; grid-template-rows: auto auto 1fr; gap: 0.45rem; min-width: 0;
     padding: clamp(0.65rem, 1.65vw, 1.05rem); text-align: left; overflow-wrap: anywhere;
-    background: var(--field-bed); border-color: var(--field-line);
+    background: var(--field-bed); border-color: var(--field-line); border-block-start: 3px solid var(--mod-ink);
   }
-  .field-choice:nth-child(2) { --mod-ink: color-mix(in srgb, var(--yellow) 45%, var(--foreground)); }
-  .field-choice:nth-child(3) { --mod-ink: color-mix(in srgb, var(--magenta) 45%, var(--foreground)); }
+  .field-choice[data-rarity="uncommon"] { --mod-ink: color-mix(in srgb, #55d998 48%, var(--foreground)); }
+  .field-choice[data-rarity="rare"] { --mod-ink: color-mix(in srgb, #52b8ff 52%, var(--foreground)); }
+  .field-choice[data-rarity="epic"] { --mod-ink: color-mix(in srgb, #c694ff 54%, var(--foreground)); }
+  .field-choice[data-rarity="legendary"] { --mod-ink: color-mix(in srgb, #ffc25a 57%, var(--foreground)); }
   .field-choice:is(:hover, :focus-visible) {
     border-color: var(--mod-ink); background: color-mix(in srgb, var(--mod-ink) 9%, var(--field-bed));
   }
@@ -215,11 +225,11 @@
   .field-choice strong {
     font: 850 clamp(1.15rem, 2.35vw, 1.7rem)/1.02 var(--display); letter-spacing: -0.015em;
   }
+  .field-option-head { display: flex; gap: .4rem; align-items: center; }
+  .field-meta { display: grid; gap: .08rem; font: .72rem/1.15 system-ui, sans-serif; }
+  .field-rarity { color: var(--foreground); font-weight: 780; text-transform: uppercase; letter-spacing: .05em; }
+  .field-progress { color: var(--field-fine-ink); font-variant-numeric: tabular-nums; }
   .field-effect { font: 0.89rem/1.42 system-ui, sans-serif; }
-  .field-note {
-    margin-top: 0.25rem; padding-top: 0.45rem; border-top: 1px dashed var(--field-line);
-    color: var(--field-fine-ink); font: 0.77rem/1.4 system-ui, sans-serif;
-  }
   .field-foot {
     grid-row: 3; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
     gap: 0.65rem 1rem; padding-top: clamp(0.65rem, 2vw, 1.2rem);
@@ -237,19 +247,23 @@
   .field-action.primary:hover { background: color-mix(in srgb, var(--field-signal) 84%, var(--foreground)); }
   @media (max-width: 39rem) {
     #field-choices { grid-template-columns: 1fr; gap: 0.45rem; }
-    .field-choice { grid-template: auto auto auto / auto minmax(0, 1fr); gap: 0.22rem 0.65rem; align-items: start; }
-    .field-option-key { grid-row: 1 / 4; }
-    .field-choice :is(strong, .field-effect, .field-note) { grid-column: 2; }
+    .field-choice { grid-template: auto auto / minmax(0, 1fr) auto; gap: .24rem .65rem; align-items: center; }
+    .field-option-head { grid-column: 2; grid-row: 1; }
+    .field-choice strong { grid-column: 1; grid-row: 1; }
+    .field-effect { grid-column: 1 / -1; }
     .field-choice strong { line-height: 1.2; }
-    .field-note { margin: 0; padding: 0; border: 0; }
     #field-actions { margin-inline-start: 0; }
   }
   @media (max-height: 31rem) {
-    #field-auth { --field-spacing: 0.75rem; }
-    .field-head { gap: 0.4rem 0.75rem; padding-bottom: 0.5rem; }
+    #field-auth { --field-spacing: .625rem; padding: .5rem; }
+    .field-head { gap: .3rem .65rem; padding-bottom: .4rem; }
     #field-heading { font-size: clamp(1.65rem, 4.9vw, 3rem); }
-    #field-instructions { font-size: 0.875rem; }
-    .field-foot { gap: 0.45rem 0.75rem; padding-top: 0.5rem; }
+    #field-instructions { font-size: .875rem; line-height: 1.3; }
+    #field-choices { gap: .35rem; padding-block: .4rem; }
+    .field-choice { padding: .4rem .6rem; }
+    .field-effect { line-height: 1.3; }
+    .field-foot { gap: .35rem .65rem; padding-top: .4rem; }
+    #field-fineprint { flex-basis: 10rem; }
   }
   @media (max-width: 26rem) {
     #field-actions:has(.primary) { flex: 1 0 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -554,7 +568,7 @@
   </div>
   <div class="readout"><span class="label">Kills</span><strong id="score">0</strong><small>Best <span id="best">—</span></small></div>
   <div class="readout"><span class="label">Wave</span><strong id="hud-wave">1</strong></div>
-  <div class="readout"><span class="label">Wave ends</span><strong id="hud-time">0:30</strong></div>
+  <div class="readout"><span class="label">Wave ends</span><strong id="hud-time"></strong></div>
   <div class="readout"><span class="label">Chains</span><strong id="hud-chains">0</strong></div>
   <div class="readout"><span class="label">Dash</span><strong id="hud-dash">Ready</strong></div>
 </div>
@@ -565,7 +579,7 @@
       <div class="lab-hazard" aria-hidden="true"></div>
       <div class="eyebrow">Applied Excess · Test Lab 01</div>
       <h1>Excessive <span>Measures</span></h1>
-      <p class="brief">Extract after 90 seconds or stay for overtime. Liability stays with you.</p>
+      <p class="brief" id="field-brief"></p>
     </div>
   </div>
   <div class="lab-footer">
@@ -630,7 +644,8 @@
   <h2>Test suspended</h2>
   <p class="mod-record">Field site · <strong id="paused-site">Test Range 07</strong></p>
   <p class="mod-record">Targeting · <strong id="paused-targeting">Proximity</strong></p>
-  <p class="mod-record">Field mods · <strong id="paused-mods">None authorized</strong></p>
+  <p class="mod-record" id="paused-mods-label">Field experiments</p>
+  <ul class="mod-list" id="paused-mods" aria-labelledby="paused-mods-label"></ul>
   <section class="protocol-strip" aria-label="Research Dept">
     <p class="protocol-equipped">Active protocol · <strong id="paused-protocol">None</strong></p>
     <div class="protocol-metrics" id="paused-disciplines" aria-label="Research progress"></div>
@@ -654,7 +669,8 @@
       </dl>
       <p id="over-detail"></p>
       <p id="over-kit" class="dim">Tested: <strong id="over-kit-name" dir="auto"></strong><span id="over-recipe"></span></p>
-      <p class="mod-record">Field mods · <strong id="over-mods">None authorized</strong></p>
+      <p class="mod-record" id="over-mods-label">Field experiments</p>
+      <ul class="mod-list" id="over-mods" aria-labelledby="over-mods-label"></ul>
       <section id="parts-receipt" class="parts-receipt" aria-labelledby="parts-receipt-heading">
         <div><span class="label" id="parts-receipt-heading">Parts credits</span><strong id="parts-earned"></strong></div>
         <div><p id="parts-breakdown"></p><p class="dim" id="parts-receipt-status" role="status"></p></div>
@@ -719,7 +735,7 @@
   <p>Payloads mark enemies with fire, frost, acid, electricity or a timed charge. Defeating a marked enemy triggers your fitted reaction. Kills caused directly by defeat reactions count as chain kills.</p>
   <p>Cryo Fan replaces all ignition with chill, including from Cascade and Contact Combustion. Chilled enemies move slower; they do not count for Thermal research. Residual Voltage can discharge lightning when an enemy thaws.</p>
   <p class="research" id="help-research" hidden><strong>Cascade:</strong> Earn <span id="help-research-goal"></span> total kills across finished tests, even failed ones. On later runs, your dash starts with a pulse that damages and ignites nearby enemies, or chills them with Cryo Fan.</p>
-  <p>Choose one optional mod after each of the first three 30-second waves. From Wave 3 onward, you can extract at each wave end or stay for another wave. Mods last for this test only.</p>
+  <p id="field-help"></p>
   <p class="dim">Press any key to close</p>
 </div></div>
 
@@ -1742,6 +1758,67 @@ function rangeMechFittings() {
         ...[-1, 0, 1].map(s => [orbital, [.14, .14, .25], [s * .245, 2.22 + s * .035, .85], 'gem', [0, s * .27, 0]])),
     },
     mods: {
+      satellite: [fitting('core',
+        [m.hem, [.24, .42, .24], [.34, 2.52, -.48], 'piston', [.30, 0, -.30]],
+        [m.plate, [.71, .14, .65], [.42, 2.73, -.58], 'disc', [.50, 0, -.24]],
+        [orbital, [.47, .12, .49], [.43, 2.80, -.54], 'disc', [.50, 0, -.24]])],
+      repair: [fitting('core',
+        [m.plate, [.46, .34, .22], [-.50, 1.71, .56]],
+        [salvage, [.27, .095, .06], [-.50, 1.71, .70]],
+        [salvage, [.095, .27, .06], [-.50, 1.71, .70]])],
+      barrier: [fitting('core', ...[-1, 1].flatMap(s => [
+        [m.hem, [.22, .45, .48], [s * 1.09, 1.94, .12], 'bevel', [.24, s * .36, 0]],
+        [coil, [.14, .40, .12], [s * 1.15, 1.96, .37], 'gem', [.24, 0, s * -.20]],
+      ]))],
+      afterburn: [fitting('core', ...[-1, 1].flatMap(s => [
+        [m.hem, [.28, .25, .58], [s * .58, 1.46, -.77], 'piston', [1.57, s * .20, 0]],
+        [heat, [.19, .12, .19], [s * .63, 1.27, -.85], 'disc', [1.31, 0, 0]],
+      ]))],
+      ram: [-1, 1].map(s => fitting(s < 0 ? 'leftLeg' : 'rightLeg',
+        [m.hem, [.34, .33, .35], [s * .07, -.27, .42]],
+        [kinetic, [.28, .23, .52], [s * .07, -.24, .61], 'gem', [0, 0, s * .27]])),
+      anchor: [fitting('core',
+        [m.hem, [.42, .24, .42], [0, 1.24, -.61], 'piston', [.45, 0, 0]],
+        [m.violet, [.32, .33, .31], [0, 1.18, -.77], 'gem'],
+        [crystal, [.16, .17, .16], [0, 1.14, -.86], 'gem'])],
+      overclock: [fitting('gun',
+        [m.plate, [.27, .30, .67], [.39, .04, .10]],
+        ...[-1, 0, 1].map(i => [heat, [.11, .23, .068], [.55, .10, .10 + .14 * i], 'bevel', [.32, 0, 0]]))],
+      guillotine: [fitting('gun',
+        [m.hem, [.33, .17, .46], [.05, -.18, 1.13]],
+        [flare, [.21, .11, .53], [.06, -.29, 1.39], 'gem', [.25, -.11, 0]])],
+      relay: [fitting('core',
+        [m.joint, [.27, .26, .27], [-.49, 2.24, .035], 'piston'],
+        [coil, [.085, .71, .094], [-.54, 2.55, .06], 'piston', [.19, 0, .57]],
+        [m.lamp, [.16, .16, .16], [-.73, 2.85, .10], 'orb'])],
+      jammer: [fitting('core',
+        [m.hem, [.24, .36, .24], [1.03, 2.20, -.45], 'piston', [.30, 0, -.35]],
+        [m.plate, [.65, .085, .45], [1.11, 2.39, -.47], 'disc', [.24, 0, -.35]],
+        [coil, [.46, .091, .29], [1.11, 2.45, -.47], 'disc', [.24, 0, -.35]])],
+      tripwire: [fitting('rightLeg',
+        [m.hem, [.21, .33, .31], [.30, -.45, -.16], 'piston', [0, 0, 1.30]],
+        ...[-1, 0, 1].map(i => [kinetic, [.06, .30, .30], [.31 + i * .068, -.44, -.16], 'disc', [0, 0, 1.56]]))],
+      intercooler: [fitting('core', ...vent(.37, 1.80, -.98, .34))],
+      harpoon: [fitting('gun',
+        [m.hem, [.27, .26, .72], [-.34, .03, .83]],
+        [kinetic, [.09, .09, .58], [-.34, .09, 1.29], 'piston', [1.57, 0, 0]],
+        [m.plate, [.28, .18, .25], [-.34, .09, 1.59], 'gem'])],
+      decoy: [fitting('core',
+        [m.joint, [.43, .31, .31], [-.87, 2.14, -.74]],
+        [m.plate, [.52, .30, .17], [-1.00, 2.24, -.91], 'bevel', [-.24, .65, 0]],
+        [orbital, [.36, .20, .07], [-1.03, 2.25, -.99], 'gem', [-.24, .65, 0]])],
+      outriggers: [-1, 1].map(s => fitting(s < 0 ? 'leftLeg' : 'rightLeg',
+        [m.hem, [.15, .20, .47], [s * .31, -.68, .19], 'bevel', [0, 0, s * -.35]],
+        [salvage, [.13, .11, .67], [s * .42, -.75, .19], 'bevel', [0, s * .20, 0]])),
+      'scatter-cache': [fitting('core',
+        [m.hem, [.40, .40, .34], [.87, 1.38, -.42]],
+        ...[0, 1, 2].map(i => [kinetic, [.33, .061, .34], [.89, 1.26 + i * .103, -.52], 'disc', [.27, 0, 0]]))],
+      marker: [fitting('gun',
+        [m.joint, [.19, .19, .44], [.14, .16, 1.14]],
+        [flare, [.12, .12, .16], [.14, .17, 1.38], 'piston', [1.57, 0, 0]])],
+      bunker: [fitting('core',
+        [m.hem, [.56, .48, .22], [0, 1.23, .50], 'bevel', [-.35, 0, 0]],
+        ...[-1, 1].map(s => [kinetic, [.13, .25, .08], [s * .18, 1.22, .65], 'bevel', [-.32, 0, s * .30]]))],
       'dash-arc': [heel('leftLeg', -1), heel('rightLeg', 1)],
       salvage: [fitting('core',
         [m.joint, [.78, .23, .52], [0, 2.19, -.79]],
@@ -1816,6 +1893,12 @@ function rangeMountFittings(pivots, demo) {
     return group;
   };
   const attachChoices = options => Object.fromEntries(Object.entries(options).map(([id, fit]) => [id, attach(fit)]));
+  const meter = demo ? [] : Array.from({ length: fieldSlotLimit }, (_, slot) => {
+    const x = (slot - 2.5) * .103, p = pivots.core, m = rangeArt.mat;
+    const bar = rangePart(p, m.bright, [.068, .12, .045], [x, 1.84, .526], 'bevel');
+    const crest = rangePart(p, m.amber, [.071, .078, .055], [x, 1.96, .538], 'gem');
+    return { bar, crest };
+  });
   return {
     bank: attach(bank),
     heat: heat.map(attach),
@@ -1826,6 +1909,7 @@ function rangeMountFittings(pivots, demo) {
     protocol: attachChoices(protocol),
     targeting: attachChoices(targeting),
     mods: demo ? [] : Object.entries(mods).map(([id, fits]) => [id, fits.map(attach)]),
+    meter,
   };
 }
 
@@ -1848,9 +1932,22 @@ function rangeDressMech({ barrel, cell, fittings }, protocol) {
   wear('wornReaction', reaction ?? fittings.discharge[discharge]);
   wear('wornCrown', fittings.protocol[protocol]);
   wear('wornScanner', fittings.targeting[targetingMode()]);
-  for (const [id, mounts] of fittings.mods) {
-    const acquired = combatHasMod(id);
-    for (const mount of mounts) mount.visible = acquired;
+  // Refit only when a decision changes the run record; no per-frame geometry work.
+  if (fittings.wornFieldMods !== fieldModRevision) {
+    fittings.wornFieldMods = fieldModRevision;
+    for (const [id, mounts] of fittings.mods) {
+      const acquired = combatModRank(id) > 0;
+      for (const mount of mounts) mount.visible = acquired;
+    }
+    for (const [i, { bar, crest }] of fittings.meter.entries()) {
+      const rank = fieldMods[i]?.rank ?? 0;
+      bar.visible = rank > 0;
+      bar.scale.y = .035 + .017 * rank;
+      bar.position.y = 1.77 + bar.scale.y / 2;
+      bar.material = rank >= 10 ? mat.amber : rank >= 5 ? mat.violet : mat.bright;
+      crest.visible = rank >= 5;
+      crest.material = rank >= 10 ? mat.lamp : mat.amber;
+    }
   }
 }
 
@@ -2482,7 +2579,8 @@ function fx(kind, x, z, r, x2, z2) {
     effect.dz = dz;
     effect.mesh.position.set((x + x2) / 2, arc ? .69 : frost ? .58 : .94, (z + z2) / 2);
     effect.mesh.rotation.z = -Math.atan2(dz, dx);
-    const width = frost ? effect.size * 2.9 : shard || payloadRay ? effect.size * 1.8 : arc ? .33 : kit === 1 ? .82 : .52;
+    const width = frost ? effect.size * 2.9 : shard || payloadRay ? effect.size * 1.8 : arc ? .33
+      : kit === 1 ? .82 * Math.max(1, r / .36) : .52;
     effect.mesh.scale.set(Math.max(.05, length + (arc ? .09 : 0)), width, 1);
     u.mode.value = frost ? 6 : shard || payloadRay ? 7 : 4;
     // Splinter rays use .22; Bank Shot segments use .26.
@@ -2573,7 +2671,7 @@ function rangeDroneModels(parent) {
     rangePart(model, m.lamp, [.10, .045, .19], [side * .28, .027, -.18], 'bevel', [0, side * .35, 0]);
   }
   rangeBake(model);
-  return Array.from({ length: 3 }, () => {
+  return Array.from({ length: 4 }, () => {
     const drone = model.clone();
     drone.visible = false;
     parent.add(drone);
@@ -2598,12 +2696,23 @@ function rangeDrawOrdnance() {
     count++;
     v.visible = true;
     v.position.set(x, .071, z);
+    v.rotation.z = 0;
     v.scale.setScalar(radius * 2.18);
     const u = v.material.uniforms;
     u.mode.value = mode;
     u.tint.value = color;
     u.t.value = progress;
     u.life.value = alpha;
+    return v;
+  }
+  for (const wire of experiments.wires) {
+    const cable = marker(wire.x + wire.dx / 2, wire.z + wire.dz / 2, 1, 4, a.tint.kinetic, sim.time % 1, .8);
+    cable.scale.set(Math.sqrt(wire.length2), wire.width * .8, 1);
+    cable.rotation.z = -Math.atan2(wire.dz, wire.dx);
+  }
+  for (const decoy of experiments.decoys) {
+    marker(decoy.x, decoy.z, 1.25, 11, a.tint.orbital, sim.time, .8);
+    rangeSpark(decoy.x, .82, decoy.z, .57, a.tint.orbital, .78, 1);
   }
   for (const strike of sim.strikes) {
     const { kind, x, z, r, start, at, fromX, fromZ } = strike;
@@ -2818,59 +2927,144 @@ const combatSites = {
 };
 const flatsPad = { halfLength: 1.3, halfWidth: .85, duration: .4, speed: 1.85 };
 const flatsLocalEntryReach = 32, flatsMaxEntryReach = 512;
+const fieldWaveSeconds = 60, fieldExtractionWave = 3, fieldSlotLimit = 6, fieldRankLimit = 10;
+const fieldHull = 6;
+const fieldStage = rank => Number(rank >= 5) + Number(rank >= 10);
+const fieldNumber = value => String(Number(value.toFixed(2)));
+const fieldRarityWeight = { common: 12, uncommon: 8, rare: 5, epic: 3, legendary: 1.6 };
+
+function fieldExperiment(id, name, rarity, profile, describe) {
+  return { id, name, rarity, profile, describe, detail: describe(profile(1)) };
+}
+
+const fieldExperiments = [
+  fieldExperiment('satellite', 'Independent Oversight', 'epic',
+    r => ({ period: 3.1 - .13 * r, damage: 1.05 + .36 * r, contacts: 1 + fieldStage(r) }),
+    s => `Satellite hits ${s.contacts} target(s) within 12 for ${fieldNumber(s.damage)} each, every ${fieldNumber(s.period)}s.`),
+  fieldExperiment('repair', 'Emergency Rations', 'rare',
+    r => ({ heal: 1 + fieldStage(r), kills: 70 - 5 * r, triage: fieldStage(r) }),
+    s => `Restore ${s.heal} hull now, then 1 per ${s.kills} defeats while damaged${s.triage ? ` (${s.triage === 2 ? 'marks or chargers' : 'marked foes'} count double)` : ''}.`),
+  fieldExperiment('barrier', 'Single-Use Warranty', 'legendary',
+    r => ({ period: 49 - 3 * r, push: fieldStage(r) }),
+    s => `Blocks one hit, then recharges in ${s.period}s.${s.push ? ` When it blocks a hit, it ${s.push === 2 ? 'shoves and shocks' : 'shoves'} nearby foes.` : ''}`),
+  fieldExperiment('afterburn', 'Burnout Clause', 'uncommon',
+    r => ({ cooldown: 3 - .15 * r, glide: fieldStage(r) ? .30 + .09 * r : 0, speed: r >= 10 ? 1.8 : 1.45, inv: r >= 10 ? .4 : 0 }),
+    s => `Dash recharges in ${fieldNumber(s.cooldown)}s${s.glide ? `; exit at ×${s.speed} speed for ${fieldNumber(s.glide)}s` : ''}${s.inv ? ' with .4s immunity' : ''}.`),
+  fieldExperiment('ram', 'Collision Allowance', 'rare',
+    r => ({ damage: .85 + .31 * r, stagger: fieldStage(r) ? .3 + .05 * r : 0, radius: r >= 10 ? 1.65 : 1.15, interrupt: r >= 10 }),
+    s => `Dash hits foes within ${s.radius} for ${fieldNumber(s.damage)} each${s.stagger ? `, halting them for ${fieldNumber(s.stagger)}s` : ''}${s.interrupt ? ' and canceling charges' : ''}.`),
+  fieldExperiment('anchor', 'Portable Sinkhole', 'epic',
+    r => ({ radius: 2.3 + .19 * r, life: .75 + .10 * r, pulse: fieldStage(r), pull: r >= 10 }),
+    s => `Dash leaves a ${fieldNumber(s.radius)}-radius well for ${fieldNumber(s.life)}s${s.pulse ? `; collapse ${s.pull ? 'pulls, ' : ''}marks and deals ${fieldNumber(s.pulse * 1.15)}` : ''}.`),
+  fieldExperiment('overclock', 'Accelerated Delivery', 'epic',
+    r => ({ interval: 1 - .041 * r, refund: fieldStage(r) * .55, duringDash: r >= 10 }),
+    s => `Delivery cooldown ×${fieldNumber(s.interval)}${s.refund ? `; dash exit cuts ${fieldNumber(s.refund)}s` : ''}${s.duringDash ? ', and it ticks twice as fast mid-dash' : ''}.`),
+  fieldExperiment('guillotine', 'Final Disposition', 'rare',
+    r => ({ threshold: .23 + .11 * r, chargers: r >= 5, marked: r >= 10 ? 2 : 1 }),
+    s => `Direct hits execute ${s.chargers ? 'any foe' : 'non-chargers'} below ${fieldNumber(s.threshold)} hull${s.marked > 1 ? ' (double if marked)' : ''}.`),
+  fieldExperiment('relay', 'Public Address Relay', 'uncommon',
+    r => ({ range: 3.1 + .32 * r, damage: .35 + .16 * r, contacts: 1 + fieldStage(r) }),
+    s => `A marked defeat sparks to ${s.contacts} foe(s) within ${fieldNumber(s.range)} for ${fieldNumber(s.damage)} damage and a mark, every 1.4s.`),
+  fieldExperiment('jammer', 'Cease Signal', 'rare',
+    r => ({ range: 4.4 + .35 * r, period: 5.5 - .27 * r, pause: .5 + .06 * r, contacts: 1 + fieldStage(r) }),
+    s => `Interrupt ${s.contacts} charging or winding-up foe(s) within ${fieldNumber(s.range)} for ${fieldNumber(s.pause)}s. ${fieldNumber(s.period)}s recharge.`),
+  fieldExperiment('tripwire', 'Unmarked Cable', 'uncommon',
+    r => ({ life: 1.65 + .17 * r, damage: .75 + .24 * r, width: r >= 10 ? .9 : .54, snag: r >= 5 ? .65 : 0 }),
+    s => `Dash route becomes a wire (${s.width} reach) for ${fieldNumber(s.life)}s. Crossing deals ${fieldNumber(s.damage)} once${s.snag ? ' and stops movement for .65s' : ''}.`),
+  fieldExperiment('intercooler', 'Incident Window', 'uncommon',
+    r => ({ inv: 1.18 + .11 * r, dash: fieldStage(r) ? .9 : 0, ready: r >= 10 }),
+    s => `Hull hits grant ${fieldNumber(s.inv)}s immunity${s.dash ? ', cutting dash cooldown to at most .9s' : ''}${s.ready ? ' and readying delivery' : ''}.`),
+  fieldExperiment('harpoon', 'Recovery Winch', 'rare',
+    r => ({ pull: 1.6 + .22 * r, range: 9 + .35 * r, mark: r >= 5 ? 1.75 : 0, damage: r >= 10 ? 2.1 : 0 }),
+    s => `Every 4s, pull the strongest foe 6–${fieldNumber(s.range)} away inward by ${fieldNumber(s.pull)}${s.mark ? ', marking it' : ''}${s.damage ? ' and dealing 2.1 damage' : ''}.`),
+  fieldExperiment('decoy', 'Substitute Employee', 'legendary',
+    r => ({ life: .65 + .09 * r, range: 6.5 + .35 * r, bend: r >= 5, blast: r >= 10 ? 2 : 0 }),
+    s => `Dash leaves a decoy for ${fieldNumber(s.life)}s; diverts pursuers within ${fieldNumber(s.range)}${s.bend ? ' and redirects windups' : ''}${s.blast ? '; bursts for 2 damage on expiry' : ''}.`),
+  fieldExperiment('outriggers', 'Running Start', 'common',
+    r => ({ bonus: .045 + .024 * r, ramp: .95 - .055 * r, coast: fieldStage(r) * .23, dashKeep: r >= 10 }),
+    s => `Run straight for ${fieldNumber(s.ramp)}s to build +${fieldNumber(s.bonus * 100)}% speed${s.coast ? `; coast through ${fieldNumber(s.coast)}s of stops or turns` : ''}${s.dashKeep ? ' and preserve speed through dashes' : ''}.`),
+  fieldExperiment('scatter-cache', 'Loose Inventory', 'common',
+    r => ({ distance: 19 - .8 * r, radius: 1.55 + .075 * r, shards: fieldStage(r) * 2 }),
+    s => `Drop a mine every ${fieldNumber(s.distance)} units traveled. Blast radius ${fieldNumber(s.radius)}${s.shards ? `; also throws ${s.shards} shards` : ''}.`),
+  fieldExperiment('marker', 'Redline Stamp', 'common',
+    r => ({ damage: .45 + .22 * r, window: 1.25 + .12 * r, contacts: 1 + fieldStage(r) }),
+    s => `Delivery locks tag ${s.contacts} foe(s) for ${fieldNumber(s.window)}s. Their next impact hit gains ${fieldNumber(s.damage)} damage.`),
+  fieldExperiment('bunker', 'Right to Remain Still', 'uncommon',
+    r => ({ period: 2.5 - .12 * r, radius: 2.45 + .17 * r, shove: .85 + .11 * r, mark: r >= 5, damage: r >= 10 ? 1.6 : 0 }),
+    s => `While stationary, push foes within ${fieldNumber(s.radius)} back ${fieldNumber(s.shove)} every ${fieldNumber(s.period)}s${s.mark ? ', marking them' : ''}${s.damage ? ' and dealing 1.6 damage' : ''}.`),
+];
+
 const fieldModCatalog = {
   universal: [
-    { id: 'dash-arc', name: 'Live Egress', detail: 'Starting a dash shocks and ignites up to two nearby enemies.',
-      note: 'Grounding is the responsibility of the departing employee.' },
-    { id: 'salvage', name: 'Hostile Acquisition', detail: 'Defeated chargers leave short-lived gravity wells, at most once every two seconds.',
-      note: 'All liabilities transfer with the asset.' },
+    fieldExperiment('dash-arc', 'Live Egress', 'uncommon',
+      r => ({ range: 5 + .24 * (r - 1), damage: 1.1 + .17 * (r - 1), contacts: 2 + fieldStage(r) }),
+      s => `Dash shocks and marks up to ${s.contacts} foes within ${fieldNumber(s.range)} for ${fieldNumber(s.damage)} each.`),
+    fieldExperiment('salvage', 'Hostile Acquisition', 'rare',
+      r => ({ radius: 2.65 + .17 * (r - 1), life: 1.35 + .06 * (r - 1), cooldown: 2 - .05 * (r - 1), pulse: fieldStage(r), pull: r >= 10 }),
+      s => `Charger defeats leave a ${fieldNumber(s.radius)}-radius well for ${fieldNumber(s.life)}s, every ${fieldNumber(s.cooldown)}s${s.pulse ? `; collapse ${s.pull ? 'pulls, ' : ''}marks and deals ${s.pulse}` : ''}.`),
+    ...fieldExperiments,
   ],
-  gravity: { id: 'drift', name: 'Rolling Blackout', detail: 'Launched gravity wells drift sideways, sweeping through more enemies.',
-    note: 'The exclusion zone is now a moving estimate.' },
-  rail: { id: 'reverse-rail', name: 'Double Entry', detail: 'Every rail shot also sends a shorter, weaker beam in the opposite direction.',
-    note: 'Both ends of the ledger are now reconciled.' },
-  bank: { id: 'bank-shot', name: 'Additional Contact', detail: 'Each Bank Shot can hit one more enemy.',
-    note: 'Please obtain one more signature before returning the projectile.' },
-  mortar: { id: 'split-shell', name: 'Split Shipment', detail: 'Mortar impacts are followed by two smaller shells that land to either side.',
-    note: 'The shipment will arrive in three separate pieces.' },
-  orbital: { id: 'crossfire', name: 'Crossed Coordinates', detail: 'Orbital Strike follows its first sweep with a second sweep across it.',
-    note: 'Two departments independently approved these coordinates.' },
-  drones: { id: 'escort', name: 'Escort Clause', detail: 'Adds a third orbiting drone to the firing rotation.',
-    note: 'The escort is permitted to interrupt.' },
-  trail: { id: 'flare-trail', name: 'Forklift Flare', detail: 'Every third fire-trail patch leaves a smaller flare beside your route.',
-    note: 'Please use the marked aisles.' },
-  projector: { id: 'splash', name: 'Secondary Ignition', detail: 'Projected fire branches toward a second enemy near the impact.',
-    note: 'The second ignition is covered by the original permit.' },
-  cryo: { id: 'cold-front', name: 'Rear Vent Clearance', detail: 'Cryo Fan also fires a shorter frost fan behind the first.',
-    note: 'The rear vent is no longer classified as a fixture.' },
-  acid: { id: 'etch', name: 'Solvent Runoff', detail: 'Each acid shot also coats a nearby enemy that is not already corroding.',
-    note: 'Containment applies to the original recipient only.' },
-  charge: { id: 'return-current', name: 'Return Current', detail: 'After a successful jump, the last arc loops back and shocks the original target again.',
-    note: 'Please return all unused current to its point of origin.' },
-  unstable: { id: 'aftershock', name: 'Double Fuse', detail: 'Timed charges leave a second, shorter fuse at the detonation site.',
-    note: 'The first all-clear is provisional.' },
-  arc: { id: 'third-arc', name: 'Overtime Circuit', detail: 'Marked chargers arc to up to three nearby enemies when defeated.',
-    note: 'The third contact qualifies as unpaid overtime.' },
-  pulse: { id: 'wide-pulse', name: 'Blast Radius Waiver', detail: 'Marked chargers erupt in a larger pulse when defeated.',
-    note: 'The recommended setback is no longer a recommendation.' },
-  shards: { id: 'splinter', name: 'Loose Parts Allowance', detail: 'Splinter Pack releases five piercing shards instead of three.',
-    note: 'Two additional pieces may be unaccounted for.' },
-  mines: { id: 'mine-shards', name: 'Flying Debris Permit', detail: 'Triggered mines also scatter three piercing shards beyond the blast.',
-    note: 'Please extend the exclusion zone to the next aisle.' },
-  implosion: { id: 'rebound', name: 'Pressure Reversal', detail: 'Each implosion is followed by a smaller blast at its center.',
-    note: 'The floor would like its pressure back.' },
-  infection: { id: 'twin-culture', name: 'Duplicate Samples', detail: 'Marked defeats can infect two new enemies instead of one.',
-    note: 'Always send a copy to the adjacent department.' },
-};
-const coldFieldModDetails = {
-  'dash-arc': 'Starting a dash shocks and chills up to two nearby enemies.',
-  'third-arc': 'Chilled chargers arc to up to three nearby enemies when defeated.',
-  'wide-pulse': 'Chilled chargers erupt in a larger frost pulse when defeated.',
+  gravity: fieldExperiment('drift', 'Rolling Blackout', 'common',
+    r => ({ speed: 2.1 + .2 * (r - 1), radius: 5.8 + .1 * (r - 1), pulse: r >= 5 ? 1.3 : 0, turn: r >= 10 }),
+    s => `Wells drift sideways at ${fieldNumber(s.speed)}, radius ${fieldNumber(s.radius)}${s.pulse ? '; collapse deals 1.3 damage and marks' : ''}${s.turn ? '; second half drifts away from you' : ''}.`),
+  rail: fieldExperiment('reverse-rail', 'Double Entry', 'common',
+    r => ({ length: 12 + .85 * (r - 1), damage: .9 + .13 * (r - 1), width: 1 + fieldStage(r) * .35, mark: r >= 10 }),
+    s => `Rail fires a rear beam: ${fieldNumber(s.length)} reach, ${fieldNumber(s.damage)} damage${s.width > 1 ? `, ×${fieldNumber(s.width)} width` : ''}${s.mark ? ', and marks foes' : ''}.`),
+  bank: fieldExperiment('bank-shot', 'Additional Contact', 'common',
+    r => ({ contacts: 4 + fieldStage(r), range: 4.8 + .27 * (r - 1) }),
+    s => `Bank Shot can hit ${s.contacts} foes, jumping up to ${fieldNumber(s.range)} per bounce.`),
+  mortar: fieldExperiment('split-shell', 'Split Shipment', 'uncommon',
+    r => ({ radius: 1.85 + .11 * (r - 1), damage: 1.3 + .16 * (r - 1), extra: fieldStage(r) }),
+    s => `Mortar adds ${2 + s.extra * 2} patterned follow-up shells (${fieldNumber(s.radius)} radius, ${fieldNumber(s.damage)} damage each).`),
+  orbital: fieldExperiment('crossfire', 'Crossed Coordinates', 'uncommon',
+    r => ({ radius: 1.8 + .1 * (r - 1), damage: 1.2 + .15 * (r - 1), extra: fieldStage(r) }),
+    s => `Orbital adds ${2 + s.extra * 2} crossing strikes (${fieldNumber(s.radius)} radius, ${fieldNumber(s.damage)} damage each).`),
+  drones: fieldExperiment('escort', 'Escort Clause', 'rare',
+    r => ({ count: 3 + Number(r >= 5), damage: 1.16 + .13 * (r - 1), wing: r >= 10 }),
+    s => `${s.count} orbiting drones fire for ${fieldNumber(s.damage)} each${s.wing ? '; shots also hit a second target for half damage' : ''}.`),
+  trail: fieldExperiment('flare-trail', 'Forklift Flare', 'common',
+    r => ({ radius: 1.3 + .09 * (r - 1), life: 2 + .11 * (r - 1), every: 3 - fieldStage(r) }),
+    s => `Every ${s.every === 1 ? 'trail patch' : `${s.every === 2 ? 'second' : 'third'} trail patch`} adds a ${fieldNumber(s.radius)}-radius side flare for ${fieldNumber(s.life)}s.`),
+  pool: fieldExperiment('splash', 'Secondary Ignition', 'rare',
+    r => ({ range: 5 + .23 * (r - 1), radius: 1.5 + .08 * (r - 1), life: 1.55 + .07 * (r - 1), count: 1 + fieldStage(r) }),
+    s => `Projector adds up to ${s.count} fire branches within ${fieldNumber(s.range)} of impact (${fieldNumber(s.radius)} radius, ${fieldNumber(s.life)}s).`),
+  cryo: fieldExperiment('cold-front', 'Rear Vent Clearance', 'common',
+    r => ({ length: 7.5 + .38 * (r - 1), damage: .62 + .11 * (r - 1), cone: .58 + fieldStage(r) * .14 }),
+    s => `Cryo adds a rear fan: ${fieldNumber(s.length)} reach, ${fieldNumber(s.damage)} damage, ${Math.round(s.cone * 360 / Math.PI)}° spread.`),
+  acid: fieldExperiment('etch', 'Solvent Runoff', 'uncommon',
+    r => ({ range: 3.4 + .22 * (r - 1), life: 2.1 + .1 * (r - 1), count: 1 + fieldStage(r) }),
+    s => `Acid coats up to ${s.count} extra foes within ${fieldNumber(s.range)} of impact for ${fieldNumber(s.life)}s.`),
+  charge: fieldExperiment('return-current', 'Return Current', 'uncommon',
+    r => ({ damage: .84 + .14 * (r - 1), contacts: 3 + fieldStage(r) }),
+    s => `Charge hits up to ${s.contacts} foes. If it jumps, it returns to the first target for ${fieldNumber(s.damage)} damage.`),
+  unstable: fieldExperiment('aftershock', 'Double Fuse', 'uncommon',
+    r => ({ radius: 1.95 + .12 * (r - 1), damage: 1.03 + .15 * (r - 1), pull: r >= 5, second: r >= 10 }),
+    s => `Fuse leaves ${s.second ? 'two echoes' : 'an echo'} with ${fieldNumber(s.radius)} radius and ${fieldNumber(s.damage)} damage${s.pull ? '; echoes pull targets inward' : ''}.`),
+  arc: fieldExperiment('third-arc', 'Overtime Circuit', 'uncommon',
+    r => ({ range: 5 + .26 * (r - 1), damage: 1.1 + .14 * (r - 1), contacts: 3 + fieldStage(r) }),
+    s => `A marked charger’s defeat shocks up to ${s.contacts} foes within ${fieldNumber(s.range)} for ${fieldNumber(s.damage)} each.`),
+  blast: fieldExperiment('wide-pulse', 'Blast Radius Waiver', 'uncommon',
+    r => ({ radius: 3.35 + .18 * (r - 1), damage: .83 + .10 * (r - 1), mark: 1.35 + fieldStage(r) * .5,
+      shove: fieldStage(r) * .65, snare: r >= 10 ? .35 : 0 }),
+    s => `Marked charger defeats deal ${fieldNumber(s.damage)} within ${fieldNumber(s.radius)}, mark for ${fieldNumber(s.mark)}s${s.shove ? `, shove ${fieldNumber(s.shove)} outward` : ''}${s.snare ? ' and halt foes for .35s' : ''}.`),
+  shards: fieldExperiment('splinter', 'Loose Parts Allowance', 'uncommon',
+    r => ({ count: 5 + fieldStage(r) * 2, length: 7 + .39 * (r - 1), damage: 1.1 + .12 * (r - 1) }),
+    s => `Marked defeats send ${s.count} piercing shards with ${fieldNumber(s.length)} reach and ${fieldNumber(s.damage)} damage.`),
+  mines: fieldExperiment('mine-shards', 'Flying Debris Permit', 'uncommon',
+    r => ({ count: 3 + fieldStage(r) * 2, length: 7 + .32 * (r - 1), damage: 1.1 + .13 * (r - 1) }),
+    s => `Triggered reaction mines send ${s.count} shards with ${fieldNumber(s.length)} reach and ${fieldNumber(s.damage)} damage.`),
+  implosion: fieldExperiment('rebound', 'Pressure Reversal', 'uncommon',
+    r => ({ radius: 2.1 + .13 * (r - 1), damage: 1.05 + .13 * (r - 1), pull: r >= 5, second: r >= 10 }),
+    s => `Implosions leave ${s.second ? 'two echoes' : 'an echo'} with ${fieldNumber(s.radius)} radius and ${fieldNumber(s.damage)} damage${s.pull ? '; echoes pull targets inward' : ''}.`),
+  infection: fieldExperiment('twin-culture', 'Duplicate Samples', 'uncommon',
+    r => ({ count: 2 + fieldStage(r), range: 3.7 + .19 * (r - 1), life: 2.6 + .11 * (r - 1) }),
+    s => `Marked defeats infect up to ${s.count} foes within ${fieldNumber(s.range)} for ${fieldNumber(s.life)}s.`),
 };
 const fieldMods = [];
 let fieldOffer = null;
+let fieldModRevision = 0;
 const sim = {
-  p: { x: 0, z: 0, hp: 6, inv: 0, dashCD: 0, angle: 0 },
+  p: { x: 0, z: 0, hp: fieldHull, inv: 0, dashCD: 0, angle: 0 },
   site: combatSites.range, pad: null, boostPad: null, boost: 0,
   enemies: [], zones: [], strikes: [], mines: [], time: 0, chains: 0, lock: null,
 };
@@ -2878,6 +3072,14 @@ const observations = { gravity: 0, thermal: 0, electrical: 0 };
 const combat = { spawn: 0, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false,
   tuning: combatWaves[0], offerEntropy: 0, nextSalvage: 0, nextHeat: 0, nextDischarge: 0, droneShot: 0 };
 const combatTrail = { x: 0, z: 0, toNext: 0, footprints: 0 };
+function combatExperimentState() {
+  return {
+    satellite: 0, barrier: 0, relay: 0, jammer: 0, harpoon: 0, bunker: 0, glide: 0,
+    repairKills: 0, dashSerial: 0, dashStart: null, wires: [], decoys: [],
+    momentum: 0, coast: 0, heading: null, mineDistance: 0,
+  };
+}
+let experiments = combatExperimentState();
 const combatTrailLimit = 14;
 const combatZoneLimit = combatTrailLimit + 1;
 const combatStrikeLimit = 24;
@@ -2888,18 +3090,24 @@ const combatZ = z => combatClamp(z, sim.site.halfZ);
 // Only the rig is contained by the Flats boundary; the Range still bounds combat.
 const combatFieldX = x => sim.site === combatSites.flats ? x : combatX(x);
 const combatFieldZ = z => sim.site === combatSites.flats ? z : combatZ(z);
-const combatHasMod = id => fieldMods.some(mod => mod.id === id);
+const combatModRank = id => fieldMods.find(mod => mod.id === id)?.rank ?? 0;
+function combatModStats(id) {
+  const mod = fieldMods.find(mod => mod.id === id);
+  return mod && (mod.stats ?? mod.profile(mod.rank));
+}
 
 function resetCombat(site = 'range') {
   sim.site = Object.hasOwn(combatSites, site) ? combatSites[site] : combatSites.range;
   sim.pad = sim.boostPad = null;
   sim.boost = 0;
-  Object.assign(sim.p, { x: 0, z: 0, hp: 6, inv: 0, dashCD: 0, angle: 0 });
+  Object.assign(sim.p, { x: 0, z: 0, hp: fieldHull, inv: 0, dashCD: 0, angle: 0 });
   sim.enemies.length = sim.zones.length = sim.strikes.length = sim.mines.length = 0;
   sim.time = sim.chains = score = shake = 0;
   sim.lock = null;
   observations.gravity = observations.thermal = observations.electrical = 0;
   fieldMods.length = 0;
+  fieldModRevision++;
+  experiments = combatExperimentState();
   fieldOffer = null;
   Object.assign(combat, { spawn: 0.15, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false,
     tuning: combatWaves[0], offerEntropy: 0, nextSalvage: 0, nextHeat: 0, nextDischarge: 0, droneShot: 0 });
@@ -2908,31 +3116,39 @@ function resetCombat(site = 'range') {
 
 function eligibleFieldMods() {
   const catalog = fieldModCatalog;
-  const payload = payloadMode(), reaction = reactionMode();
   const deliveryKey = ['gravity', 'rail', 'bank', 'mortar', 'orbital', 'drones'][kit];
-  const mods = [...catalog.universal, catalog[deliveryKey],
-    catalog[payload === 'pool' ? 'projector' : payload],
-    catalog[reaction === 'blast' ? 'pulse' : reaction]];
-  return usesCryo() ? mods.map(mod => {
-    const detail = coldFieldModDetails[mod.id];
-    return detail ? { ...mod, detail } : mod;
-  }) : mods;
+  return [...catalog.universal, catalog[deliveryKey], catalog[payloadMode()], catalog[reactionMode()]];
 }
 
 function combatOffer() {
   const wave = combat.wave + 1;
   const choices = [];
-  if (wave <= combatWaves.length) {
-    const available = eligibleFieldMods().filter(mod => !combatHasMod(mod.id));
-    // Reuse the latest spawn stride draw without advancing the spawn RNG.
-    let seed = (combat.offerEntropy ^ Math.imul(wave, 0x9e3779b9)) >>> 0;
-    while (choices.length < 3 && available.length) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      const index = Math.floor(seed / 4294967296 * available.length);
-      choices.push(available.splice(index, 1)[0]);
-    }
+  const installed = fieldMods.filter(mod => mod.rank < fieldRankLimit);
+  const discoveries = fieldMods.length < fieldSlotLimit
+    ? eligibleFieldMods().filter(mod => !combatModRank(mod.id)) : [];
+  // Reuse the latest spawn stride draw without advancing the spawn RNG.
+  let seed = (combat.offerEntropy ^ Math.imul(wave, 0x9e3779b9)) >>> 0;
+  const draw = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  while (choices.length < 3 && (installed.length || discoveries.length)) {
+    // Reserve one of each while both paths are open; remaining seats can favor either path.
+    const pool = discoveries.length && (!installed.length || !choices.length || (choices.length > 1 && draw() < .65))
+      ? discoveries : installed;
+    const weight = pool === installed ? () => 1 : mod => fieldRarityWeight[mod.rarity];
+    let roll = draw() * pool.reduce((sum, mod) => sum + weight(mod), 0);
+    const index = pool.findIndex(mod => (roll -= weight(mod)) < 0);
+    const [mod] = pool.splice(index, 1);
+    const rank = combatModRank(mod.id) + 1;
+    const stats = mod.profile(rank);
+    choices.push({ ...mod, rank, stats, detail: mod.describe(stats) });
   }
-  fieldOffer = { wave, choices, canExtract: wave >= combatWaves.length };
+  for (let i = choices.length - 1; i > 0; i--) {
+    const j = Math.floor(draw() * (i + 1));
+    [choices[i], choices[j]] = [choices[j], choices[i]];
+  }
+  fieldOffer = { wave, choices, canExtract: wave >= fieldExtractionWave };
 }
 
 function resolveOffer(action) {
@@ -2947,7 +3163,11 @@ function resolveOffer(action) {
   if (action !== 'skip') {
     const mod = Number.isInteger(action) && fieldOffer.choices[action];
     if (!mod) return false;
-    fieldMods.push(mod);
+    const installed = fieldMods.findIndex(entry => entry.id === mod.id);
+    if (installed < 0) fieldMods.push(mod);
+    else fieldMods[installed] = mod;
+    fieldModRevision++;
+    if (mod.id === 'repair') sim.p.hp = Math.min(fieldHull, sim.p.hp + mod.stats.heal);
     sound(510, 0.22, 'triangle', 840, 0.13);
   }
   fieldOffer = null;
@@ -3131,10 +3351,20 @@ function combatZone(kind, x, z, r, life, auxiliary = false) {
   return zone;
 }
 
-function combatDamage(e, damage, arc = false) {
-  const alive = e.hp > 0;
+function combatDamage(e, damage, arc = false, continuous = false) {
+  if (e.hp <= 0) return false;
+  // Only actual impacts consume a stamp or execute, not per-tick status damage.
+  if (!continuous && fieldMods.length) {
+    if (e.stampedUntil > sim.time) {
+      damage += e.stampedDamage;
+      e.stampedUntil = 0;
+    }
+    const blade = combatModStats('guillotine');
+    if (blade && (blade.chargers || !e.charger) &&
+        e.hp - damage <= blade.threshold * (combatMarked(e) ? blade.marked : 1)) damage = e.hp;
+  }
   e.hp -= damage;
-  if (!alive || e.hp > 0) return false;
+  if (e.hp > 0) return false;
   // Attribute the lethal hit before a later shot or death effect changes the wells.
   if (sim.zones.some(zone => zone.kind === 'gravity' && zone.life > 0 &&
     combatDist2(e.x, e.z, zone.x, zone.z) < zone.r ** 2)) observations.gravity++;
@@ -3161,15 +3391,23 @@ function combatPull(e, x, z, strength) {
   e.z += (z - e.z) * part;
 }
 
-function combatPulse(x, z, r, damage) {
+function combatLightningDamage(e, x, z, damage) {
+  const killed = combatDamage(e, damage, true);
+  if (activeProtocol === 'fusion' && e.hp > 0) combatPull(e, x, z, 1.35);
+  return killed;
+}
+
+function combatPulse(x, z, r, damage, profile) {
   const cold = usesCryo();
   fx('chain', x, z, r);
   let kills = 0;
   for (const e of sim.enemies) {
     const d2 = combatDist2(x, z, e.x, e.z);
     if (e.hp <= 0 || d2 > r * r) continue;
-    combatMark(e, cold, 1.35);
+    combatMark(e, cold, profile?.mark ?? 1.35);
     if (cold) fx('frost', x, z, 0.25, e.x, e.z);
+    if (profile?.shove) combatRepel(e, x, z, profile.shove);
+    if (profile?.snare) e.snaredUntil = Math.max(e.snaredUntil ?? 0, sim.time + profile.snare);
     if (combatDamage(e, damage)) kills++;
   }
   return kills;
@@ -3180,18 +3418,21 @@ function combatLayTrail() {
   const dx = p.x - trail.x, dz = p.z - trail.z, distance = Math.hypot(dx, dz);
   if (distance === 0) return;
   if (!sim.zones.some(zone => zone.kind === 'fire')) trail.toNext = 0;
-  const flares = combatHasMod('flare-trail');
+  const flares = combatModStats('flare-trail');
   while (trail.toNext <= distance) {
     const part = trail.toNext / distance;
     const x = trail.x + dx * part, z = trail.z + dz * part;
     combatFootprint(x, z, 1.65, 3.2);
-    if (flares && ++trail.footprints % 3 === 0) {
-      const side = trail.footprints % 2 ? 1 : -1;
+    if (flares && ++trail.footprints % flares.every === 0) {
+      const flareIndex = trail.footprints / flares.every;
+      const side = flareIndex % 2 ? 1 : -1;
       const fxX = combatFieldX(x + dz / distance * side * 1.9);
       const fxZ = combatFieldZ(z - dx / distance * side * 1.9);
-      combatFootprint(fxX, fxZ, 1.3, 2.0);
-      fx('chain', fxX, fxZ, 1.3);
-      sound(140, 0.08, 'triangle', 78, 0.055);
+      combatFootprint(fxX, fxZ, flares.radius, flares.life);
+      if (flares.every === 3 || flareIndex % (4 - flares.every) === 0) {
+        fx('chain', fxX, fxZ, flares.radius);
+        sound(140, 0.08, 'triangle', 78, 0.055);
+      }
     }
     trail.toNext += 2;
   }
@@ -3250,24 +3491,28 @@ function combatSpreadMark() {
   if (spread) sound(208, 0.12, 'triangle', 83, 0.065);
 }
 
-function combatArc(x, z, contacts = 2, source = null) {
+function combatContacts(x, z, limit, contacts, eligible, inclusive = false) {
   const targets = [];
   for (const e of sim.enemies) {
-    if (e.hp <= 0 || e === source) continue;
+    if (e.hp <= 0 || (eligible && !eligible(e))) continue;
     const d2 = combatDist2(x, z, e.x, e.z);
-    if (d2 > 5 ** 2) continue;
+    if (inclusive ? d2 > limit ** 2 : d2 >= limit ** 2) continue;
     const closer = targets.findIndex(target => d2 < target.d2);
     if (closer !== -1) targets.splice(closer, 0, { e, d2 });
     else if (targets.length < contacts) targets.push({ e, d2 });
     if (targets.length > contacts) targets.pop();
   }
+  return targets;
+}
+
+function combatArc(x, z, contacts = 2, source = null, range = 5, damage = 1.1) {
+  const targets = combatContacts(x, z, range, contacts, e => e !== source, true);
   const cold = usesCryo();
   let kills = 0;
-  for (const { e, d2 } of targets) {
+  for (const { e } of targets) {
     fx('arc', x, z, 0.36, e.x, e.z);
     combatMark(e, cold, 1.35);
-    if (combatDamage(e, 1.10, true)) kills++;
-    else if (activeProtocol === 'fusion' && d2 > 0) combatPull(e, x, z, 1.35);
+    if (combatLightningDamage(e, x, z, damage)) kills++;
   }
   return { kills, fired: targets.length > 0 };
 }
@@ -3303,8 +3548,57 @@ function combatPadSpeed(mx, mz, dt, dashing) {
   return 1 + (flatsPad.speed - 1) * boostStep / dt;
 }
 
+function combatDashExperiments(p) {
+  const anchor = combatModStats('anchor');
+  if (anchor) {
+    const zone = combatZone('gravity', p.x, p.z, anchor.radius, anchor.life, true);
+    if (zone) {
+      zone.collapse = anchor.pulse * 1.15;
+      zone.collapsePull = anchor.pull;
+    }
+  }
+  const decoy = combatModStats('decoy');
+  if (decoy) experiments.decoys.push({ ...decoy, x: p.x, z: p.z, until: sim.time + decoy.life });
+  if (combatModRank('tripwire')) experiments.dashStart = { x: p.x, z: p.z };
+  if (!combatModStats('outriggers')?.dashKeep) experiments.momentum = experiments.coast = 0;
+  experiments.dashSerial++;
+}
+
+function combatDashEnd(p) {
+  const burner = combatModStats('afterburn');
+  if (burner) {
+    experiments.glide = sim.time + burner.glide;
+    sim.p.inv = Math.max(sim.p.inv, burner.inv);
+  }
+  const overclock = combatModStats('overclock');
+  if (overclock) combat.special = Math.max(0, combat.special - overclock.refund);
+  const wire = combatModStats('tripwire'), start = experiments.dashStart;
+  if (!wire || !start) return;
+  experiments.dashStart = null;
+  const dx = p.x - start.x, dz = p.z - start.z;
+  if (dx || dz) experiments.wires.push({ ...wire, ...start, dx, dz, length2: dx * dx + dz * dz,
+    until: sim.time + wire.life, tripped: new WeakSet() });
+}
+
+function combatRunningSpeed(mx, mz, dt, moving) {
+  const gear = combatModStats('outriggers');
+  if (!gear) return 1;
+  const direction = moving ? Math.atan2(mx, mz) : experiments.heading;
+  if (moving && direction === experiments.heading) {
+    experiments.momentum = Math.min(gear.ramp, experiments.momentum + dt);
+    experiments.coast = gear.coast;
+  } else if (experiments.coast > 0) {
+    experiments.coast -= dt;
+  } else {
+    experiments.momentum = 0;
+    experiments.heading = direction;
+  }
+  return 1 + gear.bonus * experiments.momentum / gear.ramp;
+}
+
 function combatMovePlayer(dt) {
   const p = sim.p;
+  const startX = p.x, startZ = p.z;
   const mx = Number(isHeld('right')) - Number(isHeld('left'));
   const mz = Number(isHeld('down')) - Number(isHeld('up'));
   p.inv = Math.max(0, p.inv - dt);
@@ -3312,10 +3606,11 @@ function combatMovePlayer(dt) {
   if (mx || mz) p.angle = Math.atan2(mx, mz);
   if (wasPressed('action') && p.dashCD === 0) {
     sim.boost = 0;
-    p.dashCD = 3;
+    p.dashCD = combatModStats('afterburn')?.cooldown ?? 3;
     combat.dash = 0.23;
     combat.dashAngle = p.angle;
     p.inv = Math.max(p.inv, 0.33);
+    if (fieldMods.length) combatDashExperiments(p);
     fx('dash', p.x, p.z, 2.2);
     sound(125, 0.17, 'sawtooth', 42, 0.08);
     shake = Math.max(shake, 0.14);
@@ -3324,7 +3619,9 @@ function combatMovePlayer(dt) {
       sound(152, 0.19, 'sine', 39, 0.10);
     }
     if (typeof cascade !== 'undefined' && cascade) combatPulse(p.x, p.z, 3.5, 0.92);
-    if (combatHasMod('dash-arc') && combatArc(p.x, p.z).fired) sound(495, 0.15, 'sawtooth', 920, 0.075);
+    const arc = combatModStats('dash-arc');
+    if (arc && combatArc(p.x, p.z, arc.contacts, null, arc.range, arc.damage).fired)
+      sound(495, 0.15, 'sawtooth', 920, 0.075);
   }
   const dashing = combat.dash > 0;
   if (dashing) {
@@ -3333,26 +3630,62 @@ function combatMovePlayer(dt) {
     p.x += Math.sin(combat.dashAngle) * 25 * dashStep;
     p.z += Math.cos(combat.dashAngle) * 25 * dashStep;
     dt -= dashStep;
+    const ram = combatModStats('ram');
+    if (ram) {
+      const x = combatX(p.x), z = combatZ(p.z);
+      let sparks = false;
+      for (const e of sim.enemies) {
+        if (e.hp <= 0 || e.rammedAt === experiments.dashSerial ||
+            combatDist2(x, z, e.x, e.z) > ram.radius ** 2) continue;
+        e.rammedAt = experiments.dashSerial;
+        if (ram.stagger) e.snaredUntil = Math.max(e.snaredUntil ?? 0, sim.time + ram.stagger);
+        if (ram.interrupt) combatInterrupt(e, ram.stagger);
+        combatDamage(e, ram.damage);
+        sparks = true;
+      }
+      if (sparks && !(experiments.ramEffectAt > sim.time)) {
+        experiments.ramEffectAt = sim.time + .075;
+        fx('hit', x, z, ram.radius);
+      }
+    }
+    if (combat.dash === 0 && fieldMods.length) combatDashEnd({ x: combatX(p.x), z: combatZ(p.z) });
     if (combat.dash === 0 && activeProtocol === 'fusion' &&
       combatArc(combatX(p.x), combatZ(p.z)).fired) sound(420, 0.18, 'sawtooth', 770, 0.095);
   }
   const speed = combatPadSpeed(mx, mz, dt, dashing);
-  if ((mx || mz) && dt > 0) {
-    const walk = 7.0 * dt / Math.hypot(mx, mz) * speed;
+  const walking = Boolean((mx || mz) && dt > 0);
+  const running = combatRunningSpeed(mx, mz, dt, walking);
+  if (walking) {
+    const glide = sim.time < experiments.glide ? combatModStats('afterburn')?.speed ?? 1 : 1;
+    const walk = 7.0 * dt / Math.hypot(mx, mz) * speed * running * glide;
     p.x += mx * walk;
     p.z += mz * walk;
   }
   p.x = combatX(p.x);
   p.z = combatZ(p.z);
+  const mines = combatModStats('scatter-cache');
+  if (mines) {
+    experiments.mineDistance += Math.hypot(p.x - startX, p.z - startZ);
+    if (experiments.mineDistance >= mines.distance) {
+      experiments.mineDistance -= mines.distance;
+      combatMine(p, mines);
+    }
+  }
+  if (p.x !== startX || p.z !== startZ) {
+    const bunker = combatModStats('bunker');
+    if (bunker) experiments.bunker = sim.time + bunker.period;
+  }
 }
 
-function combatRail(ax, az, length, damage) {
+function combatRail(ax, az, length, damage, width = 1, mark = false) {
   const p = sim.p;
-  fx('beam', p.x, p.z, 0.36, p.x + ax * length, p.z + az * length);
+  fx('beam', p.x, p.z, .36 * width, p.x + ax * length, p.z + az * length);
   for (const e of sim.enemies) {
     const dx = e.x - p.x, dz = e.z - p.z;
     const along = dx * ax + dz * az;
-    if (along >= 0 && along <= length && Math.abs(dx * az - dz * ax) < (e.charger ? 0.84 : 0.61)) combatDamage(e, damage);
+    if (e.hp <= 0 || along < 0 || along > length || Math.abs(dx * az - dz * ax) >= width * (e.charger ? 0.84 : 0.61)) continue;
+    if (mark) combatMark(e, usesCryo(), 1.35);
+    combatDamage(e, damage);
   }
 }
 
@@ -3370,25 +3703,27 @@ function combatBankShot(first) {
   let { x, z } = sim.p;
   let target = first;
   const struck = new Set();
-  const contacts = combatHasMod('bank-shot') ? 4 : 3;
+  const bank = combatModStats('bank-shot');
+  const contacts = bank?.contacts ?? 3;
   for (let hit = 0; target && hit < contacts; hit++) {
     fx('shard', x, z, 0.26, target.x, target.z);
     combatDamage(target, 1.50 - hit * 0.14);
     struck.add(target);
     ({ x, z } = target);
-    if (hit + 1 < contacts) target = combatNearest(x, z, 4.8, struck).enemy;
+    if (hit + 1 < contacts) target = combatNearest(x, z, bank?.range ?? 4.8, struck).enemy;
   }
   combat.special = 0.82;
   sound(365, 0.11, 'triangle', 115, 0.09);
   shake = Math.max(shake, 0.10);
 }
 
-function combatCryoFan(x, z, angle, length, damage) {
-  for (const offset of [-0.40, 0, 0.40]) {
+function combatCryoFan(x, z, angle, length, damage, cone = .58) {
+  const edge = cone * (.4 / .58);
+  for (const offset of [-edge, 0, edge]) {
     const ray = angle + offset;
     fx('frost', x, z, 0.32, x + Math.sin(ray) * length, z + Math.cos(ray) * length);
   }
-  const ax = Math.sin(angle), az = Math.cos(angle), minDot = Math.cos(0.58);
+  const ax = Math.sin(angle), az = Math.cos(angle), minDot = Math.cos(cone);
   for (const e of sim.enemies) {
     if (e.hp <= 0) continue;
     const dx = e.x - x, dz = e.z - z, d2 = dx * dx + dz * dz;
@@ -3399,21 +3734,16 @@ function combatCryoFan(x, z, angle, length, damage) {
   }
 }
 
-function combatBranchFire(target) {
-  let branch, nearest = 5 ** 2;
-  for (const e of sim.enemies) {
-    if (e.hp <= 0) continue;
-    const d2 = combatDist2(e.x, e.z, target.x, target.z);
-    if (d2 <= 2.7 ** 2 || d2 >= nearest) continue;
-    if (sim.zones.some(zone => zone.kind === 'fire' && zone.life > 0.32 &&
-      combatDist2(e.x, e.z, zone.x, zone.z) < (zone.r * 0.8) ** 2)) continue;
-    branch = e;
-    nearest = d2;
+function combatBranchFire(target, splash) {
+  let count = 0;
+  for (let i = 0; i < splash.count; i++) {
+    const [{ e } = {}] = combatContacts(target.x, target.z, splash.range, 1, e =>
+      combatDist2(e.x, e.z, target.x, target.z) > 2.7 ** 2 && !combatPoolCovered(e));
+    if (!e || !combatZone('fire', e.x, e.z, splash.radius, splash.life, true)) break;
+    fx('chain', e.x, e.z, splash.radius);
+    count++;
   }
-  if (branch && combatZone('fire', branch.x, branch.z, 1.5, 1.55, true)) {
-    fx('chain', branch.x, branch.z, 1.5);
-    sound(190, 0.12, 'triangle', 85, 0.065);
-  }
+  if (count) sound(190, 0.12, 'triangle', 85, 0.065);
 }
 
 function combatAim(mode, range, eligible) {
@@ -3485,6 +3815,16 @@ function combatLock({ x, z }) {
   sim.lock = { x, z, until: sim.time + 0.32 };
 }
 
+function combatDeliveryStamp(target) {
+  const stamp = combatModStats('marker');
+  if (!stamp) return;
+  for (const { e } of combatContacts(target.x, target.z, 3.2, stamp.contacts)) {
+    e.stampedUntil = sim.time + stamp.window;
+    e.stampedDamage = stamp.damage;
+  }
+  fx('relay', target.x, target.z, .85);
+}
+
 function combatGravityFocus(closest) {
   const p = sim.p;
   let focal = closest, most = -Infinity;
@@ -3501,13 +3841,14 @@ function combatGravityFocus(closest) {
 }
 
 function combatStrikeRoom(count) {
-  const launched = sim.strikes.filter(strike => strike.kind !== 'rebound').length;
+  let launched = 0;
+  for (const strike of sim.strikes) if (strike.kind !== 'rebound') launched++;
   return launched + count <= combatStrikeLimit;
 }
 
 function combatScheduleStrike(kind, x, z, delay, r, damage, extra = {}) {
-  // Rebounds use no launch slots. Each enemy can schedule one on death, and it
-  // is removed after 0.38s, bounding pending rebounds by defeats in that window.
+  // Reaction rebounds use no launch slots and expire in at most .64s.
+  // Keep them separate so a crowded death reaction cannot block regular fire.
   if (kind !== 'rebound' && !combatStrikeRoom(1)) return null;
   const strike = { kind, x: combatFieldX(x), z: combatFieldZ(z), r, damage,
     start: sim.time, at: sim.time + delay, ...extra };
@@ -3515,17 +3856,18 @@ function combatScheduleStrike(kind, x, z, delay, r, damage, extra = {}) {
   return strike;
 }
 
-function combatBlastAt(x, z, r, damage, mark = false) {
+function combatBlastAt(x, z, r, damage, mark = false, pull = false) {
   let kills = 0;
   for (const e of sim.enemies) {
     if (e.hp <= 0 || combatDist2(x, z, e.x, e.z) > r ** 2) continue;
+    if (pull) combatPull(e, x, z, .68);
     if (mark) combatMark(e, usesCryo(), 1.35);
     if (combatDamage(e, damage)) kills++;
   }
   return kills;
 }
 
-function combatCallStrike(target, mode, orbital) {
+function combatCallStrike(target, mode, orbital, cadence) {
   const { x, z } = sim.p;
   const angle = Math.atan2(target.x - x, target.z - z);
   const ax = Math.cos(angle), az = -Math.sin(angle);
@@ -3534,26 +3876,29 @@ function combatCallStrike(target, mode, orbital) {
     [1.05, 0, 0.62, 2.15, 1.38],
     [-1.05, 0, 0.92, 2.15, 1.38],
   ] : [[0, 0, 0.54, 2.9, 2.25]];
-  if (orbital && combatHasMod('crossfire')) {
-    plan.push([0, 1.4, 1.12, 1.8, 1.2], [0, -1.4, 1.36, 1.8, 1.2]);
-  }
-  if (!orbital && combatHasMod('split-shell')) {
-    plan.push([-1.7, 0, 0.69, 1.85, 1.3], [1.7, 0, 0.82, 1.85, 1.3]);
+  const follow = combatModStats(orbital ? 'crossfire' : 'split-shell');
+  if (follow) {
+    const { radius: r, damage, extra } = follow;
+    plan.push(...(orbital ? [[0, 1.4, 1.12, r, damage], [0, -1.4, 1.36, r, damage]]
+      : [[-1.7, 0, .69, r, damage], [1.7, 0, .82, r, damage]]));
+    if (extra >= 1) plan.push([1.75, 1.75, 1.45, r, damage], [-1.75, -1.75, 1.57, r, damage]);
+    if (extra >= 2) plan.push([1.75, -1.75, 1.69, r, damage], [-1.75, 1.75, 1.81, r, damage]);
   }
   // An entire volley fits or waits. A blocked attempt doesn't spend the cooldown.
   if (!combatStrikeRoom(plan.length)) return;
+  combatDeliveryStamp(target);
   for (const [side, forward, delay, r, damage] of plan) {
     const aim = combatGroundAim(target, mode, 15, delay, orbital ? 4.6 : 3.8);
     combatScheduleStrike(orbital ? 'orbital' : 'mortar', aim.x + ax * side - az * forward,
       aim.z + az * side + ax * forward, delay, r, damage, { fromX: x, fromZ: z });
   }
   combatLock(combatGroundAim(target, mode, 15, plan[0][2], orbital ? 4.6 : 3.8));
-  combat.special = orbital ? 2.25 : 1.32;
+  combat.special = (orbital ? 2.25 : 1.32) * cadence;
   sound(orbital ? 620 : 120, 0.17, 'triangle', orbital ? 460 : 275, 0.08);
 }
 
 function combatDroneCount() {
-  return combatHasMod('escort') ? 3 : 2;
+  return combatModStats('escort')?.count ?? 2;
 }
 
 function combatDronePosition(index, count) {
@@ -3563,18 +3908,26 @@ function combatDronePosition(index, count) {
 }
 
 function combatPrimary(target, mode) {
+  const cadence = combatModStats('overclock')?.interval ?? 1;
   if (kit === 3 || kit === 4) {
-    combatCallStrike(target, mode, kit === 4);
+    combatCallStrike(target, mode, kit === 4, cadence);
     return;
   }
   const p = sim.p;
   combatLock(target);
+  combatDeliveryStamp(target);
   if (kit === 0) {
-    const well = combatZone('gravity', target.x, target.z, 5.8, 2.35);
-    if (well && combatHasMod('drift')) {
+    const drift = combatModStats('drift');
+    const well = combatZone('gravity', target.x, target.z, drift?.radius ?? 5.8, 2.35);
+    if (well && drift) {
       const dx = target.x - p.x, dz = target.z - p.z, distance = Math.hypot(dx, dz);
-      well.vx = distance > 0.01 ? 2.1 * dz / distance : 2.1;
-      well.vz = distance > 0.01 ? -2.1 * dx / distance : 0;
+      well.vx = distance > 0.01 ? drift.speed * dz / distance : drift.speed;
+      well.vz = distance > 0.01 ? -drift.speed * dx / distance : 0;
+      well.collapse = drift.pulse;
+      if (drift.turn) well.turn = [
+        drift.speed * (distance > .01 ? dx / distance : Math.sin(p.angle)),
+        drift.speed * (distance > .01 ? dz / distance : Math.cos(p.angle)),
+      ];
       fx('dash', well.x, well.z, well.r * 0.62);
     }
     combat.special = 2.9;
@@ -3583,17 +3936,26 @@ function combatPrimary(target, mode) {
   } else if (kit === 2) {
     combatBankShot(target);
   } else if (kit === 5) {
+    const escort = combatModStats('escort');
     const count = combatDroneCount();
     const { x, z } = combatDronePosition(combat.droneShot++ % count, count);
     fx('shard', x, z, 0.18, target.x, target.z);
-    combatDamage(target, 1.16);
+    combatDamage(target, escort?.damage ?? 1.16);
+    if (escort?.wing) {
+      const [{ e } = {}] = combatContacts(target.x, target.z, 4.5, 1, e => e !== target);
+      if (e) {
+        fx('shard', x, z, .18, e.x, e.z);
+        combatDamage(e, escort.damage * .5);
+      }
+    }
     combat.special = 0.74 / count;
     sound(580, 0.08, 'triangle', 310, 0.065);
   } else {
     const angle = Math.atan2(target.x - p.x, target.z - p.z);
     const ax = Math.sin(angle), az = Math.cos(angle);
-    if (combatHasMod('reverse-rail')) {
-      combatRail(-ax, -az, 12, 0.9);
+    const reverse = combatModStats('reverse-rail');
+    if (reverse) {
+      combatRail(-ax, -az, reverse.length, reverse.damage, reverse.width, reverse.mark);
       sound(175, 0.1, 'triangle', 66, 0.055);
     }
     combatRail(ax, az, 24, 1.45);
@@ -3601,6 +3963,7 @@ function combatPrimary(target, mode) {
     sound(255, 0.11, 'sawtooth', 71, 0.08);
     shake = Math.max(shake, 0.12);
   }
+  combat.special *= cadence;
 }
 
 function combatPoolCovered(target) {
@@ -3618,19 +3981,20 @@ function combatProjectFire(aim, contact) {
   }
   combat.fire = 0.63;
   sound(98, 0.10, 'triangle', 58, 0.07);
-  if (combatHasMod('splash')) combatBranchFire(aim);
+  const splash = combatModStats('splash');
+  if (splash) combatBranchFire(aim, splash);
 }
 
-function combatAcidHit(x, z, target) {
+function combatAcidHit(x, z, target, life = 2.1) {
   fx('acid-shot', x, z, 0.24, target.x, target.z);
-  target.acidUntil = sim.time + 2.1;
+  target.acidUntil = sim.time + life;
   combatDamage(target, 0.44);
 }
 
 function combatChargeHit(x, z, target, damage) {
   fx('arc', x, z, 0.36, target.x, target.z);
   target.chargeUntil = sim.time + 2.0;
-  if (!combatDamage(target, damage, true) && activeProtocol === 'fusion') combatPull(target, x, z, 1.35);
+  combatLightningDamage(target, x, z, damage);
 }
 
 function combatPayload(target, payload) {
@@ -3638,21 +4002,18 @@ function combatPayload(target, payload) {
   combatLock(target);
   if (payload === 'acid') {
     combatAcidHit(x, z, target);
-    if (combatHasMod('etch')) {
-      let neighbor, nearest = 3.4 ** 2;
-      for (const e of sim.enemies) {
-        if (e.hp <= 0 || e === target || e.acidUntil > sim.time) continue;
-        const distance = combatDist2(target.x, target.z, e.x, e.z);
-        if (distance < nearest) { neighbor = e; nearest = distance; }
-      }
-      if (neighbor) combatAcidHit(target.x, target.z, neighbor);
+    const etch = combatModStats('etch');
+    if (etch) {
+      for (const { e } of combatContacts(target.x, target.z, etch.range, etch.count,
+        e => e !== target && !(e.acidUntil > sim.time))) combatAcidHit(target.x, target.z, e, etch.life);
     }
     combat.fire = 0.66;
     sound(360, 0.12, 'triangle', 158, 0.075);
   } else if (payload === 'charge') {
     let contact = target, fromX = x, fromZ = z, last;
     const struck = new Set();
-    for (let i = 0; i < 3 && contact; i++) {
+    const current = combatModStats('return-current');
+    for (let i = 0; i < (current?.contacts ?? 3) && contact; i++) {
       last = contact;
       struck.add(contact);
       const endX = contact.x, endZ = contact.z;
@@ -3661,8 +4022,8 @@ function combatPayload(target, payload) {
       fromZ = endZ;
       contact = combatNearest(fromX, fromZ, 4.3, struck).enemy;
     }
-    if (last !== target && target.hp > 0 && combatHasMod('return-current')) {
-      combatChargeHit(fromX, fromZ, target, 0.84);
+    if (last !== target && target.hp > 0 && current) {
+      combatChargeHit(fromX, fromZ, target, current.damage);
       last = target;
     }
     combatResidualVoltage(last.x, last.z, last);
@@ -3684,7 +4045,8 @@ function combatWeapons(dt) {
   const cold = usesCryo(), trail = usesTrail();
   if (trail) combatLayTrail();
   else combat.fire -= dt;
-  combat.special -= dt;
+  const fastDash = combat.dash > 0 && combatModStats('overclock')?.duringDash;
+  combat.special -= fastDash ? dt * 2 : dt;
   if ((trail || combat.fire > 0) && combat.special > 0) return;
 
   const mode = targetingMode();
@@ -3698,7 +4060,8 @@ function combatWeapons(dt) {
       combatLock(target);
       const angle = Math.atan2(target.x - p.x, target.z - p.z);
       combatCryoFan(p.x, p.z, angle, 10, 0.84);
-      if (combatHasMod('cold-front')) combatCryoFan(p.x, p.z, angle + Math.PI, 7.5, 0.62);
+      const rear = combatModStats('cold-front');
+      if (rear) combatCryoFan(p.x, p.z, angle + Math.PI, rear.length, rear.damage, rear.cone);
       combat.fire = 0.84;
       sound(575, 0.16, 'triangle', 220, 0.08);
       if (proximity && target.hp <= 0) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z));
@@ -3734,9 +4097,138 @@ function combatWeapons(dt) {
   }
 }
 
+function combatSatellite() {
+  const satellite = combatModStats('satellite');
+  if (!satellite || sim.time < experiments.satellite) return;
+  const p = sim.p;
+  const targets = combatContacts(p.x, p.z, 12, satellite.contacts);
+  experiments.satellite = sim.time + (targets.length ? satellite.period : .2);
+  const ox = p.x + Math.cos(sim.time * 2) * 1.65, oz = p.z + Math.sin(sim.time * 2) * 1.65;
+  for (const { e } of targets) {
+    fx('shard', ox, oz, .15, e.x, e.z);
+    combatDamage(e, satellite.damage);
+  }
+}
+
+function combatInterrupt(e, pause) {
+  if (e.phase !== 'charge' && e.phase !== 'tell') return;
+  e.phase = 'rest';
+  e.timer = pause;
+  e.warning = false;
+}
+
+function combatJammer() {
+  const jam = combatModStats('jammer');
+  if (!jam || sim.time < experiments.jammer) return;
+  const p = sim.p;
+  const targets = combatContacts(p.x, p.z, jam.range, jam.contacts, e => e.phase === 'charge' || e.phase === 'tell');
+  experiments.jammer = sim.time + (targets.length ? jam.period : .15);
+  for (const { e } of targets) {
+    combatInterrupt(e, jam.pause);
+    fx('relay', e.x, e.z, 1.12);
+  }
+}
+
+function combatHarpoon() {
+  const winch = combatModStats('harpoon');
+  if (!winch || sim.time < experiments.harpoon) return;
+  const p = sim.p;
+  let target;
+  for (const e of sim.enemies) {
+    if (e.hp <= (target?.hp ?? 0)) continue;
+    const d2 = combatDist2(p.x, p.z, e.x, e.z);
+    if (d2 >= 6 ** 2 && d2 <= winch.range ** 2) target = e;
+  }
+  experiments.harpoon = sim.time + (target ? 4 : .2);
+  if (!target) return;
+  fx('shard', p.x, p.z, .29, target.x, target.z);
+  combatPull(target, p.x, p.z, winch.pull);
+  if (winch.mark) combatMark(target, usesCryo(), winch.mark);
+  if (winch.damage) combatDamage(target, winch.damage);
+}
+
+function combatRepel(e, x, z, distance) {
+  const dx = e.x - x, dz = e.z - z, length = Math.hypot(dx, dz);
+  const ax = length > 1e-6 ? dx / length : Math.sin(e.angle);
+  const az = length > 1e-6 ? dz / length : Math.cos(e.angle);
+  e.x = combatFieldX(e.x + ax * distance);
+  e.z = combatFieldZ(e.z + az * distance);
+}
+
+function combatBunker() {
+  const bunker = combatModStats('bunker');
+  if (!bunker || sim.time < experiments.bunker) return;
+  const p = sim.p;
+  let repelled = false;
+  for (const e of sim.enemies) {
+    if (e.hp <= 0 || combatDist2(p.x, p.z, e.x, e.z) >= bunker.radius ** 2) continue;
+    combatRepel(e, p.x, p.z, bunker.shove);
+    if (bunker.mark) combatMark(e, usesCryo(), 1.35);
+    if (bunker.damage) combatDamage(e, bunker.damage);
+    repelled = true;
+  }
+  experiments.bunker = sim.time + (repelled ? bunker.period : .12);
+  if (repelled) fx('relay', p.x, p.z, bunker.radius);
+}
+
+function combatTripwire(wire) {
+  let tripped = false;
+  for (const e of sim.enemies) {
+    if (e.hp <= 0 || wire.tripped.has(e)) continue;
+    const t = Math.max(0, Math.min(1, ((e.x - wire.x) * wire.dx + (e.z - wire.z) * wire.dz) / wire.length2));
+    if (combatDist2(e.x, e.z, wire.x + t * wire.dx, wire.z + t * wire.dz) > wire.width ** 2) continue;
+    wire.tripped.add(e);
+    if (wire.snag) e.snaredUntil = Math.max(e.snaredUntil ?? 0, sim.time + wire.snag);
+    combatDamage(e, wire.damage);
+    tripped = true;
+  }
+  if (tripped && !(wire.effectAt > sim.time)) {
+    wire.effectAt = sim.time + .18;
+    fx('shard', wire.x, wire.z, .35, wire.x + wire.dx, wire.z + wire.dz);
+  }
+}
+
+function combatExperimentStep() {
+  // Dash cooldown and short lifetimes bound both lists even when Afterburn overlaps deployments.
+  for (let i = 0; i < experiments.decoys.length;) {
+    const decoy = experiments.decoys[i];
+    if (decoy.until > sim.time) { i++; continue; }
+    experiments.decoys.splice(i, 1);
+    if (decoy.blast) {
+      fx('relay', decoy.x, decoy.z, 2.6);
+      combatBlastAt(decoy.x, decoy.z, 2.6, decoy.blast);
+    }
+  }
+  combatSatellite();
+  combatJammer();
+  combatHarpoon();
+  combatBunker();
+  for (let i = 0; i < experiments.wires.length;) {
+    const wire = experiments.wires[i];
+    if (wire.until <= sim.time) experiments.wires.splice(i, 1);
+    else {
+      combatTripwire(wire);
+      i++;
+    }
+  }
+}
+
+function combatDecoyAt(e, windup = false) {
+  let nearest, best = Infinity;
+  for (const decoy of experiments.decoys) {
+    if (windup && !decoy.bend) continue;
+    const d2 = combatDist2(e.x, e.z, decoy.x, decoy.z);
+    if (d2 >= best || d2 >= decoy.range ** 2) continue;
+    nearest = decoy;
+    best = d2;
+  }
+  return nearest;
+}
+
 function combatMoveEnemies(dt, wave) {
   const p = sim.p;
   const cold = usesCryo();
+  const hasDecoys = experiments.decoys.length > 0;
   const expiredMarks = activeProtocol === 'electrical' && (cold || payloadMode() === 'acid') ? [] : null;
   for (const e of sim.enemies) e.sx = e.sz = 0;
   for (let i = 0; i < sim.enemies.length; i++) {
@@ -3757,7 +4249,10 @@ function combatMoveEnemies(dt, wave) {
     e.chargeCD -= dt;
     if (e.bending && (distance < 8 || combatDist2(e.x, e.z, e.bendX, e.bendZ) < 1)) e.bending = false;
     if (e.phase === 'pursue' && distance > 0.01) {
-      e.angle = e.bending ? Math.atan2(e.bendX - e.x, e.bendZ - e.z) : Math.atan2(p.x - e.x, p.z - e.z);
+      const decoy = hasDecoys ? combatDecoyAt(e) : undefined;
+      const aimX = decoy ? decoy.x : e.bending ? e.bendX : p.x;
+      const aimZ = decoy ? decoy.z : e.bending ? e.bendZ : p.z;
+      e.angle = Math.atan2(aimX - e.x, aimZ - e.z);
     }
     if (e.charger) {
       if (e.phase === 'pursue' && e.chargeCD <= 0 && distance > 2.4 && distance < 7.4) {
@@ -3775,7 +4270,12 @@ function combatMoveEnemies(dt, wave) {
       }
     }
     e.warning = e.phase === 'tell';
+    if (hasDecoys && e.warning) {
+      const decoy = combatDecoyAt(e, true);
+      if (decoy) e.angle = Math.atan2(decoy.x - e.x, decoy.z - e.z);
+    }
     let speed = e.phase === 'charge' ? 13.7 : e.phase === 'pursue' ? wave.speed * e.stride * (e.charger ? 0.86 : 1) : 0;
+    if (e.snaredUntil > sim.time) speed = 0;
     if (cold && e.chill > 0) speed *= 0.54;
     let vx = Math.sin(e.angle) * speed, vz = Math.cos(e.angle) * speed;
     const separation = e.phase === 'charge' ? 0.15 : 1;
@@ -3803,28 +4303,27 @@ function combatMoveEnemies(dt, wave) {
       e.burn = Math.max(0, e.burn - dt);
       if (sim.zones.some(z => z.kind === 'fire' && combatDist2(e.x, e.z, z.x, z.z) < z.r * z.r)) {
         e.burn = Math.max(e.burn, 1.0);
-        combatDamage(e, 2.15 * dt);
+        combatDamage(e, 2.15 * dt, false, true);
       } else if (e.burn > 0) {
-        combatDamage(e, 0.46 * dt);
+        combatDamage(e, 0.46 * dt, false, true);
       }
     }
     if (e.acidUntil > sim.time) {
-      if (e.hp > 0) combatDamage(e, 0.96 * dt);
+      if (e.hp > 0) combatDamage(e, 0.96 * dt, false, true);
     } else if (e.acidUntil > 0) {
       e.acidUntil = 0;
       expiredMarks?.push(e);
     }
-    if (e.hp > 0 && e.infectedUntil > sim.time && combatDamage(e, 1.18 * dt)) sim.chains++;
+    if (e.hp > 0 && e.infectedUntil > sim.time && combatDamage(e, 1.18 * dt, false, true)) sim.chains++;
   }
   if (expiredMarks && sim.time >= combat.nextDischarge) {
     for (const e of expiredMarks) if (combatResidualVoltage(e.x, e.z, e)) break;
   }
 }
 
-function combatSplinter(source, count) {
+function combatSplinter(source, count, length = 7, damage = 1.10) {
   const target = combatNearest(source.x, source.z, 7).enemy;
   const angle = target ? Math.atan2(target.x - source.x, target.z - source.z) : source.angle;
-  const length = 7;
   const struck = new Set();
   let kills = 0;
   for (let i = 0; i < count; i++) {
@@ -3837,16 +4336,20 @@ function combatSplinter(source, count) {
       const along = dx * ax + dz * az;
       if (along < 0 || along > length || Math.abs(dx * az - dz * ax) >= 0.62) continue;
       struck.add(e);
-      if (combatDamage(e, 1.10)) kills++;
+      if (combatDamage(e, damage)) kills++;
     }
   }
   return kills;
 }
 
-function combatMine(source) {
+function combatMine(source, cache = null) {
   if (sim.mines.length >= 12) sim.mines.shift();
   const { x, z, angle } = source;
-  sim.mines.push({ x, z, angle, r: 2.05, arms: sim.time + 0.32, expires: sim.time + 5.2 });
+  sim.mines.push({ x, z, angle, r: cache?.radius ?? 2.05, cache, arms: sim.time + 0.32, expires: sim.time + 5.2 });
+}
+
+function combatEcho(kind, x, z, profile) {
+  combatScheduleStrike(kind, x, z, .38, profile.radius, profile.damage, { pull: profile.pull, echoAgain: profile.second });
 }
 
 function combatImplode(source) {
@@ -3859,26 +4362,20 @@ function combatImplode(source) {
     if (combatDamage(e, 0.83)) kills++;
   }
   fx('implosion', x, z, r);
-  if (combatHasMod('rebound')) combatScheduleStrike('rebound', x, z, 0.38, 2.1, 1.05);
+  const rebound = combatModStats('rebound');
+  if (rebound) combatEcho('rebound', x, z, rebound);
   return kills;
 }
 
 function combatInfect(source) {
-  const count = combatHasMod('twin-culture') ? 2 : 1;
-  let spread = false;
-  for (let i = 0; i < count; i++) {
-    let target, nearest = 3.7 ** 2;
-    for (const e of sim.enemies) {
-      if (e.hp <= 0 || e.infectedUntil > sim.time) continue;
-      const distance = combatDist2(source.x, source.z, e.x, e.z);
-      if (distance < nearest) { target = e; nearest = distance; }
-    }
-    if (!target) break;
-    target.infectedUntil = sim.time + 2.6;
-    fx('infection', target.x, target.z, 0.8);
-    spread = true;
+  const culture = combatModStats('twin-culture');
+  const targets = combatContacts(source.x, source.z, culture?.range ?? 3.7, culture?.count ?? 1,
+    e => !(e.infectedUntil > sim.time));
+  for (const { e } of targets) {
+    e.infectedUntil = sim.time + (culture?.life ?? 2.6);
+    fx('infection', e.x, e.z, 0.8);
   }
-  return spread;
+  return targets.length > 0;
 }
 
 function combatStepOrdnance() {
@@ -3896,12 +4393,14 @@ function combatStepOrdnance() {
     if (host?.hp > 0) host.fuse = null;
     fx(kind, x, z, r);
     const marks = kind === 'unstable' || kind === 'aftershock' || kind === 'rebound';
-    const kills = combatBlastAt(x, z, r, damage, marks);
+    const kills = combatBlastAt(x, z, r, damage, marks, strike.pull);
     if (kind === 'rebound') sim.chains += kills;
+    if (strike.echoAgain) combatScheduleStrike(kind, x, z, .26, r, damage, { pull: strike.pull });
     if (kind === 'unstable') {
       combatResidualVoltage(x, z, host);
       // The spent fuse has already vacated the slot used by its optional second blast.
-      if (combatHasMod('aftershock')) combatScheduleStrike('aftershock', x, z, 0.38, 1.95, 1.03);
+      const aftershock = combatModStats('aftershock');
+      if (aftershock) combatEcho('aftershock', x, z, aftershock);
     }
     impacts++;
   }
@@ -3911,8 +4410,14 @@ function combatStepOrdnance() {
     if (sim.time < mine.arms || !combatNearest(mine.x, mine.z, 1.15).enemy) continue;
     sim.mines.splice(i, 1);
     fx('mine', mine.x, mine.z, mine.r);
-    sim.chains += combatBlastAt(mine.x, mine.z, mine.r, 1.55, true);
-    if (combatHasMod('mine-shards')) sim.chains += combatSplinter(mine, 3);
+    const kills = combatBlastAt(mine.x, mine.z, mine.r, 1.55, true);
+    if (mine.cache) {
+      if (mine.cache.shards) combatSplinter(mine, mine.cache.shards);
+    } else {
+      sim.chains += kills;
+      const shards = combatModStats('mine-shards');
+      if (shards) sim.chains += combatSplinter(mine, shards.count, shards.length, shards.damage);
+    }
     impacts++;
   }
   if (!impacts) return;
@@ -3920,12 +4425,26 @@ function combatStepOrdnance() {
   shake = Math.max(shake, Math.min(0.13 + impacts * 0.04, 0.42));
 }
 
+function combatRelay(source, relay) {
+  if (sim.time < experiments.relay) return;
+  const targets = combatContacts(source.x, source.z, relay.range, relay.contacts);
+  experiments.relay = sim.time + (targets.length ? 1.4 : .15);
+  for (const { e } of targets) {
+    fx('arc', source.x, source.z, .26, e.x, e.z);
+    combatMark(e, usesCryo(), 1.35);
+    if (combatLightningDamage(e, source.x, source.z, relay.damage)) sim.chains++;
+  }
+}
+
 function combatDeaths() {
   const reaction = reactionMode(), arc = usesArc(), shards = usesShards();
-  const salvage = combatHasMod('salvage');
-  const thirdArc = arc && combatHasMod('third-arc');
-  const widePulse = !arc && combatHasMod('wide-pulse');
-  const shardCount = shards && combatHasMod('splinter') ? 5 : 3;
+  const salvage = combatModStats('salvage');
+  const thirdArc = arc && combatModStats('third-arc');
+  const widePulse = !arc && combatModStats('wide-pulse');
+  const splinter = shards && combatModStats('splinter');
+  const relay = combatModStats('relay');
+  const repair = sim.p.hp < fieldHull ? combatModStats('repair') : null;
+  let repairCredits = 0;
   let deaths = 0, blasts = 0, pending;
   // Resolve each new batch until no death effect has killed another enemy.
   do {
@@ -3935,12 +4454,17 @@ function combatDeaths() {
       deaths++;
       score++;
       fx('burst', e.x, e.z, e.charger ? 1.24 : 0.77);
-      if (e.charger && salvage && sim.time >= combat.nextSalvage &&
-        combatZone('gravity', e.x, e.z, 2.65, 1.35, true)) {
-        combat.nextSalvage = sim.time + 2;
-        sound(195, 0.22, 'sine', 68, 0.085);
+      if (e.charger && salvage && sim.time >= combat.nextSalvage) {
+        const well = combatZone('gravity', e.x, e.z, salvage.radius, salvage.life, true);
+        if (well) {
+          combat.nextSalvage = sim.time + salvage.cooldown;
+          well.collapse = salvage.pulse;
+          well.collapsePull = salvage.pull;
+          sound(195, 0.22, 'sine', 68, 0.085);
+        }
       }
       const marked = combatMarked(e);
+      if (repair) repairCredits += 1 + Number((repair.triage > 0 && marked) || (repair.triage > 1 && e.charger));
       if (e.acidUntil > sim.time) combatResidualVoltage(e.x, e.z, e);
       if (e.fuse) {
         // Keep the armed charge at the exact point of defeat without retaining its host.
@@ -3948,12 +4472,14 @@ function combatDeaths() {
         e.fuse = null;
       }
       if (!marked) continue;
+      if (relay) combatRelay(e, relay);
       if (arc) {
-        const { kills, fired } = combatArc(e.x, e.z, e.charger && thirdArc ? 3 : 2);
+        const profile = e.charger && thirdArc;
+        const { kills, fired } = combatArc(e.x, e.z, profile?.contacts ?? 2, null, profile?.range ?? 5, profile?.damage ?? 1.1);
         sim.chains += kills;
         if (fired) blasts++;
       } else if (shards) {
-        sim.chains += combatSplinter(e, shardCount);
+        sim.chains += combatSplinter(e, splinter?.count ?? 3, splinter?.length ?? 7, splinter?.damage ?? 1.1);
         blasts++;
       } else if (reaction === 'mines') {
         combatMine(e);
@@ -3964,11 +4490,21 @@ function combatDeaths() {
         if (combatInfect(e)) blasts++;
       } else {
         blasts++;
-        sim.chains += combatPulse(e.x, e.z, e.charger && widePulse ? 3.35 : 2.25, 0.83);
+        const profile = e.charger && widePulse;
+        sim.chains += combatPulse(e.x, e.z, profile?.radius ?? 2.25, profile?.damage ?? .83, profile);
       }
     }
   } while (pending.length > 0);
   if (!deaths) return;
+  if (repair) {
+    experiments.repairKills += repairCredits;
+    while (experiments.repairKills >= repair.kills && sim.p.hp < fieldHull) {
+      experiments.repairKills -= repair.kills;
+      sim.p.hp++;
+      fx('relay', sim.p.x, sim.p.z, 1.25);
+    }
+    if (sim.p.hp === fieldHull) experiments.repairKills = 0;
+  }
   for (let i = sim.enemies.length - 1; i >= 0; i--) {
     if (sim.enemies[i].dead) sim.enemies.splice(i, 1);
   }
@@ -3980,14 +4516,40 @@ function combatDeaths() {
   } else sound(190, 0.055, 'triangle', 65, 0.045);
 }
 
+function combatImpact(p) {
+  const barrier = combatModStats('barrier');
+  if (barrier && sim.time >= experiments.barrier) {
+    experiments.barrier = sim.time + barrier.period;
+    p.inv = .45;
+    fx('relay', p.x, p.z, 2.45);
+    if (barrier.push) {
+      let killed = false;
+      for (const e of sim.enemies) {
+        if (e.hp <= 0 || combatDist2(p.x, p.z, e.x, e.z) > 2.8 ** 2) continue;
+        combatRepel(e, p.x, p.z, 1.65);
+        if (barrier.push === 2 && combatDamage(e, 1.75)) killed = true;
+      }
+      if (killed) combatDeaths();
+    }
+    return;
+  }
+  const cooler = combatModStats('intercooler');
+  p.hp--;
+  p.inv = cooler?.inv ?? 1.1;
+  if (cooler?.dash) p.dashCD = Math.min(p.dashCD, cooler.dash);
+  if (cooler?.ready) combat.special = 0;
+  fx('hit', p.x, p.z, 1.35);
+  noise(0.22, 0.2, 650);
+  shake = Math.max(shake, 0.60);
+}
+
 function stepCombat(dt) {
   if (combat.done || fieldOffer || dt <= 0) return;
-  const boundary = (combat.wave + 1) * 30;
+  const boundary = (combat.wave + 1) * fieldWaveSeconds;
   dt = Math.min(dt, boundary - sim.time);
   sim.time += dt;
   if (sim.time >= boundary - 1e-8) sim.time = boundary;
-  // The original 30s and 60s ticks already used the next wave's tuning.
-  // Preserve that tick without advancing the wave counter ahead of the offer.
+  // Preserve next-wave tuning on the opening boundary tick without advancing the counter.
   const wave = sim.time === boundary ? combatWaves[combat.wave + 1] ?? combat.tuning : combat.tuning;
   combat.spawn -= dt;
   if (combat.spawn <= 0) {
@@ -4000,6 +4562,10 @@ function stepCombat(dt) {
     zone.life -= dt;
     if (zone.life <= 0) lastExpired = i;
     else if (zone.vx || zone.vz) {
+      if (zone.turn && zone.life <= zone.max / 2) {
+        [zone.vx, zone.vz] = zone.turn;
+        zone.turn = null;
+      }
       zone.x = combatFieldX(zone.x + zone.vx * dt);
       zone.z = combatFieldZ(zone.z + zone.vz * dt);
     }
@@ -4010,10 +4576,15 @@ function stepCombat(dt) {
     if (zone.life > 0) continue;
     if (zone.kind === 'gravity' && usesTrail()) combatTrailCollapse(zone);
     if (zone.kind === 'fire') combatResidualVoltage(zone.x, zone.z);
+    if (zone.collapse) {
+      fx('implosion', zone.x, zone.z, zone.r);
+      combatBlastAt(zone.x, zone.z, zone.r, zone.collapse, true, zone.collapsePull);
+    }
     sim.zones.splice(i, 1);
   }
   combatMovePlayer(dt);
   combatWeapons(dt);
+  if (fieldMods.length) combatExperimentStep();
   combatMoveEnemies(dt, wave);
   if (sim.strikes.length || sim.mines.length) combatStepOrdnance();
   if (activeProtocol === 'thermal') combatSpreadMark();
@@ -4022,13 +4593,7 @@ function stepCombat(dt) {
   const p = sim.p;
   if (p.inv === 0) {
     const impact = sim.enemies.find(e => combatDist2(p.x, p.z, e.x, e.z) < (e.charger ? 0.99 : 0.81) ** 2);
-    if (impact) {
-      p.hp--;
-      p.inv = 1.1;
-      fx('hit', p.x, p.z, 1.35);
-      noise(0.22, 0.2, 650);
-      shake = Math.max(shake, 0.60);
-    }
+    if (impact) combatImpact(p);
   }
   if (p.hp <= 0) {
     combat.done = true;
@@ -4036,7 +4601,7 @@ function stepCombat(dt) {
   } else if (sim.time === boundary) combatOffer();
 }
 
-const fieldMaxHP = sim.p.hp;
+const fieldMaxHP = fieldHull;
 const labKitPicker = $('kit-picker');
 const labSitePicker = $('site-picker');
 const hullSlots = document.querySelectorAll('.health-slots span');
@@ -5046,6 +5611,9 @@ function paintResearch(unlockedNow = false) {
 }
 
 function build() {
+  readout('hud-time', fieldClock(fieldWaveSeconds));
+  readout('field-brief', `Extract after ${fieldWaveSeconds * fieldExtractionWave} seconds or stay for overtime. Liability stays with you.`);
+  readout('field-help', `Each wave lasts ${fieldWaveSeconds} seconds. At every wave end, authorize one experiment or skip. Install up to ${fieldSlotLimit} different experiments and raise them to rank ${fieldRankLimit}. Rarity never changes. Extract after Wave ${fieldExtractionWave} or at any later wave end. Experiments last for this test only.`);
   if (!FIXED_SEED) {
     syncCascadeResearch();
     $('help-research-goal').textContent = CASCADE_KILL_GOAL;
@@ -5118,17 +5686,15 @@ function queueFieldDecision(offer, action) {
 }
 
 function update(dt) {
-  if (wasPressed('pause')) {
-    // The step queue still holds the resume key and any keys pressed alongside it.
-    fieldDecision = null;
-    return;
-  }
   if (fieldOffer) {
+    // The frame handles actual pauses before update. A resume key may still
+    // be in the step queue, but must not discard a choice queued after resume.
     const action = fieldDecision?.offer === fieldOffer ? fieldDecision.action : undefined;
     fieldDecision = null;
     if (action !== undefined) resolveOffer(action);
     return; // Never pass authorization input to combat.
   }
+  if (wasPressed('pause')) return;
   stepCombat(dt);
 }
 
@@ -5153,27 +5719,30 @@ function paintFieldOffer(offer) {
   $('field-heading').textContent = !offer.canExtract ? 'Field authorization'
     : hasMods ? 'Extraction authorized' : 'Overtime review';
   $('field-completed-wave').textContent = String(offer.wave).padStart(2, '0');
-  $('field-instructions').textContent = !offer.canExtract
-    ? 'Authorize one temporary mod or decline. Either choice starts the next wave.'
-    : hasMods
-      ? 'Extract now or start overtime. Authorize one final mod to start the next wave with it installed.'
-      : 'Extract now or stay for one more wave. No further mods are available.';
-  $('field-fineprint').textContent = hasMods
-    ? 'Authorizations expire at the end of this test. Your lab kit stays on file unchanged.'
-    : 'Overtime is voluntary. Benefits are unchanged.';
+  $('field-instructions').textContent = !hasMods
+    ? 'All installed experiments are maxed. Continue unchanged or extract.'
+    : offer.canExtract
+      ? 'Authorize one experiment, continue unchanged, or extract now.'
+      : 'Authorize one experiment or continue unchanged.';
+  $('field-fineprint').textContent = `${fieldMods.length} / ${fieldSlotLimit} installed · This test only`;
   $('field-choices').replaceChildren(...offer.choices.map((mod, index) => {
     const key = String(index + 1);
     const button = fieldButton(offer, index, key, 'field-choice');
+    button.dataset.rarity = mod.rarity;
     const badge = fieldText('kbd', key, 'field-option-key');
     badge.setAttribute('aria-hidden', 'true');
-    button.append(badge, fieldText('strong', mod.name), fieldText('span', mod.detail, 'field-effect'),
-      fieldText('span', mod.note, 'field-note'));
+    const meta = fieldText('span', '', 'field-meta');
+    const evolution = mod.rank === 5 ? ' · Evolves' : mod.rank === fieldRankLimit ? ' · Final form' : '';
+    meta.append(fieldText('span', mod.rarity, 'field-rarity'),
+      fieldText('span', mod.rank === 1 ? 'New · Rank 1' : `Rank ${mod.rank - 1} → ${mod.rank}${evolution}`, 'field-progress'));
+    const header = fieldText('span', '', 'field-option-head');
+    header.append(badge, meta);
+    button.append(header, fieldText('strong', mod.name), fieldText('span', mod.detail, 'field-effect'));
     return button;
   }));
 
   const skip = fieldButton(offer, 'skip', 'C', 'field-action');
-  const skipLabel = !offer.canExtract ? 'Decline mod' : hasMods ? 'Continue unchanged' : 'Continue overtime';
-  skip.append(skipLabel, fieldText('kbd', '[C]'));
+  skip.append('Continue unchanged', fieldText('kbd', '[C]'));
   const actions = $('field-actions');
   actions.replaceChildren(skip);
   if (offer.canExtract) {
@@ -5265,8 +5834,14 @@ function fieldWave() {
   return String(combat.wave + 1);
 }
 
-function fieldModRecord() {
-  return fieldMods.map(mod => mod.name).join(' · ') || 'None authorized';
+function paintFieldModRecord(id) {
+  const list = $(id);
+  const rows = fieldMods.map(mod => {
+    const row = fieldText('li', `${mod.name} · `);
+    row.append(fieldText('b', `Rank ${mod.rank}/${fieldRankLimit}`));
+    return row;
+  });
+  list.replaceChildren(...(rows.length ? rows : [fieldText('li', 'None authorized')]));
 }
 
 function readout(id, value) {
@@ -5281,7 +5856,7 @@ function paintHud() {
   $('hud-hp').dataset.low = hp <= 2;
   for (const [index, slot] of hullSlots.entries()) slot.classList.toggle('full', index < hp);
   readout('hud-wave', fieldWave());
-  const remaining = (combat.wave + 1) * 30 - sim.time;
+  const remaining = (combat.wave + 1) * fieldWaveSeconds - sim.time;
   readout('hud-time', fieldClock(Math.max(0, Math.ceil(remaining - 1e-8))));
   readout('hud-chains', formatScore(sim.chains));
   readout('hud-dash', ready ? 'Ready' : `${(Math.ceil(sim.p.dashCD * 10) / 10).toFixed(1)}s`);
@@ -5306,7 +5881,7 @@ function draw(dt) {
   if (hudVisible) paintHud();
   if (state === 'paused' && previousDrawState !== 'paused') {
     readout('paused-site', sim.site.name);
-    readout('paused-mods', fieldModRecord());
+    paintFieldModRecord('paused-mods');
     const pending = FIXED_SEED ? null : researchRunProgress(disciplineProgress, observations, false);
     paintProtocolSummary('paused', activeProtocol, pending, true);
   }
@@ -5366,7 +5941,7 @@ function finish(won) {
   $('over-kit-name').textContent = tested.name;
   $('over-site').textContent = sim.site.name;
   $('over-recipe').textContent = recipeText(tested);
-  $('over-mods').textContent = fieldModRecord();
+  paintFieldModRecord('over-mods');
   $('result-kills').textContent = formatScore(score);
   $('result-time').textContent = fieldClock(Math.floor(sim.time));
   $('result-wave').textContent = fieldWave();

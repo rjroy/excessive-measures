@@ -52,7 +52,7 @@ function harness(localStorage = profile()) {
     paintLabResearchSummaries() {},
     filePartsReceipt() {},
     recipeText() {},
-    fieldModRecord() {},
+    paintFieldModRecord() {},
     formatScore: String,
     fieldClock: String,
     fieldWave: () => 1,

@@ -68,7 +68,7 @@ function combatFixture(recipe, { protocol = 'none' } = {}) {
   const equipMod = run(`id => {
     const mod = eligibleFieldMods().find(candidate => candidate.id === id);
     if (!mod) return false;
-    fieldMods.push(mod);
+    fieldMods.push({ ...mod, rank: 1 });
     return true;
   }`);
   return {
