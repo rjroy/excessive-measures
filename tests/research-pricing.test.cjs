@@ -60,6 +60,7 @@ function harness(localStorage = profile()) {
     formatScore: String,
     fieldClock: String,
     fieldWave: () => 1,
+    combat: { bossFiles: new Set() },
     sim: { time: 10, chains: 0, site: { name: 'Test Range 07' } },
     endRound() {},
   });

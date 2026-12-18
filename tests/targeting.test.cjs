@@ -89,6 +89,18 @@ test('threat shoots at a charger before a nearer ordinary enemy', () => {
   assertRailDirection(fire('threat', enemies), 0, 1);
 });
 
+test('Threat Assessment keeps a charging or winding-up charger ahead of a nearer boss', () => {
+  for (const phase of ['tell', 'charge']) {
+    const enemies = [
+      enemy(-4, 0, { bossId: 'shear' }),
+      enemy(2, 0),
+      enemy(0, -5, { charger: true }),
+      enemy(0, 6, { charger: true, phase }),
+    ];
+    assertRailDirection(fire('threat', enemies), 0, 1);
+  }
+});
+
 test('rear aims behind the last movement direction even when an enemy in front is nearer', () => {
   const enemies = () => [enemy(3, 0), enemy(0, -4), enemy(-6, 0)];
   assertRailDirection(fire('rear', enemies(), { angle: Math.PI / 2 }), -1, 0);

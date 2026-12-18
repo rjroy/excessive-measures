@@ -404,7 +404,7 @@ test('the first Relay Flats pad briefly boosts rightward travel, not reverse tra
   assert.deepEqual(flats.dashRight(), baseline, 'The pad does not change dash travel or cooldown');
 });
 
-test('the live Flats camera keeps timed spawns and capped replacements offscreen across a resize', t => {
+function liveFlatsCamera(t) {
   let three;
   try {
     three = readFileSync(join(__dirname, '../../three.min.js'), 'utf8');
@@ -455,6 +455,13 @@ test('the live Flats camera keeps timed spawns and capped replacements offscreen
     const footprint = new THREE.Box3(new THREE.Vector3(x - 2, 0, z - 2), new THREE.Vector3(x + 2, 1.8, z + 2));
     return new THREE.Frustum().setFromProjectionMatrix(clip).intersectsBox(footprint);
   }`);
+  return { game, resize, visible };
+}
+
+test('the live Flats camera keeps timed spawns and capped replacements offscreen across a resize', t => {
+  const fixture = liveFlatsCamera(t);
+  if (!fixture) return;
+  const { game, resize, visible } = fixture;
   const tickSpawn = () => game.run('combat.spawn = 0; combat.fire = combat.special = Infinity; update(dt);');
   const hiddenAfterResize = { x: 26, z: 0 };
   const visibleAfterResize = { x: 0, z: -31 };
@@ -479,4 +486,31 @@ test('the live Flats camera keeps timed spawns and capped replacements offscreen
   assert.ok(!after.includes(recyclable), 'Recycle the enemy hidden by the new viewport');
   const replacements = after.filter(e => !initial.includes(e));
   assert.ok(replacements.length > 0 && replacements.every(e => !visible(e)), 'Timed replacements must start outside the portrait canvas');
+});
+
+test('Flats boss entry rejects a position seen only by the last rendered camera', t => {
+  const fixture = liveFlatsCamera(t);
+  if (!fixture) return;
+  const { game, resize, visible } = fixture;
+  const candidate = { x: 36, z: -18 };
+  const bossOffscreen = game.run('({ x, z }) => flatsSpawnView().bossOffscreen(x, z)');
+
+  game.reset('flats');
+  game.place(candidate.x, candidate.z);
+  resize(480, 840, 144);
+  assert.ok(visible(candidate), 'The real previous camera can see the candidate at unequal X and Z');
+  game.place(-36, 18);
+  game.run(`
+    const priorBossView = {
+      drawnFlatsPlanes: rangeArt.flatsSpawnPlanes,
+      drawnFollowX: rangeArt.follow.x,
+      drawnFollowZ: rangeArt.follow.z,
+    };
+    flatsFollow(1);
+    camera.updateMatrixWorld();
+  `);
+  assert.equal(visible(candidate), false, 'The real current camera cannot see the old position');
+  assert.equal(bossOffscreen(candidate), true, 'The next-frame envelope alone would allow entry');
+  game.run('Object.assign(rangeArt, priorBossView);');
+  assert.equal(bossOffscreen(candidate), false, 'A boss cannot enter on the still-displayed previous canvas');
 });

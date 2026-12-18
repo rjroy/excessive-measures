@@ -167,9 +167,11 @@ function harness({ store = new Map(), recipe, fixedSeed = false, display = false
   };
 }
 
-test('the Research Dept has twenty protocol files with higher cumulative mastery goals', () => {
+test('the Research Dept retains twenty discipline and crossover files with higher cumulative mastery goals', () => {
   const game = harness();
-  assert.deepEqual(game.value('[...researchFileIds].sort()'), allFiles);
+  const files = game.value('[...researchFileIds].sort()');
+  assert.equal(files.length, allFiles.length + 3, 'Add exactly three boss files');
+  assert.ok(allFiles.every(id => files.includes(id)), 'Preserve every prior research file');
   assert.deepEqual(Object.keys(game.goals).sort(), [...ids].sort());
   assert.deepEqual(Object.keys(game.mastery).sort(), [...ids].sort());
   for (const id of ids) {

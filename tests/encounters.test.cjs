@@ -62,7 +62,9 @@ function harness(site, seed = 37, { stock = false } = {}) {
     sim.enemies.length = sim.strikes.length = 0;
     sim.time = combat.wave * ${waveSeconds} + second - dt;
     stepCombat(dt);
-    return sim.enemies;
+    // Composition and event fixtures sample the regular pack, not the
+    // independent milestone encounter. The boss suite exercises that path.
+    return sim.enemies.filter(e => !e.bossId);
   }`);
   reset(site);
   return {
