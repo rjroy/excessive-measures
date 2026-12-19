@@ -683,6 +683,7 @@
       <select id="site-picker" aria-describedby="site-detail">
         <option value="range">Test Range 07</option>
         <option value="flats">Relay Flats</option>
+        <option value="narrows">The Narrows</option>
       </select>
       <span id="site-detail" aria-live="polite">Compact test bay · fixed view</span>
     </div>
@@ -814,12 +815,13 @@
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">?</td><td>This help</td></tr>
   </table>
-  <p>Choose Field in the lab: Test Range 07 is a compact fixed bay; Relay Flats is a scrolling salt yard. The painted boundary contains your rig, but enemies can cross it from outside. Walk with the painted chevrons for a brief speed boost. The gold locator confirms activation. You still steer, and reverse travel and dashes do not trigger pads.</p>
+  <p>Choose Field in the lab: Test Range 07 is a compact fixed bay, Relay Flats is a scrolling salt yard, and The Narrows is a scrolling canyon maze.</p>
   <p>At the bench, choose delivery, payload, defeat reaction and targeting. Save the build as a named prototype. Tab moves between controls; arrow keys change a focused component.</p>
   <p id="parts-help"></p>
   <p>Attacks aim automatically. Both presets use Proximity: the nearest enemy by default, but wells seek clusters and fire pools can follow them. Other targeting systems are in the Parts catalog.</p>
   <p><strong>Enemy field guide:</strong> Chargers wind up in range, then rest and recharge. Artillery tripods lock in a shell target. Step beyond the solid outline before the inner disk closes; friendly strikes have dotted rims. Shepherds follow behind advancing allies and shield them within five units. Matching side plates mark protected allies; the aura does not stack or protect Shepherds. Splitters flank briefly, then rush in. Their two mites fan out after hatching and then converge. Broodmothers sidestep at short range while breeding, then close in. They first hatch after half a second, then every 2.5 seconds while broods remain. Mites grant no kill credit or defeat reaction.</p>
-  <p><strong>Relay Flats landmarks:</strong> Follow the chevrons around the circuit. Stay near the mast to shock enemies or near the chiller to slow them. Dash through either drum rack to blast foes; both racks refill after every fifth wave. Either gantry blocks one hit within five seconds, and both share a 15-second cooldown. Walk through the recharge station to reset a spent dash. To use a gantry or the recharge station again, leave and reenter after its cooldown.</p>
+  <p><strong>Relay Flats landmarks:</strong> The painted boundary contains your rig, but enemies can cross it. Walk with the chevrons for a brief speed boost; the gold locator confirms it. Reverse travel and dashes do not trigger pads. Stay near the mast to shock enemies or near the chiller to slow them. Dash through either drum rack to blast foes; both racks refill after every fifth wave. Either gantry blocks one hit within five seconds, and both share a 15-second cooldown. Walk through the recharge station to reset a spent dash. To use a gantry or the recharge station again, leave and reenter after its cooldown.</p>
+  <p><strong>The Narrows:</strong> Take the winding cuts between sandstone spines and look for another exit when a basin gets crowded. Rock stops movement, and direct fire needs a clear line of sight. Mortars and artillery arc over rock; orbitals strike from above. Move out of marked landing zones even when you’re behind cover. Worn survey markings are for navigation only. There are no pads or field buffs.</p>
   <p><strong>Encounter warnings:</strong> Stampede sends chargers, Encirclement brings enemies from separate approaches, Breeding Season sends more Splitters and Broodmothers, and Barrage sends more batteries. The HUD warns before each event and shows time remaining.</p>
   <p><strong>Elites from Wave 4:</strong> Regular enemies and specialists can carry mutations. From Wave 8, some pair a defensive mutation with an attack mutation. Visors absorb part of each hit, and green ribs heal a quarter of maximum hull per second, even under fire. Ribbed bellies leave a double-ring blast after defeat. Red cracks warn of a one-time vent at 75% hull or lower; finish the enemy during the warning to cancel it. Horns warn of a shock when you come within five units. Split chevrons warn of a blink from up to twelve units away; the ground mark shows where it will arrive.</p>
   <p><strong>Bosses every fifth wave:</strong> Draws do not repeat within a run through Wave 95. Fight Tier 1 on Waves 5–20, Tier 2 on Waves 25–40, Tier 3 on Waves 45–55, and the Board on Wave 60. The remaining bosses appear on Waves 65–95. From Wave 100, each boss wave draws a distinct pair until all pairs have been seen.</p>
@@ -1914,7 +1916,7 @@ function flatsShieldReadout(tint) {
 function rangeDrawFlatsLandmarks() {
   const a = rangeArt, v = a.flatsReadouts;
   if (!v) return;
-  const state = a.followFlats ? sim.landmarks : null;
+  const state = a.inFlats ? sim.landmarks : null;
   const t = sim.time, amber = a.tint.hazard;
   // No inferred activations or cooldowns. The combat state is the only source of truth.
   v.mastLamp.color.copy(state && state.mastReady > t ? v.lampOff : amber);
@@ -1935,6 +1937,179 @@ function rangeDrawFlatsLandmarks() {
   }
   v.shield.visible = Boolean(state && state.shieldUntil > t);
   if (v.shield.visible) v.shield.position.set(sim.p.x, .68, sim.p.z);
+}
+
+function narrowsDust(halfX, halfZ, colors, random) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 768;
+  const ctx = canvas.getContext('2d'), { width, height } = canvas;
+  const texels = ctx.createImageData(width, height), dust = colors.dust.getHex();
+  const rgb = [dust >> 16, (dust >> 8) & 255, dust & 255];
+  for (let z = 0, i = 0; z < height; z++) for (let x = 0; x < width; x++, i += 4) {
+    const drift = 3 * Math.sin(z * .034 + Math.sin(x * .021) * 2.4)
+      + 4 * Math.sin(x * .011 + z * .021) + 2.7 * Math.cos(x * .008 - z * .005);
+    const grit = drift + (random() - .5) * 9;
+    for (let c = 0; c < 3; c++) texels.data[i + c] = rgb[c] + grit;
+    texels.data[i + 3] = 255;
+  }
+  ctx.putImageData(texels, 0, 0);
+  ctx.translate(width / 2, height / 2);
+  ctx.scale(width / (2 * halfX), height / (2 * halfZ));
+  const bank = colors.bank.getStyle(), clear = `#${colors.bank.getHexString()}00`, chip = colors.chip.getStyle();
+  const apron = (x, z, dx, dz, length) => {
+    for (let t = .45; t < length; t += 1.45) {
+      const cx = x + dx * t - dz * .19, cz = z + dz * t + dx * .19;
+      const spread = 1.15 + random() * 1.45;
+      const tint = ctx.createRadialGradient(cx, cz, .05, cx, cz, spread);
+      tint.addColorStop(0, bank);
+      tint.addColorStop(1, clear);
+      ctx.globalAlpha = .45;
+      ctx.fillStyle = tint;
+      ctx.fillRect(cx - spread, cz - spread, 2 * spread, 2 * spread);
+      ctx.fillStyle = chip;
+      for (let i = 0; i < 5; i++) {
+        const along = random() - .5, away = .19 + random() ** 2 * 1.72;
+        const xx = cx + dx * along - dz * away, zz = cz + dz * along + dx * away;
+        const size = .045 + random() ** 2 * .23;
+        ctx.globalAlpha = .23 + random() * .35;
+        ctx.beginPath();
+        ctx.moveTo(xx - size, zz + size * .21);
+        ctx.lineTo(xx + size * .42, zz - size * .53);
+        ctx.lineTo(xx + size, zz + size * .27);
+        ctx.fill();
+      }
+    }
+  };
+  for (const { x1, z1, x2, z2 } of narrowsWalls) {
+    apron(x1, z1, 0, 1, z2 - z1);
+    apron(x1, z2, 1, 0, x2 - x1);
+    apron(x2, z2, 0, -1, z2 - z1);
+    apron(x2, z1, -1, 0, x2 - x1);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
+function narrowsStone(colors, random) {
+  const vertices = [], pigments = [];
+  const tint = new THREE.Color();
+  function triangle(a, b, c, color, weather) {
+    vertices.push(...a, ...b, ...c);
+    tint.copy(color).lerp(colors.dust, weather);
+    for (let i = 0; i < 3; i++) pigments.push(tint.r, tint.g, tint.b);
+  }
+  // The toe covers exactly the collision rectangle. All ledges and crown facets retreat inward.
+  const strata = [[0, 0, 0], [.08, 0, 0], [.29, .10, 1], [.33, .25, 2],
+    [.58, .34, 3], [.64, .45, 2], [.83, .51, 4], [1, .75, 5]];
+  for (const { x1, z1, x2, z2 } of narrowsWalls) {
+    const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
+    const hx = (x2 - x1) / 2, hz = (z2 - z1) / 2, height = .87 + random() * .40;
+    const edges = [], corners = [[-1, -1], [-1, 1], [1, 1], [1, -1]];
+    for (let side = 0; side < 4; side++) {
+      const [x, z] = corners[side], [xx, zz] = corners[(side + 1) % 4];
+      const count = Math.max(1, Math.ceil((side % 2 ? hx : hz) * 2 / 2.6));
+      for (let i = 0; i < count; i++) {
+        const t = (i ? i + (random() - .5) * .45 : 0) / count;
+        edges.push([x + (xx - x) * t, z + (zz - z) * t, .62 + random() * .76,
+          .77 + random() * .24, random() * .16]);
+      }
+    }
+    const layers = strata.map(([y, inset]) => edges.map(([x, z, cut, rise]) => [
+      cx + x * (hx - Math.min(hx * .65, inset * cut)), y * rise * height,
+      cz + z * (hz - Math.min(hz * .65, inset * cut)),
+    ]));
+    for (let i = 0; i < edges.length; i++) {
+      const next = (i + 1) % edges.length, weather = edges[i][4];
+      for (let k = 1; k < layers.length; k++) {
+        const base = layers[k - 1], top = layers[k], color = colors.stone[strata[k][2]];
+        triangle(base[i], base[next], top[next], color, weather);
+        triangle(base[i], top[next], top[i], color, weather + .04);
+      }
+      const cap = layers.at(-1);
+      triangle(cap[i], cap[next], [cx, height * .93, cz], colors.cap, weather * .74);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(pigments, 3));
+  geometry.computeVertexNormals();
+  const stone = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .97 }));
+  stone.receiveShadow = true;
+  return stone;
+}
+
+function narrowsSurvey(root, floor, halfX, halfZ, colors) {
+  const traces = rangeInk(colors.trace), stains = rangeInk(colors.bank);
+  const sites = [['OLD SURVEY', 0, 0], ['SILT WORKS', -.60, -.51], ['CORE YARD', .60, -.51],
+    ['PUMP RUIN', -.60, .51], ['DRY SPUR', .60, .51]];
+  const marked = [];
+  for (const [pattern, [name, ax, az]] of sites.entries()) {
+    let best = null, score = -Infinity;
+    for (let z = -halfZ + 5; z <= halfZ - 5; z += 2) for (let x = -halfX + 5; x <= halfX - 5; x += 2) {
+      const distance = Math.hypot(x - ax * halfX, z - az * halfZ);
+      if (distance > 21 || marked.some(([xx, zz]) => Math.hypot(x - xx, z - zz) < 18)) continue;
+      const clear = narrowsWalls.reduce((d, { x1, x2, z1, z2 }) =>
+        Math.min(d, Math.hypot(Math.max(x1 - x, 0, x - x2), Math.max(z1 - z, 0, z - z2))), 9);
+      const rank = clear - distance * .24;
+      if (clear < 4.3 || rank <= score) continue;
+      best = [x, z];
+      score = rank;
+    }
+    if (!best) continue;
+    marked.push(best);
+    const [x, z] = best;
+    // Flush scars from dismantled equipment, with no walls, glow, or active pad symbols.
+    if (pattern === 1 || pattern === 4) {
+      for (let i = 0; i < 3; i++) {
+        const zz = z + (i - 1) * .44;
+        const shift = pattern === 1 ? i * .22 : i * .98 - .98;
+        rangeFlat(floor, stains, x + shift, .009, zz, 4.75 - i * .72, .29);
+        rangeFlat(floor, traces, x + shift + .37, .013, zz, 2.15 - i * .48, .062);
+      }
+    } else {
+      const count = pattern === 0 ? 4 : pattern === 2 ? 5 : 2;
+      for (let i = 0; i < count; i++) {
+        const xx = x + (i - (count - 1) / 2) * (pattern === 3 ? 2.34 : 1.04);
+        const zz = z + .28 * Math.sin(i * 2 + pattern);
+        rangeFlat(floor, stains, xx, .009, zz, .91 + (pattern === 3 ? .79 : 0), 1.6 - i % 3 * .20);
+        if ((i + pattern) % 3 || pattern === 3) {
+          rangeFlat(floor, traces, xx, .013, zz, pattern === 3 ? 1.18 : .62, .075);
+          rangeFlat(floor, traces, xx, .013, zz - .25, .075, .42);
+        }
+      }
+    }
+    root.add(rangeStencil(name, colors.letters, 6.5, 1.05, [x, .026, z + 1.45]));
+  }
+}
+
+function narrowsArena() {
+  const root = new THREE.Group(), floor = new THREE.Group(), { halfX, halfZ } = combatSites.narrows;
+  const rgb = hex => new THREE.Color(hex);
+  const colors = {
+    dust: rgb(_light ? '#ab9785' : '#655653'), bank: rgb(_light ? '#82695e' : '#49383a'),
+    chip: rgb(_light ? '#6b504a' : '#382b2e'), trace: rgb(_light ? '#71605d' : '#9c8377'),
+    letters: rgb(_light ? '#443a38' : '#cbb2a4'), cap: rgb(_light ? '#c99780' : '#9f705e'),
+    stone: (_light ? ['#574046', '#795a58', '#b67e69', '#825553', '#af7560', '#d1a184']
+      : ['#332930', '#573b41', '#925d52', '#724844', '#a06b56', '#b7856a']).map(rgb),
+  };
+  // Bake all detail once without touching the run's random stream.
+  let seed = 1079;
+  const random = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
+  // Fill the local camera past the playable rim, including wide views at a corner.
+  const extentX = halfX + 34, extentZ = halfZ + 34;
+  const map = narrowsDust(extentX, extentZ, colors, random);
+  const dust = rangeFlat(root, new THREE.MeshStandardMaterial({ map, roughness: 1 }), 0, -.002, 0, 2 * extentX, 2 * extentZ);
+  dust.receiveShadow = true;
+  const rim = rangeInk(rangeMix(colors.bank, colors.trace, .46));
+  for (const s of [-1, 1]) {
+    rangeFlat(floor, rim, 0, .007, s * halfZ, 2 * halfX, .12);
+    rangeFlat(floor, rim, s * halfX, .007, 0, .12, 2 * halfZ - .12);
+  }
+  narrowsSurvey(root, floor, halfX, halfZ, colors);
+  root.add(rangeBake(floor), narrowsStone(colors, random));
+  return root;
 }
 
 function rangeArena() {
@@ -3068,6 +3243,7 @@ const rangeFxFrag = `
     }else if(mode<3.5){
       float front=fract(a*.9549+t*1.0);
       float pointer=(1.-smoothstep(.014,.045,abs(abs(p.x)-(1.-p.y)*.72)))*smoothstep(.65,.86,p.y);
+      if(geometry.y>.5) pointer*=1.-smoothstep(geometry.x-.07,geometry.x,p.y);
       alpha=(band(r,.83,.095)*step(.25,front)*.95+edge*.15+pointer)*life;
       white=.44;
     }else if(mode<4.5){
@@ -3659,23 +3835,33 @@ function resizeWorld() {
   const a = rangeArt;
   if (!a.built) return;
   const title = state === 'title';
+  if (a.site !== sim.site) a.follow = null;
   a.title = title;
   a.site = sim.site;
-  a.followFlats = !title && sim.site === combatSites.flats;
-  if (a.followFlats && !a.flats) {
+  a.inFlats = !title && sim.site === combatSites.flats;
+  a.inNarrows = !title && sim.site === combatSites.narrows;
+  a.scrolling = a.inFlats || a.inNarrows;
+  if (a.inFlats && !a.flats) {
     a.flats = flatsArena();
     a.arena.add(a.flats);
     a.flatsFog = new THREE.Fog(_light ? '#b5b3ac' : '#626972', FLATS_FOG_NEAR, FLATS_FOG_NEAR + FLATS_FOG_SPAN);
   }
-  a.range.visible = !a.followFlats;
-  if (a.flats) a.flats.visible = a.followFlats;
+  if (a.inNarrows && !a.narrows) {
+    a.narrows = narrowsArena();
+    a.arena.add(a.narrows);
+    a.narrowsFog = new THREE.Fog(_light ? '#a38b7f' : '#625051', FLATS_FOG_NEAR, FLATS_FOG_NEAR + FLATS_FOG_SPAN);
+  }
+  const fieldFog = a.inFlats ? a.flatsFog : a.inNarrows ? a.narrowsFog : a.fog;
+  a.range.visible = !a.scrolling;
+  if (a.flats) a.flats.visible = a.inFlats;
+  if (a.narrows) a.narrows.visible = a.inNarrows;
   a.stage.visible = title;
   a.arena.visible = !title;
   a.particles.points.material.uniforms.px.value = innerHeight * renderer.getPixelRatio();
   a.enemyAbility.dust.points.material.uniforms.px.value = innerHeight * renderer.getPixelRatio();
-  scene.fog = title ? a.stageFog : a.followFlats ? a.flatsFog : a.fog;
-  scene.background = title ? a.tint.base : a.followFlats ? a.flatsFog.color : a.background;
-  if (!a.followFlats) {
+  scene.fog = title ? a.stageFog : fieldFog;
+  scene.background = title ? a.tint.base : a.scrolling ? fieldFog.color : a.background;
+  if (!a.scrolling) {
     sun.position.copy(a.sunHome);
     sun.target.position.set(0, 0, 0);
     a.follow = null;
@@ -3693,13 +3879,13 @@ function resizeWorld() {
     camera.updateProjectionMatrix();
     const hud = $('hud');
     if (!hud.hidden) a.hudBottom = hud.getBoundingClientRect().bottom;
-    const frame = a.followFlats ? a.fieldFrame.local : a.fieldFrame;
-    const fitDepth = rangeFitField(camera, frame, innerWidth, innerHeight, a.hudBottom ?? 0, a.followFlats);
-    if (a.followFlats) {
+    const frame = a.scrolling ? a.fieldFrame.local : a.fieldFrame;
+    const fitDepth = rangeFitField(camera, frame, innerWidth, innerHeight, a.hudBottom ?? 0, a.scrolling);
+    if (a.scrolling) {
       // Use camera-space fit depth before follow translates the camera through the world.
-      a.flatsFog.near = Math.max(FLATS_FOG_NEAR, fitDepth * 1.25);
-      a.flatsFog.far = a.flatsFog.near + FLATS_FOG_SPAN;
-      camera.far = Math.max(a.cameraFar, a.flatsFog.far);
+      fieldFog.near = Math.max(FLATS_FOG_NEAR, fitDepth * 1.25);
+      fieldFog.far = fieldFog.near + FLATS_FOG_SPAN;
+      camera.far = Math.max(a.cameraFar, fieldFog.far);
       camera.updateProjectionMatrix();
       a.followBase = camera.position.toArray();
       const clip = new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
@@ -3716,6 +3902,7 @@ function resizeWorld() {
 function flatsFollow(dt) {
   const a = rangeArt, { p, site } = sim;
   const x = combatClamp(p.x, site.halfX - 3), z = combatClamp(p.z, site.halfZ - 3);
+  if (!a.follow) a.drawnFlatsPlanes = null;
   const follow = a.follow ??= { x, z };
   const fade = 1 - Math.exp(-12 * dt);
   follow.x = x + combatClamp((follow.x - x) * (1 - fade), 2);
@@ -3730,7 +3917,7 @@ function flatsFollow(dt) {
 
 function flatsSpawnView() {
   const a = rangeArt, { p, site } = sim;
-  if (!a.followFlats || !a.follow) return () => true; // Wait for the field to finish framing.
+  if (!a.scrolling || !a.follow || a.site !== site) return () => true; // Wait for the field to finish framing.
   // A render can follow up to 0.1 s of fixed steps (2.5 units of dash). Bound both
   // the last follow position and the next damped position without moving the camera.
   const followLimits = (last, player, limit) => {
@@ -3944,7 +4131,7 @@ function rangeHostilePlane(mode, x, z, halfLength, halfWidth, angle, tint, time,
   const u = mesh.material.uniforms;
   u.mode.value = mode;
   u.tint.value = tint;
-  u.hot.value = _light && (mode < 21 || a.followFlats) ? a.tint.base : a.tint.pearl;
+  u.hot.value = _light && (mode < 21 || a.scrolling) ? a.tint.base : a.tint.pearl;
   u.t.value = time;
   u.life.value = life;
   u.geometry.value.set(0, 0, 0, 0);
@@ -3995,7 +4182,10 @@ function rangeBossStrike(strike, time, windup) {
   if (shape === 'sweep') {
     for (let i = 0; i < arms; i++) {
       const a0 = angle + i * RANGE_TAU / arms;
-      span(a0, .8, length);
+      const end = a.inNarrows
+        ? length * canyonHit(x, z, x + Math.cos(a0) * length, z + Math.sin(a0) * length)
+        : length;
+      span(a0, .8, end);
       if (!active) mark(25, x, z, length, length, a0, turn, true);
     }
     return;
@@ -4030,15 +4220,18 @@ function rangeLegacyStrike(strike, t) {
 function rangeBossSupportGuides() {
   const a = rangeArt;
   for (const unit of sim.enemies) {
-    if (!unit.bossAux || unit.hp <= 0 || unit.bossOwner.hp <= 0) continue;
+    const boss = unit.bossOwner;
+    if (!unit.bossAux || unit.hp <= 0 || boss.hp <= 0) continue;
     if (unit.blockRadius) {
       const r = unit.blockRadius / RANGE_TELL_EDGE;
       rangeHostilePlane(23, unit.x, unit.z, r, r, 0, a.tint.kinetic, 0, .97, true);
     }
-    if (unit.bossAux === 'head') rangeHostileGuide(unit, unit.bossOwner, a.tint.orbital, .62);
-    if (unit.bossAux === 'repair' && unit.bossOwner.hp < unit.bossOwner.maxHP &&
-        combatDist2(unit.x, unit.z, unit.bossOwner.x, unit.bossOwner.z) < 6.5 ** 2)
-      rangeHostileGuide(unit, unit.bossOwner, a.tint.acid, .84, 1.5);
+    const tether = unit.bossAux === 'head';
+    const repairing = unit.bossAux === 'repair' && boss.hp < boss.maxHP &&
+      combatDist2(unit.x, unit.z, boss.x, boss.z) < 6.5 ** 2;
+    if ((!tether && !repairing) || a.inNarrows && canyonHit(unit.x, unit.z, boss.x, boss.z) < 1) continue;
+    if (tether) rangeHostileGuide(unit, boss, a.tint.orbital, .62);
+    else rangeHostileGuide(unit, boss, a.tint.acid, .84, 1.5);
   }
 }
 
@@ -4057,9 +4250,10 @@ function rangeDrawOrdnance() {
     model.visible = i < droneCount;
     if (!model.visible) continue;
     const { x, z, angle } = combatDronePosition(i, droneCount);
-    model.position.set(x, 1.02 + Math.sin(angle * 2) * .13, z);
+    // Keep the muzzle's X/Z, but let the flight model clear the ridge crowns.
+    model.position.set(x, (a.inNarrows ? 1.66 : 1.02) + Math.sin(angle * 2) * .13, z);
     model.rotation.set(.14, -angle, -.21);
-    rangeSpark(x, model.position.y, z, .27, a.tint.cold, .71, 1);
+    if (!a.inNarrows || canyonHit(x, z, x, z) === 1) rangeSpark(x, model.position.y, z, .27, a.tint.cold, .71, 1);
   }
   let count = 0;
   a.hostileCount = a.guideCount = 0;
@@ -4342,7 +4536,7 @@ function rangeDrawEnemies(abilityQuiet) {
   const models = [...Object.values(a.creatures), ...Object.values(a.mutations)];
   for (const model of models) model.count = 0;
   for (const e of sim.enemies) {
-    if (a.followFlats) {
+    if (a.scrolling) {
       e.drawnX = e.x;
       e.drawnZ = e.z;
     }
@@ -4416,13 +4610,20 @@ function rangeDrawEnemies(abilityQuiet) {
     if (ability) rangeDrawEnemyAbility(e, protector, body, hatch);
     if (e.warning) {
       const mesh = a.warnings[warnings] ?? (a.warnings[warnings] = rangeEffect(a.arena, 3, a.tint.hazard));
+      const reach = 1.8; // Forward half of the body warning plane.
       warnings++;
       mesh.visible = true;
       mesh.position.set(e.x, .065, e.z);
       mesh.rotation.z = Math.PI + e.angle;
-      mesh.scale.setScalar(3.6);
-      mesh.material.uniforms.t.value = sim.time;
-      mesh.material.uniforms.life.value = .73 + .27 * Math.sin(sim.time * 20);
+      mesh.scale.setScalar(2 * reach);
+      const u = mesh.material.uniforms;
+      u.t.value = sim.time;
+      u.life.value = .73 + .27 * Math.sin(sim.time * 20);
+      const hit = a.inNarrows && e.charger
+        ? canyonHit(e.x, e.z, e.x + Math.sin(e.angle) * reach, e.z + Math.cos(e.angle) * reach, .36)
+        : 1;
+      // Clip only the commitment arrow, not the animated windup ring.
+      u.geometry.value.set(hit, Number(hit < 1), 0, 0);
     }
     if (e.chill > 0) {
       const alpha = rangeClamp(e.chill * 4 + .18);
@@ -4498,7 +4699,7 @@ function drawWorld(dt) {
         .032 + i % 6 * .009, i % 4 ? a.tint.cold : a.tint.helio, Math.sin(cycle * Math.PI) * .47);
     }
   } else {
-    if (a.followFlats) {
+    if (a.scrolling) {
       flatsFollow(dt);
       a.drawnFlatsPlanes = a.flatsSpawnPlanes;
       a.drawnFollowX = a.follow.x;
@@ -4646,7 +4847,31 @@ const combatSites = {
       return [from.x + dx * .35, from.z + dz * .35, dx / distance, dz / distance];
     }),
   ] },
+  narrows: { name: 'The Narrows', halfX: 60, halfZ: 42 },
 };
+// The outer wash connects both ends of every cut. The two northwest
+// spines meet in an elbow; all open gaps admit a boss with room to turn.
+const narrowsWalls = [
+  { x1: 7, z1: -10, x2: 12, z2: 10 },
+  { x1: -14, z1: -14, x2: -9, z2: 5 },
+  { x1: -23, z1: 12, x2: -3, z2: 17 },
+  { x1: -4, z1: -23, x2: 16, z2: -18 },
+  { x1: 5, z1: 18, x2: 24, z2: 23 },
+  { x1: -51, z1: -29, x2: -32, z2: -24 },
+  { x1: -26, z1: -35, x2: -21, z2: -16 },
+  { x1: -42, z1: -16, x2: -24, z2: -11 },
+  { x1: -53, z1: -11, x2: -48, z2: 9 },
+  { x1: -35, z1: -4, x2: -30, z2: 18 },
+  { x1: -51, z1: 17, x2: -41, z2: 23 },
+  { x1: -37, z1: 28, x2: -16, z2: 34 },
+  { x1: -7, z1: 25, x2: -2, z2: 36 },
+  { x1: 7, z1: -35, x2: 29, z2: -30 },
+  { x1: 23, z1: -23, x2: 28, z2: -3 },
+  { x1: 37, z1: -33, x2: 43, z2: -14 },
+  { x1: 36, z1: -7, x2: 53, z2: -2 },
+  { x1: 21, z1: 5, x2: 39, z2: 10 },
+  { x1: 33, z1: 16, x2: 39, z2: 34 },
+];
 const flatsPad = { halfLength: 1.3, halfWidth: .85, duration: .4, speed: 1.85 };
 const flatsLocalEntryReach = 32, flatsMaxEntryReach = 512;
 const fieldExtractionWave = 3, fieldSlotLimit = 6, fieldRankLimit = 10;
@@ -4819,9 +5044,179 @@ const combatDist2 = (x, z, xx, zz) => (x - xx) ** 2 + (z - zz) ** 2;
 const combatClamp = (v, limit) => Math.max(-limit, Math.min(limit, v));
 const combatX = x => combatClamp(x, sim.site.halfX);
 const combatZ = z => combatClamp(z, sim.site.halfZ);
-// Only the rig is contained by the Flats boundary; the Range still bounds combat.
-const combatFieldX = x => sim.site === combatSites.flats ? x : combatX(x);
-const combatFieldZ = z => sim.site === combatSites.flats ? z : combatZ(z);
+// Only the rig is contained by the scrolling fields' perimeter.
+const combatScrolling = () => sim.site !== combatSites.range;
+const combatFieldX = x => combatScrolling() ? x : combatX(x);
+const combatFieldZ = z => combatScrolling() ? z : combatZ(z);
+const canyonBodyRadius = .36, canyonBossRadius = 1.25;
+const canyonRadius = e => e === sim.p ? .5 : e.bossId ? canyonBossRadius : canyonBodyRadius;
+
+// Slab intersection against the same expanded rectangles for visibility,
+// pathfinding and motion. Bodies can slide tangentially along a face.
+function canyonHit(x, z, xx, zz, r = 0, contact) {
+  if (sim.site !== combatSites.narrows) return 1;
+  const dx = xx - x, dz = zz - z;
+  let hit = 1;
+  for (const w of narrowsWalls) {
+    const left = w.x1 - r, right = w.x2 + r, top = w.z1 - r, bottom = w.z2 + r;
+    if (x < left && xx < left || x > right && xx > right ||
+        z < top && zz < top || z > bottom && zz > bottom) continue;
+    // A ray touching a face hits it. A body already touching can leave.
+    if ((r || contact) && (x === left && xx <= left || x === right && xx >= right ||
+        z === top && zz <= top || z === bottom && zz >= bottom)) continue;
+    const tx = dx ? ((dx > 0 ? left : right) - x) / dx : -Infinity;
+    const tz = dz ? ((dz > 0 ? top : bottom) - z) / dz : -Infinity;
+    const entry = Math.max(0, tx, tz);
+    if (entry > hit || dx && entry > ((dx > 0 ? right : left) - x) / dx ||
+        dz && entry > ((dz > 0 ? bottom : top) - z) / dz) continue;
+    hit = entry;
+    if (contact) contact.vertical = tx >= tz;
+  }
+  return hit;
+}
+
+function canyonOpen(x, z, r = 0) {
+  return canyonHit(x, z, x, z, r) === 1;
+}
+
+function canyonMove(e, xx, zz, r = canyonRadius(e), slide = true) {
+  const face = sim.site === combatSites.narrows ? {} : null;
+  const hit = face ? canyonHit(e.x, e.z, xx, zz, r, face) : 1;
+  if (face?.vertical === undefined) {
+    e.x = xx;
+    e.z = zz;
+    return false;
+  }
+  const t = Math.max(0, hit - 1e-6);
+  e.x += (xx - e.x) * t;
+  e.z += (zz - e.z) * t;
+  // The residual is axis-aligned; a second hit stops it completely.
+  if (slide) canyonMove(e, face.vertical ? e.x : xx, face.vertical ? zz : e.z, r, false);
+  return true;
+}
+
+// A visibility graph per body size. Stand slightly off the corners so a
+// pursuer can turn without having to hit an exact floating-point position.
+const canyonGraphs = new Map();
+function canyonGraph(r) {
+  if (canyonGraphs.has(r)) return canyonGraphs.get(r);
+  const nodes = [], margin = r + .18;
+  for (const wall of narrowsWalls) {
+    for (const x of [wall.x1 - margin, wall.x2 + margin]) {
+      for (const z of [wall.z1 - margin, wall.z2 + margin]) {
+        if (!canyonOpen(x, z, r)) continue; // Buried inside an adjoining spine.
+        const node = { x, z, wall, index: nodes.length, edges: [] };
+        for (const other of nodes) {
+          if (canyonHit(x, z, other.x, other.z, r) < 1) continue;
+          const length = Math.hypot(other.x - x, other.z - z);
+          node.edges.push({ to: other.index, length });
+          other.edges.push({ to: node.index, length });
+        }
+        nodes.push(node);
+      }
+    }
+  }
+  const graph = { nodes, flows: new WeakMap() };
+  canyonGraphs.set(r, graph);
+  return graph;
+}
+
+// A rig hugging rock can be inside the boss's clearance envelope. The
+// nearest open point on the union boundary is either a face projection
+// or a meeting of two faces (including faces from different ridges).
+function canyonGoal({ x, z }, r) {
+  if (canyonOpen(x, z, r)) return { x, z };
+  const xs = [x], zs = [z], margin = r + .02;
+  for (const w of narrowsWalls) {
+    xs.push(w.x1 - margin, w.x2 + margin);
+    zs.push(w.z1 - margin, w.z2 + margin);
+  }
+  let goal, best = Infinity;
+  for (const xx of xs) for (const zz of zs) {
+    const d2 = combatDist2(x, z, xx, zz);
+    if (d2 >= best || !canyonOpen(xx, zz, r) || canyonHit(xx, zz, x, z) < 1) continue;
+    goal = { x: xx, z: zz };
+    best = d2;
+  }
+  return goal;
+}
+
+function canyonFlow(target, r) {
+  const { nodes, flows } = canyonGraph(r);
+  let flow = flows.get(target);
+  if (flow && combatDist2(flow.x, flow.z, target.x, target.z) < .4 ** 2 &&
+      canyonHit(flow.goal.x, flow.goal.z, target.x, target.z) === 1) return flow;
+  const goal = canyonGoal(target, r);
+  const costs = new Float64Array(nodes.length), settled = new Uint8Array(nodes.length);
+  for (const { x, z, index } of nodes) {
+    costs[index] = canyonHit(x, z, goal.x, goal.z, r) === 1 ? Math.hypot(goal.x - x, goal.z - z) : Infinity;
+  }
+  // Reverse Dijkstra from every corner with a straight route to the goal.
+  for (let i = 0; i < nodes.length; i++) {
+    let closest = -1, best = Infinity;
+    for (let j = 0; j < nodes.length; j++) {
+      if (!settled[j] && costs[j] < best) { closest = j; best = costs[j]; }
+    }
+    if (closest < 0) break;
+    settled[closest] = 1;
+    for (const { to, length } of nodes[closest].edges) {
+      if (best + length < costs[to]) costs[to] = best + length;
+    }
+  }
+  flow = { x: target.x, z: target.z, goal, nodes, costs };
+  flows.set(target, flow);
+  return flow;
+}
+
+function canyonRoute(from, target, r, flank = false) {
+  const { x, z } = from;
+  const { nodes, costs, goal } = canyonFlow(target, r);
+  if (canyonHit(x, z, goal.x, goal.z, r) === 1)
+    return { waypoint: goal, distance: Math.hypot(goal.x - x, goal.z - z) };
+  let waypoint, distance = Infinity;
+  for (const node of nodes) {
+    const cost = costs[node.index];
+    if (cost >= distance) continue;
+    const d2 = combatDist2(x, z, node.x, node.z);
+    if (d2 < .02 ** 2 || d2 >= (distance - cost) ** 2) continue;
+    if (canyonHit(x, z, node.x, node.z, r) < 1) continue;
+    waypoint = node;
+    distance = Math.sqrt(d2) + cost;
+  }
+  if (flank && waypoint) {
+    // Send a Splitter to the other mouth of this cut if it isn't a long
+    // detour. Only commit to the first leg; never orbit the same wall.
+    const other = nodes.find(n => n.wall === waypoint.wall && n !== waypoint &&
+      (n.x === waypoint.x || n.z === waypoint.z) && canyonHit(x, z, n.x, n.z, r) === 1 &&
+      Math.hypot(n.x - x, n.z - z) + costs[n.index] < distance + 10);
+    if (other) return { waypoint: other, flank: true };
+  }
+  return { waypoint, distance };
+}
+
+function canyonPursuit(e, target, dt) {
+  const r = canyonRadius(e);
+  if (canyonHit(e.x, e.z, target.x, target.z, r) === 1) {
+    e.route = null;
+    return Infinity;
+  }
+  // Reuse the visible first leg until a turn, displacement or rig reversal.
+  let route = e.route;
+  if (!route || route.target !== target || combatDist2(route.x, route.z, target.x, target.z) > 1.5 ** 2 ||
+      combatDist2(e.x, e.z, route.waypoint.x, route.waypoint.z) < .03 ** 2 ||
+      !route.waypoint.wall && canyonHit(route.waypoint.x, route.waypoint.z, target.x, target.z) < 1 ||
+      route.flank && (sim.time >= route.until || combat.deployment.remaining <= 0) ||
+      canyonHit(e.x, e.z, route.waypoint.x, route.waypoint.z, r) < 1) {
+    const flank = e.kind === 'splitter' && e.flankLeft === undefined && combat.deployment.remaining > 0;
+    const leg = canyonRoute(e, target, r, flank);
+    if (leg.flank) e.flankLeft = 0;
+    route = e.route = { ...leg, x: target.x, z: target.z, target, until: sim.time + 4.5 };
+  }
+  const dx = route.waypoint.x - e.x, dz = route.waypoint.z - e.z;
+  e.angle = Math.atan2(dx, dz);
+  return Math.hypot(dx, dz) / dt;
+}
+
 const combatModRank = id => fieldMods.find(mod => mod.id === id)?.rank ?? 0;
 function combatModStats(id) {
   const mod = fieldMods.find(mod => mod.id === id);
@@ -4830,6 +5225,7 @@ function combatModStats(id) {
 
 function resetCombat(site = 'range') {
   sim.site = Object.hasOwn(combatSites, site) ? combatSites[site] : combatSites.range;
+  for (const graph of canyonGraphs.values()) graph.flows.delete(sim.p);
   sim.landmarks = sim.site === combatSites.flats ? {
     mastReady: 0, drumsSpent: flatsDrumRacks.map(() => false), shieldUntil: 0, gantryReady: 0,
     chillerReady: 0, rechargeReady: 0,
@@ -5002,7 +5398,7 @@ function combatPack(wave, escorts = 2) {
   let budget = wave.budget;
   const pack = [], { event } = combat;
   const { elapsed } = combat.deployment;
-  const flats = sim.site === combatSites.flats;
+  const scrolling = combatScrolling();
   const buy = kind => {
     const { cost } = combatKinds[kind];
     if (cost > budget) return;
@@ -5014,7 +5410,7 @@ function combatPack(wave, escorts = 2) {
   const artillery = !sim.enemies.some(e => e.kind === 'artillery' && e.hp > 0)
     || (event === 'barrage' && sim.enemies.filter(e => e.kind === 'artillery' && e.hp > 0).length < 2);
   if (artillery && (event === 'barrage' ||
-      (elapsed >= 5 && (wave.roster === 0 ? elapsed % 6 < 2 : elapsed % (flats ? 11 : 17) < 1.25)))) {
+      (elapsed >= 5 && (wave.roster === 0 ? elapsed % 6 < 2 : elapsed % (scrolling ? 11 : 17) < 1.25)))) {
     buy('artillery');
   } else if (event === 'breeding-season') {
     buy(random() < .55 ? 'broodmother' : 'splitter');
@@ -5024,7 +5420,7 @@ function combatPack(wave, escorts = 2) {
     const roll = random();
     if (roll < .22) buy('splitter');
     else if (roll < .37) buy('shepherd');
-    else if (roll < (flats ? .57 : .49) && wave.roster >= 2) buy('broodmother');
+    else if (roll < (scrolling ? .57 : .49) && wave.roster >= 2) buy('broodmother');
   }
   if (!pack.length && budget >= 2 && elapsed >= 4 && random() < wave.charger) buy('charger');
   const eliteCost = pack.length ? 1 : 2;
@@ -5085,28 +5481,43 @@ function combatAddEnemy(wave, kind, x, z, bending = false, bendX = 0, bendZ = 0,
   return e;
 }
 
-function combatFlatsEntry({ dx, dz }, isOnscreen, extended = false) {
+function combatFlatsEntry({ dx, dz }, isOnscreen, extended = false, boss = false) {
   const { p } = sim;
   let near = extended ? flatsLocalEntryReach : 9;
   let far = extended ? flatsLocalEntryReach * 2 : flatsLocalEntryReach - .1;
   const point = distance => ({ x: p.x + dx * distance, z: p.z + dz * distance, distance });
   const hidden = ({ x, z }) => !isOnscreen(x, z);
-  const close = point(near);
-  if (hidden(close)) return close;
-  let entry = point(far);
-  while (!hidden(entry)) {
-    if (!extended || far >= flatsMaxEntryReach) return null;
-    near = far;
-    far *= 2;
+  let entry = point(near);
+  if (!hidden(entry)) {
     entry = point(far);
+    while (!hidden(entry)) {
+      if (!extended || far >= flatsMaxEntryReach) return null;
+      near = far;
+      far *= 2;
+      entry = point(far);
+    }
+    // Locate the edge rather than spawning at the outer end of the search.
+    while (far - near > .25) {
+      const middle = point((near + far) / 2);
+      if (hidden(middle)) {
+        entry = middle;
+        far = middle.distance;
+      } else near = middle.distance;
+    }
   }
-  // Locate the edge rather than spawning at the outer end of the search.
-  while (far - near > .25) {
-    const middle = point((near + far) / 2);
-    if (hidden(middle)) {
-      entry = middle;
-      far = middle.distance;
-    } else near = middle.distance;
+  if (sim.site === combatSites.narrows) {
+    const r = boss ? canyonBossRadius : canyonBodyRadius, pad = boss ? 1.4 : 0;
+    // The camera edge may fall in rock. Search farther along this bearing,
+    // checking the final padded position and pricing the actual approach.
+    let at = point(entry.distance + pad);
+    while (!canyonOpen(at.x, at.z, r)) {
+      if (entry.distance + .5 > (extended ? flatsMaxEntryReach : flatsLocalEntryReach)) return null;
+      entry = point(entry.distance + .5);
+      at = point(entry.distance + pad);
+    }
+    if (!hidden(at)) return null;
+    entry.travel = canyonHit(at.x, at.z, p.x, p.z, r) === 1 ? at.distance : canyonRoute(at, p, r).distance;
+    if (!Number.isFinite(entry.travel)) return null;
   }
   return entry;
 }
@@ -5142,7 +5553,8 @@ function combatSpawnFlats(pack, isOnscreen = () => false, place) {
     const local = candidates.flatMap(({ entry }) => entry ? [entry] : []);
     const options = local.length || !nearX || !nearZ ? local
       : candidates.map(ray => combatFlatsEntry(ray, isOnscreen, true)).filter(Boolean);
-    if (options.length) flanks.push(options.reduce((best, option) => option.distance < best.distance ? option : best));
+    if (options.length) flanks.push(options.reduce((best, option) =>
+      (option.travel ?? option.distance) < (best.travel ?? best.distance) ? option : best));
   }
   if (flanks.length === 2 && random() < .5) flanks.reverse();
 
@@ -5169,7 +5581,7 @@ function combatSpawnFlats(pack, isOnscreen = () => false, place) {
         : p.angle + (random() - .5) * Math.PI * .85;
       const dx = Math.sin(heading), dz = Math.cos(heading);
       const bias = combat.event === 'encirclement' ? 32 : headingBias;
-      const cost = ({ x, z, distance }) => distance - bias * ((x - p.x) * dx + (z - p.z) * dz) / distance;
+      const cost = ({ x, z, distance, travel }) => (travel ?? distance) - bias * ((x - p.x) * dx + (z - p.z) * dz) / distance;
       packEntry = entries.reduce((best, candidate) => cost(candidate) < cost(best) ? candidate : best);
     }
     const entry = flanks[i] ?? packEntry;
@@ -5178,7 +5590,7 @@ function combatSpawnFlats(pack, isOnscreen = () => false, place) {
     for (let j = 0; j < 6; j++) {
       const xx = entry.x + (random() - .5) * 3, zz = entry.z + (random() - .5) * 3;
       const d2 = combatDist2(xx, zz, p.x, p.z);
-      if (d2 >= 7 ** 2 && d2 <= reach ** 2 && !isOnscreen(xx, zz)) {
+      if (d2 >= 7 ** 2 && d2 <= reach ** 2 && !isOnscreen(xx, zz) && canyonOpen(xx, zz, canyonBodyRadius)) {
         x = xx;
         z = zz;
         break;
@@ -5201,7 +5613,7 @@ function combatSpawn(wave, isOnscreen, paid = false) {
     ledger.available = Math.max(0, ledger.available - enemy.threat);
     enemy.deployed = true;
   };
-  if (sim.site === combatSites.flats) {
+  if (combatScrolling()) {
     // The standalone combat rules can run without a renderer.
     const view = isOnscreen ?? (typeof flatsSpawnView === 'function' ? flatsSpawnView() : undefined);
     return combatSpawnFlats(pack, view, place);
@@ -5259,7 +5671,7 @@ function combatEnterBoss(profile, view, threat) {
   if (sim.enemies.length >= combatEnemyLimit) return false;
   const nearX = site.halfX - Math.abs(p.x) < 5, nearZ = site.halfZ - Math.abs(p.z) < 5;
   let x, z;
-  if (site === combatSites.flats) {
+  if (combatScrolling()) {
     const onscreen = view.bossOffscreen ? (xx, zz) => !view.bossOffscreen(xx, zz) : view;
     const directions = Array.from({ length: 16 }, (_, i) => {
       const a = (i + combatBosses.indexOf(profile) * 3) * Math.PI / 8;
@@ -5268,11 +5680,11 @@ function combatEnterBoss(profile, view, threat) {
     // At a corner prefer an angle across one nearby wall, not straight down
     // the corner diagonal. Use the live camera envelope, then pad the entry.
     const entries = directions.flatMap(ray => {
-      const entry = combatFlatsEntry(ray, onscreen) ?? combatFlatsEntry(ray, onscreen, true);
+      const entry = combatFlatsEntry(ray, onscreen, false, true) ?? combatFlatsEntry(ray, onscreen, true, true);
       if (!entry) return [];
       const outX = nearX ? ray.dx * Math.sign(p.x) : 0;
       const outZ = nearZ ? ray.dz * Math.sign(p.z) : 0;
-      return [{ ...entry, ...ray, cost: entry.distance - 8 * Number(
+      return [{ ...entry, ...ray, cost: (entry.travel ?? entry.distance) - 8 * Number(
         Math.max(outX, outZ) > Math.max(0, Math.min(outX, outZ)) + .35) }];
     }).sort((a, b) => a.cost - b.cost);
     const entry = entries.find(e => !onscreen(e.x + e.dx * 1.4, e.z + e.dz * 1.4) &&
@@ -5313,7 +5725,27 @@ function combatCancelHostile(owner) {
   }
 }
 
+// Direct attacks use the terrain's first-hit fraction; area effects resolve at their own center.
+function combatShotFraction(x, z, xx, zz) {
+  return sim.site === combatSites.narrows ? canyonHit(x, z, xx, zz) : 1;
+}
+
+function combatHasShot(x, z, xx, zz) {
+  return combatShotFraction(x, z, xx, zz) === 1;
+}
+
+function combatWeaponPointOpen(x, z) {
+  return sim.site !== combatSites.narrows || canyonOpen(x, z);
+}
+
+function combatTraceWeapon(effect, x, z, width, ax, az, length) {
+  length *= combatShotFraction(x, z, x + ax * length, z + az * length);
+  if (length > 0) fx(effect, x, z, width, x + ax * length, z + az * length);
+  return length;
+}
+
 function combatZone(kind, x, z, r, life, auxiliary = false) {
+  if (!combatWeaponPointOpen(combatFieldX(x), combatFieldZ(z))) return null;
   if (sim.zones.length >= combatZoneLimit) {
     const oldest = sim.zones.findIndex(zone => zone.kind === 'fire' || zone.kind === 'frost');
     if (oldest < 0) return null;
@@ -5416,8 +5848,7 @@ function combatPull(e, x, z, strength) {
   const distance = Math.hypot(x - e.x, z - e.z);
   if (distance === 0) return;
   const part = Math.min(1, strength / distance);
-  e.x += (x - e.x) * part;
-  e.z += (z - e.z) * part;
+  canyonMove(e, e.x + (x - e.x) * part, e.z + (z - e.z) * part);
 }
 
 function combatLightningDamage(e, x, z, damage) {
@@ -5434,7 +5865,7 @@ function combatPulse(x, z, r, damage, profile) {
     const d2 = combatDist2(x, z, e.x, e.z);
     if (e.hp <= 0 || d2 > r * r) continue;
     combatMark(e, cold, profile?.mark ?? 1.35);
-    if (cold) fx('frost', x, z, 0.25, e.x, e.z);
+    if (cold && combatHasShot(x, z, e.x, e.z)) fx('frost', x, z, 0.25, e.x, e.z);
     if (profile?.shove) combatRepel(e, x, z, profile.shove);
     if (profile?.snare) e.snaredUntil = Math.max(e.snaredUntil ?? 0, sim.time + profile.snare);
     if (combatDamage(e, damage) && combatDefeatCredit(e)) kills++;
@@ -5457,10 +5888,12 @@ function combatLayTrail() {
       const side = flareIndex % 2 ? 1 : -1;
       const fxX = combatFieldX(x + dz / distance * side * 1.9);
       const fxZ = combatFieldZ(z - dx / distance * side * 1.9);
-      combatFootprint(fxX, fxZ, flares.radius, flares.life);
-      if (flares.every === 3 || flareIndex % (4 - flares.every) === 0) {
-        fx('chain', fxX, fxZ, flares.radius);
-        sound(140, 0.08, 'triangle', 78, 0.055);
+      if (combatHasShot(x, z, fxX, fxZ) && combatWeaponPointOpen(fxX, fxZ)) {
+        combatFootprint(fxX, fxZ, flares.radius, flares.life);
+        if (flares.every === 3 || flareIndex % (4 - flares.every) === 0) {
+          fx('chain', fxX, fxZ, flares.radius);
+          sound(140, 0.08, 'triangle', 78, 0.055);
+        }
       }
     }
     trail.toNext += 2;
@@ -5471,6 +5904,7 @@ function combatLayTrail() {
 }
 
 function combatFootprint(x, z, r, life) {
+  if (!combatWeaponPointOpen(x, z)) return;
   // Leave room for the primary well even when there isn't one in play.
   if (sim.zones.length === combatTrailLimit && !sim.zones.some(zone => zone.kind === 'gravity')) {
     sim.zones.shift();
@@ -5506,7 +5940,7 @@ function combatSpreadMark() {
     for (const e of sim.enemies) {
       if (e.hp <= 0 || e[mark] > 0) continue;
       const d2 = combatDist2(e.x, e.z, source.x, source.z);
-      if (d2 >= nearest) continue;
+      if (d2 >= nearest || !combatHasShot(source.x, source.z, e.x, e.z)) continue;
       neighbor = e;
       nearest = d2;
     }
@@ -5520,12 +5954,13 @@ function combatSpreadMark() {
   if (spread) sound(208, 0.12, 'triangle', 83, 0.065);
 }
 
-function combatContacts(x, z, limit, contacts, eligible, inclusive = false) {
+function combatContacts(x, z, limit, contacts, eligible, inclusive = false, direct = false) {
   const targets = [];
   for (const e of sim.enemies) {
-    if (e.hp <= 0 || (eligible && !eligible(e))) continue;
+    if (e.hp <= 0) continue;
     const d2 = combatDist2(x, z, e.x, e.z);
     if (inclusive ? d2 > limit ** 2 : d2 >= limit ** 2) continue;
+    if (eligible && !eligible(e) || direct && !combatHasShot(x, z, e.x, e.z)) continue;
     const closer = targets.findIndex(target => d2 < target.d2);
     if (closer !== -1) targets.splice(closer, 0, { e, d2 });
     else if (targets.length < contacts) targets.push({ e, d2 });
@@ -5569,7 +6004,7 @@ function combatStepChiller() {
 }
 
 function combatArc(x, z, contacts = 2, source = null, range = 5, damage = 1.1) {
-  const targets = combatContacts(x, z, range, contacts, e => e !== source, true);
+  const targets = combatContacts(x, z, range, contacts, e => e !== source, true, true);
   const cold = usesCryo();
   let kills = 0;
   for (const { e } of targets) {
@@ -5638,7 +6073,8 @@ function combatDashEnd(p) {
   const wire = combatModStats('tripwire'), start = experiments.dashStart;
   if (!wire || !start) return;
   experiments.dashStart = null;
-  const dx = p.x - start.x, dz = p.z - start.z;
+  const reach = combatShotFraction(start.x, start.z, p.x, p.z);
+  const dx = (p.x - start.x) * reach, dz = (p.z - start.z) * reach;
   if (dx || dz) experiments.wires.push({ ...wire, ...start, dx, dz, length2: dx * dx + dz * dz,
     until: sim.time + wire.life, tripped: new WeakSet() });
 }
@@ -5760,8 +6196,8 @@ function combatMovePlayer(dt, quiet = false) {
     const dashStep = Math.min(dt, combat.dash);
     combat.dash -= dashStep;
     const dashSpeed = activeProtocol === 'locomotive' ? 32.5 : 25;
-    p.x += Math.sin(combat.dashAngle) * dashSpeed * dashStep;
-    p.z += Math.cos(combat.dashAngle) * dashSpeed * dashStep;
+    canyonMove(p, p.x + Math.sin(combat.dashAngle) * dashSpeed * dashStep,
+      p.z + Math.cos(combat.dashAngle) * dashSpeed * dashStep);
     // Save the split between the dash and any walking for both landmarks.
     if (!quiet && sim.landmarks) {
       dashEndX = combatX(p.x);
@@ -5774,7 +6210,7 @@ function combatMovePlayer(dt, quiet = false) {
       let sparks = false;
       for (const e of sim.enemies) {
         if (e.hp <= 0 || e.rammedAt === experiments.dashSerial ||
-            combatDist2(x, z, e.x, e.z) > ram.radius ** 2) continue;
+            combatDist2(x, z, e.x, e.z) > ram.radius ** 2 || canyonHit(x, z, e.x, e.z) < 1) continue;
         e.rammedAt = experiments.dashSerial;
         if (ram.stagger) e.snaredUntil = Math.max(e.snaredUntil ?? 0, sim.time + ram.stagger);
         if (ram.interrupt) combatInterrupt(e, ram.stagger);
@@ -5801,8 +6237,7 @@ function combatMovePlayer(dt, quiet = false) {
   if (walking) {
     const glide = sim.time < experiments.glide ? combatModStats('afterburn')?.speed ?? 1 : 1;
     const walk = 7.0 * dt / Math.hypot(mx, mz) * speed * running * glide;
-    p.x += mx * walk;
-    p.z += mz * walk;
+    canyonMove(p, p.x + mx * walk, p.z + mz * walk);
   }
   p.x = combatX(p.x);
   p.z = combatZ(p.z);
@@ -5810,8 +6245,10 @@ function combatMovePlayer(dt, quiet = false) {
     if (!wall.blockRadius || wall.hp <= 0 ||
         combatDist2(p.x, p.z, wall.x, wall.z) >= wall.blockRadius ** 2 ||
         combatDist2(startX, startZ, wall.x, wall.z) <= combatDist2(p.x, p.z, wall.x, wall.z)) continue;
-    if (combatDist2(startX, p.z, wall.x, wall.z) >= wall.blockRadius ** 2) p.x = dashEndX = startX;
-    else if (combatDist2(p.x, startZ, wall.x, wall.z) >= wall.blockRadius ** 2) p.z = dashEndZ = startZ;
+    if (combatDist2(startX, p.z, wall.x, wall.z) >= wall.blockRadius ** 2 &&
+        canyonHit(startX, startZ, startX, p.z, canyonRadius(p)) === 1) p.x = dashEndX = startX;
+    else if (combatDist2(p.x, startZ, wall.x, wall.z) >= wall.blockRadius ** 2 &&
+        canyonHit(startX, startZ, p.x, startZ, canyonRadius(p)) === 1) p.z = dashEndZ = startZ;
     else { p.x = dashEndX = startX; p.z = dashEndZ = startZ; }
   }
   if (checkDrums) combatDashDrums(startX, startZ, dashEndX, dashEndZ);
@@ -5839,22 +6276,24 @@ function combatMovePlayer(dt, quiet = false) {
 
 function combatRail(ax, az, length, damage, width = 1, mark = false, effect = 'beam') {
   const p = sim.p;
-  fx(effect, p.x, p.z, .36 * width, p.x + ax * length, p.z + az * length);
+  length = combatTraceWeapon(effect, p.x, p.z, .36 * width, ax, az, length);
+  if (!length) return;
   for (const e of sim.enemies) {
     const dx = e.x - p.x, dz = e.z - p.z;
     const along = dx * ax + dz * az;
-    if (e.hp <= 0 || along < 0 || along > length || Math.abs(dx * az - dz * ax) >= width * (e.charger ? 0.84 : 0.61)) continue;
+    if (e.hp <= 0 || along < 0 || along > length || Math.abs(dx * az - dz * ax) >= width * (e.charger ? 0.84 : 0.61) ||
+        !combatHasShot(p.x, p.z, e.x, e.z)) continue;
     if (mark) combatMark(e, usesCryo(), 1.35);
     combatDamage(e, damage);
   }
 }
 
-function combatNearest(x, z, limit = Infinity, excluded) {
+function combatNearest(x, z, limit = Infinity, excluded, direct = false) {
   let enemy, distance = limit ** 2;
   for (const e of sim.enemies) {
     if (e.hp <= 0 || excluded?.has(e)) continue;
     const d2 = combatDist2(x, z, e.x, e.z);
-    if (d2 < distance) { enemy = e; distance = d2; }
+    if (d2 < distance && (!direct || combatHasShot(x, z, e.x, e.z))) { enemy = e; distance = d2; }
   }
   return { enemy, distance };
 }
@@ -5870,7 +6309,7 @@ function combatBankShot(first) {
     combatDamage(target, 1.50 - hit * 0.14);
     struck.add(target);
     ({ x, z } = target);
-    if (hit + 1 < contacts) target = combatNearest(x, z, bank?.range ?? 4.8, struck).enemy;
+    if (hit + 1 < contacts) target = combatNearest(x, z, bank?.range ?? 4.8, struck, true).enemy;
   }
   combat.special = 0.82;
   sound(365, 0.11, 'triangle', 115, 0.09);
@@ -5881,14 +6320,14 @@ function combatCryoFan(x, z, angle, length, damage, cone = .58) {
   const edge = cone * (.4 / .58);
   for (const offset of [-edge, 0, edge]) {
     const ray = angle + offset;
-    fx('frost', x, z, 0.32, x + Math.sin(ray) * length, z + Math.cos(ray) * length);
+    combatTraceWeapon('frost', x, z, .32, Math.sin(ray), Math.cos(ray), length);
   }
   const ax = Math.sin(angle), az = Math.cos(angle), minDot = Math.cos(cone);
   for (const e of sim.enemies) {
     if (e.hp <= 0) continue;
     const dx = e.x - x, dz = e.z - z, d2 = dx * dx + dz * dz;
     const along = dx * ax + dz * az;
-    if (d2 > length ** 2 || along < 0 || along ** 2 < d2 * minDot ** 2) continue;
+    if (d2 > length ** 2 || along < 0 || along ** 2 < d2 * minDot ** 2 || !combatHasShot(x, z, e.x, e.z)) continue;
     combatMark(e, true, 1.68);
     combatDamage(e, damage);
   }
@@ -5898,7 +6337,7 @@ function combatBranchFire(target, splash) {
   let count = 0;
   for (let i = 0; i < splash.count; i++) {
     const [{ e } = {}] = combatContacts(target.x, target.z, splash.range, 1, e =>
-      combatDist2(e.x, e.z, target.x, target.z) > 2.7 ** 2 && !combatPoolCovered(e));
+      combatDist2(e.x, e.z, target.x, target.z) > 2.7 ** 2 && !combatPoolCovered(e), false, true);
     if (!e || !combatZone('fire', e.x, e.z, splash.radius, splash.life, true)) break;
     fx('chain', e.x, e.z, splash.radius);
     count++;
@@ -5906,7 +6345,7 @@ function combatBranchFire(target, splash) {
   if (count) sound(190, 0.12, 'triangle', 85, 0.065);
 }
 
-function combatAim(mode, range, eligible) {
+function combatAim(mode, range, eligible, source = sim.p) {
   const p = sim.p;
   const heading = combat.dash > 0 ? combat.dashAngle : p.angle;
   const facingX = Math.sin(heading), facingZ = Math.cos(heading);
@@ -5915,11 +6354,13 @@ function combatAim(mode, range, eligible) {
     if (e.hp <= 0) continue;
     const dx = e.x - p.x, dz = e.z - p.z;
     const distance = dx * dx + dz * dz;
-    if (distance > range ** 2 || (eligible && !eligible(e))) continue;
+    if (distance > range ** 2 || (eligible && !eligible(e)) ||
+        (source ? !combatHasShot(source.x, source.z, e.x, e.z) : !combatWeaponPointOpen(e.x, e.z))) continue;
     let priority = 0;
     if (mode === 'crowd') {
       for (const neighbor of sim.enemies) {
-        if (neighbor.hp > 0 && combatDist2(e.x, e.z, neighbor.x, neighbor.z) < 4.5 ** 2) priority++;
+        if (neighbor.hp > 0 && combatDist2(e.x, e.z, neighbor.x, neighbor.z) < 4.5 ** 2 &&
+            (!source || combatHasShot(source.x, source.z, neighbor.x, neighbor.z))) priority++;
       }
     } else if (mode === 'threat') {
       priority = e.phase === 'charge' || e.phase === 'tell' || e.warning ? 2 : e.charger ? 1 : 0;
@@ -5955,14 +6396,21 @@ function combatChainPotential(target) {
   for (const neighbor of sim.enemies) {
     if (neighbor === target || neighbor.hp <= 0) continue;
     const distance = combatDist2(target.x, target.z, neighbor.x, neighbor.z);
-    if (distance < deliveryReach ** 2) priority += 2;
-    if (distance < payloadReach ** 2) priority += 2;
-    if (distance < reactionReach ** 2) priority += followupWeight + (combatMarked(neighbor) ? 1 : 0);
+    const delivery = distance < deliveryReach ** 2;
+    const loaded = distance < payloadReach ** 2;
+    const aftermath = distance < reactionReach ** 2;
+    const bank = kit === 2, charge = payload === 'charge';
+    const linked = reaction === 'arc' || reaction === 'shards' || reaction === 'infection';
+    const open = !((delivery && bank) || (loaded && charge) || (aftermath && linked)) ||
+      combatHasShot(target.x, target.z, neighbor.x, neighbor.z);
+    if (delivery && (!bank || open)) priority += 2;
+    if (loaded && (!charge || open)) priority += 2;
+    if (aftermath && (!linked || open)) priority += followupWeight + (combatMarked(neighbor) ? 1 : 0);
   }
   return priority;
 }
 
-function combatGroundAim(target, mode, range, delay = 0.25, leadLimit = 2) {
+function combatGroundAim(target, mode, range, delay = 0.25, leadLimit = 2, indirect = false) {
   if (mode !== 'predictive') return target;
   const p = sim.p, vx = target.vx ?? 0, vz = target.vz ?? 0;
   // Predict from the last measured velocity, but bound the lead if a charger changes course.
@@ -5970,7 +6418,9 @@ function combatGroundAim(target, mode, range, delay = 0.25, leadLimit = 2) {
   const dx = combatFieldX(target.x + vx * lead) - p.x;
   const dz = combatFieldZ(target.z + vz * lead) - p.z;
   const scale = Math.min(1, range / Math.hypot(dx, dz));
-  return { x: p.x + dx * scale, z: p.z + dz * scale };
+  const x = p.x + dx * scale, z = p.z + dz * scale;
+  if (!combatWeaponPointOpen(x, z) || !indirect && !combatHasShot(p.x, p.z, x, z)) return target;
+  return { x, z };
 }
 
 function combatLock({ x, z }) {
@@ -5980,7 +6430,7 @@ function combatLock({ x, z }) {
 function combatDeliveryStamp(target) {
   const stamp = combatModStats('marker');
   if (!stamp) return;
-  for (const { e } of combatContacts(target.x, target.z, 3.2, stamp.contacts)) {
+  for (const { e } of combatContacts(target.x, target.z, 3.2, stamp.contacts, null, false, true)) {
     e.stampedUntil = sim.time + stamp.window;
     e.stampedDamage = stamp.damage;
   }
@@ -5992,10 +6442,11 @@ function combatGravityFocus(closest) {
   let focal = closest, most = -Infinity;
   for (const candidate of sim.enemies) {
     const d2 = combatDist2(p.x, p.z, candidate.x, candidate.z);
-    if (candidate.hp <= 0 || d2 > 12 ** 2) continue;
+    if (candidate.hp <= 0 || d2 > 12 ** 2 || !combatHasShot(p.x, p.z, candidate.x, candidate.z)) continue;
     let priority = -Math.sqrt(d2) * 0.40;
     for (const e of sim.enemies) {
-      if (e.hp > 0 && combatDist2(candidate.x, candidate.z, e.x, e.z) < 4.5 ** 2) priority++;
+      if (e.hp > 0 && combatDist2(candidate.x, candidate.z, e.x, e.z) < 4.5 ** 2 &&
+          combatHasShot(p.x, p.z, e.x, e.z)) priority++;
     }
     if (priority > most) { focal = candidate; most = priority; }
   }
@@ -6012,6 +6463,7 @@ function combatScheduleStrike(kind, x, z, delay, r, damage, extra = {}) {
   // Reaction rebounds use no launch slots and expire in at most .64s.
   // Keep them separate so a crowded death reaction cannot block regular fire.
   if (kind !== 'rebound' && !combatStrikeRoom(1)) return null;
+  if (!combatWeaponPointOpen(combatFieldX(x), combatFieldZ(z))) return null;
   const strike = { kind, x: combatFieldX(x), z: combatFieldZ(z), r, damage,
     start: sim.time, at: sim.time + delay, ...extra };
   sim.strikes.push(strike);
@@ -6050,11 +6502,12 @@ function combatCallStrike(target, mode, orbital, cadence) {
   if (!combatStrikeRoom(plan.length)) return;
   combatDeliveryStamp(target);
   for (const [side, forward, delay, r, damage] of plan) {
-    const aim = combatGroundAim(target, mode, 15, delay, orbital ? 4.6 : 3.8);
-    combatScheduleStrike(orbital ? 'orbital' : 'mortar', aim.x + ax * side - az * forward,
-      aim.z + az * side + ax * forward, delay, r, damage, { fromX: x, fromZ: z });
+    const aim = combatGroundAim(target, mode, 15, delay, orbital ? 4.6 : 3.8, true);
+    let xx = aim.x + ax * side - az * forward, zz = aim.z + az * side + ax * forward;
+    if (!combatWeaponPointOpen(combatFieldX(xx), combatFieldZ(zz))) ({ x: xx, z: zz } = aim);
+    combatScheduleStrike(orbital ? 'orbital' : 'mortar', xx, zz, delay, r, damage, { fromX: x, fromZ: z });
   }
-  combatLock(combatGroundAim(target, mode, 15, plan[0][2], orbital ? 4.6 : 3.8));
+  combatLock(combatGroundAim(target, mode, 15, plan[0][2], orbital ? 4.6 : 3.8, true));
   combat.special = (orbital ? 2.25 : 1.32) * cadence;
   sound(orbital ? 620 : 120, 0.17, 'triangle', orbital ? 460 : 275, 0.08);
 }
@@ -6069,7 +6522,20 @@ function combatDronePosition(index, count) {
   return { x, z, angle };
 }
 
-function combatPrimary(target, mode) {
+function combatAimDrones(mode) {
+  const count = combatDroneCount();
+  for (let offset = 0; offset < count; offset++) {
+    const muzzle = combatDronePosition((combat.droneShot + offset) % count, count);
+    if (!combatWeaponPointOpen(muzzle.x, muzzle.z)) continue;
+    const target = combatAim(mode, 15, null, muzzle);
+    if (!target) continue;
+    combat.droneShot += offset;
+    combatPrimary(target, mode, muzzle);
+    return;
+  }
+}
+
+function combatPrimary(target, mode, muzzle) {
   const cadence = combatModStats('overclock')?.interval ?? 1;
   if (kit === 3 || kit === 4) {
     combatCallStrike(target, mode, kit === 4, cadence);
@@ -6100,11 +6566,12 @@ function combatPrimary(target, mode) {
   } else if (kit === 5) {
     const escort = combatModStats('escort');
     const count = combatDroneCount();
-    const { x, z } = combatDronePosition(combat.droneShot++ % count, count);
+    const index = combat.droneShot++ % count;
+    const { x, z } = muzzle ?? combatDronePosition(index, count);
     fx('shard', x, z, 0.18, target.x, target.z);
     combatDamage(target, escort?.damage ?? 1.16);
     if (escort?.wing) {
-      const [{ e } = {}] = combatContacts(target.x, target.z, 4.5, 1, e => e !== target);
+      const [{ e } = {}] = combatContacts(target.x, target.z, 4.5, 1, e => e !== target && combatHasShot(x, z, e.x, e.z));
       if (e) {
         fx('shard', x, z, .18, e.x, e.z);
         combatDamage(e, escort.damage * .5);
@@ -6148,6 +6615,7 @@ function combatProjectFire(aim, contact) {
 }
 
 function combatAcidHit(x, z, target, life = 2.1) {
+  if (!combatHasShot(x, z, target.x, target.z)) return;
   fx('acid-shot', x, z, 0.24, target.x, target.z);
   target.acidUntil = sim.time + life;
   target.researchAcid = false;
@@ -6155,6 +6623,7 @@ function combatAcidHit(x, z, target, life = 2.1) {
 }
 
 function combatChargeHit(x, z, target, damage) {
+  if (!combatHasShot(x, z, target.x, target.z)) return;
   fx('arc', x, z, 0.36, target.x, target.z);
   target.chargeUntil = sim.time + 2.0;
   combatLightningDamage(target, x, z, damage);
@@ -6168,7 +6637,7 @@ function combatPayload(target, payload) {
     const etch = combatModStats('etch');
     if (etch) {
       for (const { e } of combatContacts(target.x, target.z, etch.range, etch.count,
-        e => e !== target && !(e.acidUntil > sim.time))) combatAcidHit(target.x, target.z, e, etch.life);
+        e => e !== target && !(e.acidUntil > sim.time), false, true)) combatAcidHit(target.x, target.z, e, etch.life);
     }
     combat.fire = 0.66;
     sound(360, 0.12, 'triangle', 158, 0.075);
@@ -6183,9 +6652,9 @@ function combatPayload(target, payload) {
       combatChargeHit(fromX, fromZ, contact, 1.13 - i * 0.22);
       fromX = endX;
       fromZ = endZ;
-      contact = combatNearest(fromX, fromZ, 4.3, struck).enemy;
+      contact = combatNearest(fromX, fromZ, 4.3, struck, true).enemy;
     }
-    if (last !== target && target.hp > 0 && current) {
+    if (last !== target && target.hp > 0 && current && combatHasShot(fromX, fromZ, target.x, target.z)) {
       combatChargeHit(fromX, fromZ, target, current.damage);
       last = target;
     }
@@ -6220,7 +6689,7 @@ function combatWeapons(dt) {
   const payload = payloadMode();
   const proximity = mode === 'proximity';
   let closest, best;
-  if (proximity) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z));
+  if (proximity) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z, Infinity, null, true));
   if (cold && combat.fire <= 0) {
     const target = proximity ? (best <= 10 ** 2 ? closest : null) : combatAim(mode, 10);
     if (target) {
@@ -6231,7 +6700,7 @@ function combatWeapons(dt) {
       if (rear) combatCryoFan(p.x, p.z, angle + Math.PI, rear.length, rear.damage, rear.cone);
       combat.fire = 0.84;
       sound(575, 0.16, 'triangle', 220, 0.08);
-      if (proximity && target.hp <= 0) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z));
+      if (proximity && target.hp <= 0) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z, Infinity, null, true));
     }
   }
   if (!cold && !trail && payload !== 'pool' && combat.fire <= 0) {
@@ -6239,13 +6708,19 @@ function combatWeapons(dt) {
     const eligible = payload === 'unstable' ? e => !e.fuse : undefined;
     const target = combatAim(mode, 14, eligible);
     if (target) combatPayload(target, payload);
-    if (proximity && closest?.hp <= 0) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z));
+    if (proximity && closest?.hp <= 0) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z, Infinity, null, true));
   }
   if (combat.special <= 0) {
-    const target = proximity ? (best <= 15 ** 2 ? closest : null) : combatAim(mode, 15);
-    if (target) {
-      const aim = kit !== 0 ? target : proximity ? combatGravityFocus(target) : combatGroundAim(target, mode, 15);
-      combatPrimary(aim, mode);
+    const canyon = sim.site === combatSites.narrows;
+    const indirect = kit === 3 || kit === 4;
+    if (canyon && kit === 5) combatAimDrones(mode);
+    else {
+      const target = proximity && !(canyon && indirect) ? (best <= 15 ** 2 ? closest : null)
+        : combatAim(mode, 15, null, indirect ? null : p);
+      if (target) {
+        const aim = kit !== 0 ? target : proximity ? combatGravityFocus(target) : combatGroundAim(target, mode, 15);
+        combatPrimary(aim, mode);
+      }
     }
   }
   if (payload !== 'pool' || combat.fire > 0) return;
@@ -6253,9 +6728,13 @@ function combatWeapons(dt) {
     if (!closest || best > 14 ** 2) return;
     // Stock fire keeps the pre-primary target and still prefers an occupied well.
     const well = sim.zones.find(z => z.kind === 'gravity' && !z.auxiliary && combatDist2(p.x, p.z, z.x, z.z) <= 14 ** 2 &&
-      sim.enemies.some(e => e.hp > 0 && combatDist2(e.x, e.z, z.x, z.z) < z.r * z.r));
+      combatHasShot(p.x, p.z, z.x, z.z) && sim.enemies.some(e => e.hp > 0 && combatDist2(e.x, e.z, z.x, z.z) < z.r * z.r));
     const target = well && (best > 5 ** 2 || combatDist2(closest.x, closest.z, well.x, well.z) < well.r ** 2) ? well : closest;
     if (!combatPoolCovered(target)) combatProjectFire(target, target === closest ? closest : null);
+    else if (sim.site === combatSites.narrows) {
+      const uncovered = combatAim(mode, 14, e => !combatPoolCovered(e));
+      if (uncovered) combatProjectFire(uncovered, uncovered);
+    }
   } else {
     const aim = target => combatGroundAim(target, mode, 14);
     // Reject covered impact points before scoring crowds, including when no shot is available.
@@ -6268,9 +6747,10 @@ function combatSatellite() {
   const satellite = combatModStats('satellite');
   if (!satellite || sim.time < experiments.satellite) return;
   const p = sim.p;
-  const targets = combatContacts(p.x, p.z, 12, satellite.contacts);
-  experiments.satellite = sim.time + (targets.length ? satellite.period : .2);
   const ox = p.x + Math.cos(sim.time * 2) * 1.65, oz = p.z + Math.sin(sim.time * 2) * 1.65;
+  const targets = combatWeaponPointOpen(ox, oz) ? combatContacts(p.x, p.z, 12, satellite.contacts,
+    e => combatHasShot(ox, oz, e.x, e.z)) : [];
+  experiments.satellite = sim.time + (targets.length ? satellite.period : .2);
   for (const { e } of targets) {
     fx('shard', ox, oz, .15, e.x, e.z);
     combatDamage(e, satellite.damage);
@@ -6288,7 +6768,7 @@ function combatJammer() {
   const jam = combatModStats('jammer');
   if (!jam || sim.time < experiments.jammer) return;
   const p = sim.p;
-  const targets = combatContacts(p.x, p.z, jam.range, jam.contacts, e => e.phase === 'charge' || e.phase === 'tell');
+  const targets = combatContacts(p.x, p.z, jam.range, jam.contacts, e => e.phase === 'charge' || e.phase === 'tell', false, true);
   experiments.jammer = sim.time + (targets.length ? jam.period : .15);
   for (const { e } of targets) {
     combatInterrupt(e, jam.pause);
@@ -6304,7 +6784,7 @@ function combatHarpoon() {
   for (const e of sim.enemies) {
     if (e.hp <= (target?.hp ?? 0)) continue;
     const d2 = combatDist2(p.x, p.z, e.x, e.z);
-    if (d2 >= 6 ** 2 && d2 <= winch.range ** 2) target = e;
+    if (d2 >= 6 ** 2 && d2 <= winch.range ** 2 && combatHasShot(p.x, p.z, e.x, e.z)) target = e;
   }
   experiments.harpoon = sim.time + (target ? 4 : .2);
   if (!target) return;
@@ -6319,8 +6799,7 @@ function combatRepel(e, x, z, distance) {
   const dx = e.x - x, dz = e.z - z, length = Math.hypot(dx, dz);
   const ax = length > 1e-6 ? dx / length : Math.sin(e.angle);
   const az = length > 1e-6 ? dz / length : Math.cos(e.angle);
-  e.x = combatFieldX(e.x + ax * distance);
-  e.z = combatFieldZ(e.z + az * distance);
+  canyonMove(e, combatFieldX(e.x + ax * distance), combatFieldZ(e.z + az * distance));
 }
 
 function combatBunker() {
@@ -6344,7 +6823,8 @@ function combatTripwire(wire) {
   for (const e of sim.enemies) {
     if (e.hp <= 0 || wire.tripped.has(e)) continue;
     const t = Math.max(0, Math.min(1, ((e.x - wire.x) * wire.dx + (e.z - wire.z) * wire.dz) / wire.length2));
-    if (combatDist2(e.x, e.z, wire.x + t * wire.dx, wire.z + t * wire.dz) > wire.width ** 2) continue;
+    const x = wire.x + t * wire.dx, z = wire.z + t * wire.dz;
+    if (combatDist2(e.x, e.z, x, z) > wire.width ** 2 || !combatHasShot(x, z, e.x, e.z)) continue;
     wire.tripped.add(e);
     if (wire.snag) e.snaredUntil = Math.max(e.snaredUntil ?? 0, sim.time + wire.snag);
     combatDamage(e, wire.damage);
@@ -6365,8 +6845,15 @@ function combatProtocolWire(x, z, p) {
   protocolField.wireDistance %= spacing;
   // Lay the wire across the direction of travel, not through the rig.
   const ax = dz / distance * 1.45, az = -dx / distance * 1.45;
-  const xx = combatFieldX(x - ax), zz = combatFieldZ(z - az);
-  const endX = combatFieldX(x + ax), endZ = combatFieldZ(z + az);
+  let xx = combatFieldX(x - ax), zz = combatFieldZ(z - az);
+  let endX = combatFieldX(x + ax), endZ = combatFieldZ(z + az);
+  if (sim.site === combatSites.narrows) {
+    const left = combatShotFraction(x, z, xx, zz), right = combatShotFraction(x, z, endX, endZ);
+    xx = x + (xx - x) * left;
+    zz = z + (zz - z) * left;
+    endX = x + (endX - x) * right;
+    endZ = z + (endZ - z) * right;
+  }
   const length2 = combatDist2(xx, zz, endX, endZ);
   if (!length2) return;
   experiments.wires.push({ x: xx, z: zz, dx: endX - xx, dz: endZ - zz, length2,
@@ -6399,8 +6886,7 @@ function combatProtocolLanding(x, z) {
       const dx = e.x - x, dz = e.z - z;
       if (e.hp <= 0 || e.bossId || e.bossAux || dx * ax + dz * az > 0 || dx * dx + dz * dz > 3.6 ** 2) continue;
       const side = Math.sign(dx * az - dz * ax) || 1;
-      e.x = combatFieldX(e.x + side * az * 2.2);
-      e.z = combatFieldZ(e.z - side * ax * 2.2);
+      canyonMove(e, combatFieldX(e.x + side * az * 2.2), combatFieldZ(e.z - side * ax * 2.2));
     }
   }
 }
@@ -6420,7 +6906,7 @@ function combatProtocolStep() {
 
 function combatProtocolFire(id, p) {
   if (id === 'switchboard') {
-    const lanes = combatContacts(p.x, p.z, 7, 3, e => e.phase === 'charge' || e.phase === 'tell');
+    const lanes = combatContacts(p.x, p.z, 7, 3, e => e.phase === 'charge' || e.phase === 'tell', false, true);
     for (const { e } of lanes) {
       combatInterrupt(e, .9);
       fx('arc', p.x, p.z, .25, e.x, e.z);
@@ -6438,24 +6924,31 @@ function combatProtocolFire(id, p) {
   }
   if (id === 'shear' || id === 'collector') {
     const dx = Math.sin(p.angle), dz = Math.cos(p.angle);
+    const blades = id === 'shear' ? [-1.15, 1.15].map(side => {
+      const x = p.x + dz * side, z = p.z - dx * side;
+      const length = combatHasShot(p.x, p.z, x, z)
+        ? 9 * combatShotFraction(x, z, x + dx * 9, z + dz * 9) : 0;
+      return { x, z, length };
+    }) : null;
     let fired = false;
     for (const e of sim.enemies) {
       if (e.hp <= 0) continue;
       const x = e.x - p.x, z = e.z - p.z, along = x * dx + z * dz, across = x * dz - z * dx;
       if (along < 0) continue;
-      if (id === 'shear') {
-        if (along > 9 || Math.abs(Math.abs(across) - 1.15) > .72) continue;
+      if (blades) {
+        const blade = blades[across < 0 ? 0 : 1];
+        if (!blade.length || along > blade.length || Math.abs(Math.abs(across) - 1.15) > .72 ||
+            !combatHasShot(blade.x, blade.z, e.x, e.z)) continue;
         combatDamage(e, 1.65);
       } else {
-        if (along > 6.5 || Math.abs(across) > .55 + along * .52) continue;
+        if (along > 6.5 || Math.abs(across) > .55 + along * .52 || !combatHasShot(p.x, p.z, e.x, e.z)) continue;
         combatDamage(e, 1.3);
         if (e.hp > 0) combatPull(e, p.x + dx * 2, p.z + dz * 2, 2);
       }
       fired = true;
     }
-    if (fired && id === 'shear') for (const side of [-1.15, 1.15]) {
-      const x = p.x + dz * side, z = p.z - dx * side;
-      fx('research-beam', x, z, .42, x + dx * 9, z + dz * 9);
+    if (fired && blades) for (const { x, z, length } of blades) {
+      if (length > 0) fx('research-beam', x, z, .42, x + dx * length, z + dz * length);
     }
     if (fired && id === 'collector') fx('implosion', p.x + dx * 2, p.z + dz * 2, 3.8);
     return fired;
@@ -6468,7 +6961,8 @@ function combatProtocolFire(id, p) {
   const target = id === 'chemical'
     ? combatAim('strongest', 12, e => !(e.acidUntil > sim.time))
     : id === 'electrical2' ? combatAim('proximity', 8.5, e => e.phase === 'tell')
-    : id === 'demolition' || id === 'gravity2' || id === 'event-horizon' ? combatAim('crowd', 12)
+    : id === 'demolition' ? combatAim('crowd', 12, null, null)
+    : id === 'gravity2' || id === 'event-horizon' ? combatAim('crowd', 12)
     : id === 'cryo2' ? combatAim('strongest', 10, e => combatDefeatCredit(e) && !e.brittle)
     : id === 'guillotine' ? combatAim('proximity', 7, e => !e.bossId && !e.bossAux && e.hp < .30 * e.maxHP)
     : combatAim('proximity', 12);
@@ -6479,7 +6973,7 @@ function combatProtocolFire(id, p) {
       combatAcidHit(p.x, p.z, target, 3.2);
       return true;
     case 'demolition': {
-      const aim = combatGroundAim(target, 'predictive', 13, .65, 2.8);
+      const aim = combatGroundAim(target, 'predictive', 13, .65, 2.8, true);
       return Boolean(combatScheduleStrike('notice', aim.x, aim.z, .65, 3.45, 1.7));
     }
     case 'gravity2':
@@ -6580,7 +7074,7 @@ function combatArtillery(wave, target, source) {
   // even if the firing unit is defeated or more than one battery has range.
   const delay = 1.55;
   const gap = wave.roster === 0 ? 6.6
-    : combat.event === 'barrage' ? 5.2 : sim.site === combatSites.flats ? 10 : 13;
+    : combat.event === 'barrage' ? 5.2 : combatScrolling() ? 10 : 13;
   combat.artilleryReady = sim.time + gap;
   sim.strikes.push({ kind: 'artillery', x: target.x, z: target.z, r: 3.25,
     start: sim.time, at: sim.time + delay });
@@ -6615,7 +7109,7 @@ function combatBlinkDestination(e) {
     const a = angle + turn;
     const x = p.x + Math.cos(a) * 4.1, z = p.z + Math.sin(a) * 4.1;
     if (Math.abs(x) > sim.site.halfX - .8 || Math.abs(z) > sim.site.halfZ - .8) continue;
-    if (combatDist2(e.x, e.z, x, z) > 2.2 ** 2) return { x, z };
+    if (combatDist2(e.x, e.z, x, z) > 2.2 ** 2 && canyonOpen(x, z, canyonRadius(e))) return { x, z };
   }
   return null;
 }
@@ -6638,7 +7132,7 @@ function combatStepElite(e, distance, dt) {
     e.vented = true;
   } else if (sim.time < e.mutationReady) {
     return false;
-  } else if (traits.includes('electrified') && distance <= 5) {
+  } else if (traits.includes('electrified') && distance <= 5 && canyonHit(e.x, e.z, sim.p.x, sim.p.z) === 1) {
     tell = combatHostileTell('elite-shock', e.x, e.z, 3.25, .82, e);
   } else if (traits.includes('teleporting') && distance > 2.6 && distance <= 12) {
     const spot = combatBlinkDestination(e);
@@ -6660,28 +7154,54 @@ function combatLegacyBossTell(e) {
   const roomX = site.halfX - Math.abs(p.x), roomZ = site.halfZ - Math.abs(p.z);
   const inward = roomX < roomZ ? Math.atan2(0, -Math.sign(p.x || 1))
     : Math.atan2(-Math.sign(p.z || 1), 0);
+  const strip = (x, z, r, extra = {}) => {
+    const geometry = { x, z, angle, length };
+    const clipped = site === combatSites.narrows
+      ? combatBossClipLine(combatBossEnd(geometry, -length), combatBossEnd(geometry, length), false, .5)
+      : geometry;
+    if (!clipped) return;
+    const { x: xx, z: zz, ...lane } = clipped;
+    combatHostileTell(id, xx, zz, r, delay, e, { ...lane, ...extra });
+  };
   if (id === 'shear') {
     // Orient the cut along an edge when boxed in, so the open channel is inbounds.
     if (Math.min(roomX, roomZ) < 5) angle = inward - Math.PI / 2;
     const nx = -Math.sin(angle), nz = Math.cos(angle);
     const cx = p.x + nx * 2.65, cz = p.z + nz * 2.65;
-    for (const side of [-1, 1]) combatHostileTell(id, cx + side * nx * 2.65, cz + side * nz * 2.65,
-      1.6, delay, e, { angle, length });
+    for (const side of [-1, 1]) strip(cx + side * nx * 2.65, cz + side * nz * 2.65, 1.6);
   } else if (id === 'flywheel') {
     // Near a wall aim the missing sector inward. Else leave it beside the rig,
     // not under it; doing nothing always lets the front reach the target.
     const boxed = Math.min(roomX, roomZ) < 4;
     const offset = boxed ? inward : angle + Math.PI / 2;
-    const x = p.x + Math.cos(offset) * 2.65, z = p.z + Math.sin(offset) * 2.65;
-    combatHostileTell(id, x, z, 8.1, delay, e, { angle: boxed ? inward : angle, gap: .48, travel: .95 });
+    for (const direction of [offset, offset + Math.PI, angle + Math.PI]) {
+      const center = combatBossEnd({ x: p.x, z: p.z, angle: direction }, 2.65);
+      if (!canyonOpen(center.x, center.z) ||
+          canyonHit(p.x, p.z, center.x, center.z) < 1) continue;
+      combatHostileTell(id, center.x, center.z, 8.1, delay, e, {
+        angle: boxed ? inward : angle, gap: .48, travel: .95,
+      });
+      break;
+    }
   } else {
     if (Math.min(roomX, roomZ) < 4) angle = inward + Math.PI;
-    combatHostileTell(id, p.x, p.z, 3.35, delay, e, { angle, length, pullAt: sim.time + .64 });
+    strip(p.x, p.z, 3.35, { pullAt: sim.time + .64 });
   }
 }
 
-function combatBossClipLine(from, to, keepApproach) {
+function combatBossEnd({ x, z, angle }, distance) {
+  return { x: x + Math.cos(angle) * distance, z: z + Math.sin(angle) * distance };
+}
+
+function combatBossRockFraction(from, to, clearance = 0) {
+  const hit = canyonHit(from.x, from.z, to.x, to.z, clearance);
+  // Keep reconstructed endpoints just outside the rock after rounding.
+  return hit === 1 ? 1 : Math.max(0, hit - 1e-6);
+}
+
+function combatBossClipLine(from, to, keepApproach, pivot = 0, clearance = 0) {
   const dx = to.x - from.x, dz = to.z - from.z;
+  const point = t => ({ x: from.x + dx * t, z: from.z + dz * t });
   let start = 0, end = 1;
   for (const [origin, delta, extent] of [[from.x, dx, sim.site.halfX], [from.z, dz, sim.site.halfZ]]) {
     if (Math.abs(delta) < 1e-9) {
@@ -6692,10 +7212,19 @@ function combatBossClipLine(from, to, keepApproach) {
     start = Math.max(start, Math.min(low, high));
     end = Math.min(end, Math.max(low, high));
   }
-  // Flats attacks can start outside the rig wall and still reach it, even if
+  // Scrolling-field attacks can start outside the rig wall and still reach it, even if
   // their centerline touches the playable rectangle only at a corner.
   if (keepApproach && start <= end + 1e-9) start = 0;
   if (end - start <= 1e-9) return null;
+  if (sim.site === combatSites.narrows) {
+    // Source-fired lines extend from their muzzle; centered cuts extend
+    // both ways from their placement, but never resume beyond rock.
+    const mid = Math.max(start, Math.min(end, pivot)), origin = point(mid);
+    if (!canyonOpen(origin.x, origin.z, clearance)) return null;
+    start = mid + (start - mid) * combatBossRockFraction(origin, point(start), clearance);
+    end = mid + (end - mid) * combatBossRockFraction(origin, point(end), clearance);
+    if (end - start <= 1e-9) return null;
+  }
   const x = from.x + dx * (start + end) / 2, z = from.z + dz * (start + end) / 2;
   const length = Math.hypot(dx, dz) * (end - start) / 2;
   // Keep a wall endpoint inclusive when the renderer and hit test project it back onto the lane.
@@ -6715,16 +7244,43 @@ function combatBossTools(e) {
   const forecast = delay => clamp({ x: p.x + p.vx * delay, z: p.z + p.vz * delay });
   const aim = (source, target, past) =>
     offset(target, past, 0, Math.atan2(target.z - source.z, target.x - source.x));
-  const tell = (kind, origin, r, delay, geometry) =>
-    combatHostileTell(kind, origin.x, origin.z, r, delay, e, geometry);
-  const line = (kind, from, to, r, delay, { approach = false, ...extra } = {}) => {
-    const strip = combatBossClipLine(from, to, approach && sim.site === combatSites.flats);
+  const tell = (kind, origin, r, delay, geometry) => {
+    if (!canyonOpen(origin.x, origin.z)) return null;
+    return combatHostileTell(kind, origin.x, origin.z, r, delay, e, geometry);
+  };
+  const drift = (kind, from, to, r, delay, extra) => {
+    const warns = (a, b) => tell(kind, a, r, delay, { shape: 'drift', endX: b.x, endZ: b.z, ...extra });
+    if (sim.site !== combatSites.narrows) return warns(from, to);
+    const dx = to.x - from.x, dz = to.z - from.z, span = Math.hypot(dx, dz) / 2;
+    if (span > .25 && canyonOpen(from.x, from.z) && canyonOpen(to.x, to.z) &&
+        canyonHit(from.x, from.z, to.x, to.z) === 1 &&
+        canyonHit(p.x, p.z, from.x, from.z) === 1 && canyonHit(p.x, p.z, to.x, to.z) === 1) {
+      return warns(from, to);
+    }
+    // Recenter the sweep on the rig, then keep only the open lane around it.
+    // At a tight corner, try across the intended heading instead.
+    const heading = span > .25 ? Math.atan2(dz, dx) : angle;
+    for (const direction of [heading, heading + Math.PI / 2]) {
+      const half = Math.max(2, span), anchor = { x: p.x, z: p.z, angle: direction };
+      const lane = combatBossClipLine(combatBossEnd(anchor, -half), combatBossEnd(anchor, half), false, .5, .1);
+      if (lane && lane.length > .25) return warns(combatBossEnd(lane, -lane.length), combatBossEnd(lane, lane.length));
+    }
+    return null;
+  };
+  const line = (kind, from, to, r, delay, { approach = false, pivot = 0, ...extra } = {}) => {
+    const strip = combatBossClipLine(from, to, approach && combatScrolling(), pivot, extra.ride ? canyonRadius(e) : 0);
     if (!strip || strip.length < 1e-9) return null;
+    if (extra.ride && sim.site === combatSites.narrows && strip.length < .125) return null;
     const { x, z, ...geometry } = strip;
-    return tell(kind, { x, z }, r, delay, { shape: 'strip', ...geometry, ...extra });
+    const origin = pivot ? { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 } : from;
+    const source = extra.source ?? origin;
+    if (canyonHit(source.x, source.z, x, z) < 1) return null;
+    return tell(kind, { x, z }, r, delay, { shape: 'strip', ...geometry, ...extra,
+      losX: source.x, losZ: source.z });
   };
   const cut = (kind, origin, span, side, r, delay, extra, direction = angle) => {
-    const across = a => line(kind, offset(origin, -span, side, a), offset(origin, span, side, a), r, delay, extra);
+    const across = a => line(kind, offset(origin, -span, side, a), offset(origin, span, side, a),
+      r, delay, { ...extra, pivot: .5 });
     const strip = across(direction);
     // A diagonal can touch a corner without entering the playable rectangle.
     return strip ?? (side === 0 ? across(Math.atan2(-origin.z, -origin.x)) : null);
@@ -6732,17 +7288,19 @@ function combatBossTools(e) {
   const sweep = (kind, origin, direction, turn, delay, extra = {}) =>
     tell(kind, origin, .64, delay, { shape: 'sweep', angle: direction, turn, length: 11,
       travel: 1.05, arms: 1, ...extra });
-  return { p, angle, offset, point, forecast, aim, tell, line, cut, sweep };
+  return { p, angle, offset, point, forecast, aim, tell, drift, line, cut, sweep };
 }
 
 function combatBossAux(e, subtype, at, life = Infinity, side = 0) {
+  const blockRadius = subtype === 'barricade' ? 1.4 : 0;
   if (sim.enemies.length >= combatRosterLimit() ||
-      combatDist2(at.x, at.z, sim.p.x, sim.p.z) < 2.4 ** 2) return null;
+      combatDist2(at.x, at.z, sim.p.x, sim.p.z) < 2.4 ** 2 ||
+      !canyonOpen(at.x, at.z, blockRadius || canyonRadius(at))) return null;
   const hp = { barricade: 13, pylon: 11, guard: 3.2, repair: 2.1, turret: 4, head: 7 }[subtype];
   const unit = { ...at, kind: 'normal', bossAux: subtype, bossOwner: e, bossSide: side,
     hp, maxHP: hp, threat: 0, angle: 0, phase: 'pursue', timer: 0, chargeCD: 0, burn: 0,
     stride: 1, vx: 0, vz: 0, auxReady: sim.time + 1.2 + Math.abs(side) * .38, auxEnd: sim.time + life };
-  if (subtype === 'barricade') unit.blockRadius = 1.4;
+  if (blockRadius) unit.blockRadius = blockRadius;
   sim.enemies.push(unit);
   return unit;
 }
@@ -6768,8 +7326,8 @@ function combatBossSupports(e, subtype, slots, tools, life = Infinity) {
 function combatBossTierOne(e, t) {
   const { p, angle, point, tell, sweep } = t;
   if (e.bossId === 'excavator') {
-    e.burrowed = true;
-    tell('excavation', p, 2.65, 1.35, { shape: 'disk', emerge: true });
+    const at = combatBossEmergence(e, t);
+    if (at) e.burrowed = Boolean(tell('excavation', at, 2.65, 1.35, { shape: 'disk', emerge: true }));
   } else if (e.bossId === 'foundry') {
     tell('molten', p, 2.25, 1.15, { shape: 'disk', travel: 3.25, linger: true });
     tell('molten', point(p, 1, e.bossCycle % 2 ? 4.7 : -4.7), 1.85, 1.5,
@@ -6778,6 +7336,19 @@ function combatBossTierOne(e, t) {
     const turn = e.bossCycle % 2 ? 1.45 : -1.45;
     sweep('survey-sweep', e, angle - turn * .5, turn, 1.18);
   } else combatLegacyBossTell(e);
+}
+
+function combatBossEmergence(e, { p, point }) {
+  const r = canyonRadius(e);
+  if (canyonOpen(p.x, p.z, r)) return p;
+  // Try the rig's side of nearby rock before falling back to the boss's end.
+  for (const radius of [1.35, 2.7]) {
+    for (let i = 0; i < 8; i++) {
+      const at = point(p, radius, 0, i * Math.PI / 4);
+      if (canyonOpen(at.x, at.z, r) && canyonHit(p.x, p.z, at.x, at.z) === 1) return at;
+    }
+  }
+  return canyonOpen(e.x, e.z, r) ? e : null;
 }
 
 function combatBossTierTwo(e, t) {
@@ -6820,7 +7391,9 @@ function combatBossTierTwo(e, t) {
         if (!returnTrack(offset(p, -4, sign * 2.2)) && !returnTrack(offset(p, -4, -sign * 2.2))) {
           // Both offsets can point outside after a tangent corner approach.
           const inward = Math.atan2(-stop.z, -stop.x);
-          returnTrack(offset(stop, 4, 0, inward));
+          const inwardTrack = returnTrack(offset(stop, 4, 0, inward));
+          // If rock closes off every turn, retrace the clear outward leg.
+          if (!inwardTrack && sim.site === combatSites.narrows) returnTrack(e);
         }
       }
       break;
@@ -6844,7 +7417,7 @@ function combatBossTierTwo(e, t) {
 }
 
 function combatBossTierThree(e, t) {
-  const { p, angle, point, forecast, aim, tell, line, cut, sweep } = t;
+  const { p, angle, point, forecast, aim, tell, drift, line, cut, sweep } = t;
   const late = e.hp <= e.maxHP * .48;
   switch (e.bossId) {
     case 'guillotine':
@@ -6871,12 +7444,10 @@ function combatBossTierThree(e, t) {
     }
     case 'event-horizon': {
       const from = point(p, -3.5, -2.2), to = point(p, 4, 2.1);
-      tell('singularity', from, 3, 1.16, { shape: 'drift', endX: to.x, endZ: to.z,
-        force: 4, core: 1.28, travel: 2.55, linger: true });
+      drift('singularity', from, to, 3, 1.16, { force: 4, core: 1.28, travel: 2.55, linger: true });
       if (late) {
         const second = point(p, -3.8, 3.4);
-        tell('singularity', point(p, 1, 5), 2.3, 1.85, { shape: 'drift', endX: second.x, endZ: second.z,
-          force: 3.3, core: 1.12, travel: 2.1, linger: true });
+        drift('singularity', point(p, 1, 5), second, 2.3, 1.85, { force: 3.3, core: 1.12, travel: 2.1, linger: true });
       }
       break;
     }
@@ -6969,17 +7540,22 @@ function combatBossAuxStep(unit, distance) {
   if (sim.time >= unit.auxReady) {
     if (type === 'repair') {
       unit.auxReady = sim.time + 1.15;
-      if (combatDist2(unit.x, unit.z, boss.x, boss.z) < 6.5 ** 2 && boss.hp < boss.maxHP) {
+      if (combatDist2(unit.x, unit.z, boss.x, boss.z) < 6.5 ** 2 && boss.hp < boss.maxHP &&
+          canyonHit(unit.x, unit.z, boss.x, boss.z) === 1) {
         boss.hp = Math.min(boss.maxHP, boss.hp + .58);
         fx('relay', unit.x, unit.z, .65);
       }
     } else if (type === 'guard' || type === 'turret') {
-      if (distance < (type === 'turret' ? 11 : 5) && sim.time >= combat.bossAttackAt && !combatBossLaneOccupied()) {
-        const { p, tell, line, aim } = combatBossTools(boss);
-        if (type === 'turret') line('turret-shot', unit, aim(unit, p, 2), .59, 1.05, { source: unit });
-        else tell('drone-shot', p, 1.7, .97, { shape: 'disk', source: unit });
-        unit.auxReady = sim.time + (type === 'turret' ? 4.2 : 3.3);
-        combat.bossAttackAt = sim.time + 1.68;
+      const { p } = sim;
+      if (distance < (type === 'turret' ? 11 : 5) && sim.time >= combat.bossAttackAt && !combatBossLaneOccupied() &&
+          canyonHit(unit.x, unit.z, p.x, p.z) === 1) {
+        const { tell, line, aim } = combatBossTools(boss);
+        const shot = type === 'turret' ? line('turret-shot', unit, aim(unit, p, 2), .59, 1.05, { source: unit })
+          : tell('drone-shot', p, 1.7, .97, { shape: 'disk', source: unit, losX: unit.x, losZ: unit.z });
+        if (shot) {
+          unit.auxReady = sim.time + (type === 'turret' ? 4.2 : 3.3);
+          combat.bossAttackAt = sim.time + 1.68;
+        }
       }
     }
   }
@@ -6988,7 +7564,11 @@ function combatBossAuxStep(unit, distance) {
 }
 
 function combatSteerTo(e, x, z, dt) {
-  const dx = combatX(x) - e.x, dz = combatZ(z) - e.z;
+  x = combatX(x);
+  z = combatZ(z);
+  // Preserve the pursuit heading if a local formation would put us in rock.
+  if (canyonHit(e.x, e.z, x, z, canyonRadius(e)) < 1) return Infinity;
+  const dx = x - e.x, dz = z - e.z;
   const distance = Math.hypot(dx, dz);
   if (distance > 1e-6) e.angle = Math.atan2(dx, dz);
   return distance / dt;
@@ -7045,7 +7625,7 @@ function combatSidestep(e, x, z, ax, az, width, dt) {
   const xx = x + sx * width, zz = z + sz * width;
   // Use the other side if a wall would swallow most of the lateral step.
   const room = (combatX(xx) - combatX(x)) * sx + (combatZ(zz) - combatZ(z)) * sz;
-  if (room < width * .4) {
+  if (room < width * .4 || canyonHit(e.x, e.z, xx, zz, canyonRadius(e)) < 1) {
     e.steerSide = -side;
     return combatSteerTo(e, x - sx * width, z - sz * width, dt);
   }
@@ -7088,13 +7668,15 @@ function combatLocalPursuit(e, p, distance, dt, bodyVisible) {
 
 function combatMoveEnemies(dt, wave, view) {
   const p = sim.p;
+  const canyon = sim.site === combatSites.narrows;
   const milestone = combatBossForWave();
   const cold = usesCryo();
   const hasDecoys = experiments.decoys.length > 0;
   const expiredMarks = activeProtocol === 'electrical' && (cold || payloadMode() === 'acid') ? [] : null;
-  const visible = e => sim.site !== combatSites.flats || (view?.bossVisible?.(e.x, e.z) ?? view?.(e.x, e.z) ?? true);
+  const onCamera = e => !combatScrolling() || (view?.bossVisible?.(e.x, e.z) ?? view?.(e.x, e.z) ?? true);
+  const hasSightline = e => canyonHit(e.x, e.z, p.x, p.z) === 1;
   const bodyVisible = e => {
-    if (sim.site !== combatSites.flats) return true;
+    if (!combatScrolling()) return true;
     // A charger warns on its body, not at a marked destination near the rig.
     if (!view && typeof flatsSpawnView === 'function') view = flatsSpawnView();
     return view?.bossVisible?.(e.x, e.z) ?? view?.(e.x, e.z, e) ?? true;
@@ -7103,7 +7685,10 @@ function combatMoveEnemies(dt, wave, view) {
   if (milestone) {
     for (const e of sim.enemies) if (e.bossId === 'board' && e.hp > 0) {
       combatBoardPhase(e);
-      if (e.emergencyFollowupAt != null && sim.time >= e.emergencyFollowupAt) combatBoardFollowup(e);
+      if (e.emergencyFollowupAt != null && sim.time >= e.emergencyFollowupAt) {
+        if (canyonHit(e.x, e.z, p.x, p.z) === 1) combatBoardFollowup(e);
+        else e.emergencyFollowupAt = null;
+      }
     }
     if (sim.time >= combat.bossAttackAt && !combatBossLaneOccupied() &&
         !sim.enemies.some(e => e.charger && e.hp > 0 && (e.phase === 'tell' || e.phase === 'charge') &&
@@ -7113,7 +7698,9 @@ function combatMoveEnemies(dt, wave, view) {
         const emergency = e.bossId === 'board' && e.bossPhase === 5;
         if (sim.eliteBursts.length && !emergency) continue;
         const range = emergency ? 18 : e.bossId === 'board' ? 13.5 : 8.2;
-        if (combatDist2(p.x, p.z, e.x, e.z) < range ** 2 && visible(e) &&
+        // The Director's lofted shells need a visible source, not a clear firing line.
+        if (combatDist2(p.x, p.z, e.x, e.z) < range ** 2 && onCamera(e) &&
+            (e.bossId === 'director' || hasSightline(e)) &&
             (!attackBoss || e.bossServed < attackBoss.bossServed)) attackBoss = e;
       }
       if (attackBoss) {
@@ -7139,8 +7726,8 @@ function combatMoveEnemies(dt, wave, view) {
     if (e.hp <= 0) continue;
     const distance = Math.hypot(p.x - e.x, p.z - e.z);
     const eliteHold = combatStepElite(e, distance, dt);
-    const bossHold = e.bossId && (sim.strikes.some(s => s.owner === e && !s.source && !s.ambient) ||
-      distance < 4.5 && visible(e));
+    const bossHold = e.bossId && (distance < 4.5 && onCamera(e) ||
+      sim.strikes.some(s => s.owner === e && !s.source && !s.ambient)) && hasSightline(e);
     const auxSpeed = e.bossAux ? combatBossAuxStep(e, distance) : null;
     if (e.hp <= 0) continue;
     e.timer -= dt;
@@ -7148,15 +7735,16 @@ function combatMoveEnemies(dt, wave, view) {
     if (e.bending && (distance < 8 || combatDist2(e.x, e.z, e.bendX, e.bendZ) < 1)) e.bending = false;
     const pursuing = e.phase === 'pursue' && distance > .01;
     const decoy = pursuing && hasDecoys && !e.bossId && !e.bossAux ? combatDecoyAt(e) : undefined;
+    const target = decoy ?? (e.bossAux === 'repair' ? e.bossOwner : p);
     if (pursuing) {
-      const target = e.bossAux === 'repair' ? e.bossOwner : p;
       const aimX = decoy ? decoy.x : e.bending ? e.bendX : target.x;
       const aimZ = decoy ? decoy.z : e.bending ? e.bendZ : target.z;
       e.angle = Math.atan2(aimX - e.x, aimZ - e.z);
     }
     if (e.charger) {
       if (e.phase === 'pursue' && e.chargeCD <= 0 && distance > 2.4 && distance < 7.4 &&
-          !(milestone && sim.strikes.some(s => s.owner?.bossId)) && bodyVisible(e)) {
+          !(milestone && sim.strikes.some(s => s.owner?.bossId)) && bodyVisible(e) &&
+          canyonHit(e.x, e.z, target.x, target.z, canyonRadius(e)) === 1) {
         e.phase = 'tell';
         e.timer = 0.68;
       } else if (e.phase === 'tell' && e.timer <= 0) {
@@ -7173,10 +7761,12 @@ function combatMoveEnemies(dt, wave, view) {
     e.warning = e.phase === 'tell';
     if (hasDecoys && e.warning) {
       const decoy = combatDecoyAt(e, true);
-      if (decoy) e.angle = Math.atan2(decoy.x - e.x, decoy.z - e.z);
+      if (decoy && canyonHit(e.x, e.z, decoy.x, decoy.z, canyonRadius(e)) === 1)
+        e.angle = Math.atan2(decoy.x - e.x, decoy.z - e.z);
     }
-    const inShellRange = e.kind === 'artillery' && distance <= (sim.site === combatSites.flats ? 34 : 38);
-    const entrenched = inShellRange && (combat.deployment.remaining > 0 || distance <= 7.5);
+    const inShellRange = e.kind === 'artillery' && distance <= (combatScrolling() ? 34 : 38);
+    const entrenched = inShellRange && (combat.deployment.remaining > 0 ||
+      distance <= 7.5 && canyonHit(e.x, e.z, p.x, p.z) === 1);
     if (inShellRange && !milestone && !(e.snaredUntil > sim.time))
       combatArtillery(wave, (hasDecoys && combatDecoyAt(e, true)) || p, e);
     const emerging = e.kind === 'mite' && sim.time < e.bornAt + combatBirthTime;
@@ -7188,15 +7778,19 @@ function combatMoveEnemies(dt, wave, view) {
     if (entrenched || emerging || eliteHold) speed = 0;
     if (e.snaredUntil > sim.time) speed = 0;
     if (e.chill > 0 || e.cooledUntil > sim.time) speed *= 0.54;
-    if (speed && !decoy && !e.bending && !e.bossId && !e.bossAux &&
+    const approach = canyon && pursuing && speed ? canyonPursuit(e, target, dt) : Infinity;
+    if (approach < Infinity) speed = Math.min(speed, approach);
+    else if (speed && !decoy && !e.bending && !e.bossId && !e.bossAux &&
         (e.kind === 'shepherd' || e.kind === 'broodmother' || e.kind === 'splitter' || e.kind === 'mite')) {
       speed = Math.min(speed, combatLocalPursuit(e, p, distance, dt, bodyVisible));
     }
     let vx = speed ? Math.sin(e.angle) * speed : 0, vz = speed ? Math.cos(e.angle) * speed : 0;
     const locked = combatPositionLocked(e);
     const separation = entrenched || emerging || locked ? 0 : e.phase === 'charge' ? .15 : 1;
-    vx += combatClamp(e.sx, 3) * separation;
-    vz += combatClamp(e.sz, 3) * separation;
+    // Keep a queue moving even when the front rank is rounding a tight turn.
+    const limit = canyon && pursuing && speed ? Math.min(3, speed * .45) : 3;
+    vx += combatClamp(e.sx, limit) * separation;
+    vz += combatClamp(e.sz, limit) * separation;
     for (const zone of sim.zones) {
       if (zone.kind === 'fire') continue;
       const dx = zone.x - e.x, dz = zone.z - e.z, d2 = dx * dx + dz * dz;
@@ -7207,12 +7801,15 @@ function combatMoveEnemies(dt, wave, view) {
       const pull = (zone.auxiliary ? 4.6 : 8.1) / Math.max(0.85, Math.sqrt(d2)) * (e.bossId ? .42 : 1);
       vx = vx * scale + dx * pull; vz = vz * scale + dz * pull;
     }
-    const x = locked ? e.x : combatFieldX(e.x + vx * dt);
-    const z = locked ? e.z : combatFieldZ(e.z + vz * dt);
-    e.vx = dt > 0 ? (x - e.x) / dt : 0;
-    e.vz = dt > 0 ? (z - e.z) / dt : 0;
-    e.x = x;
-    e.z = z;
+    const { x, z } = e;
+    const hitRock = !locked && canyonMove(e, combatFieldX(x + vx * dt), combatFieldZ(z + vz * dt),
+      canyonRadius(e), e.phase !== 'charge');
+    if (hitRock && e.phase === 'charge') {
+      e.phase = 'rest';
+      e.timer = .4;
+    }
+    e.vx = dt > 0 ? (e.x - x) / dt : 0;
+    e.vz = dt > 0 ? (e.z - z) / dt : 0;
     if (e.chill > 0) {
       e.chill = Math.max(0, e.chill - dt);
       if (e.chill === 0) {
@@ -7245,19 +7842,21 @@ function combatMoveEnemies(dt, wave, view) {
 }
 
 function combatSplinter(source, count, length = 7, damage = 1.10, effect = 'shard') {
-  const target = combatNearest(source.x, source.z, 7).enemy;
+  const target = combatNearest(source.x, source.z, 7, null, true).enemy;
   const angle = target ? Math.atan2(target.x - source.x, target.z - source.z) : (source.angle ?? 0);
   const struck = new Set();
   let kills = 0;
   for (let i = 0; i < count; i++) {
     const ray = angle + i * Math.PI * 2 / count;
     const ax = Math.sin(ray), az = Math.cos(ray);
-    fx(effect, source.x, source.z, 0.22, source.x + ax * length, source.z + az * length);
+    const reach = combatTraceWeapon(effect, source.x, source.z, .22, ax, az, length);
+    if (!reach) continue;
     for (const e of sim.enemies) {
       if (e.hp <= 0 || struck.has(e)) continue;
       const dx = e.x - source.x, dz = e.z - source.z;
       const along = dx * ax + dz * az;
-      if (along < 0 || along > length || Math.abs(dx * az - dz * ax) >= 0.62) continue;
+      if (along < 0 || along > reach || Math.abs(dx * az - dz * ax) >= .62 ||
+          !combatHasShot(source.x, source.z, e.x, e.z)) continue;
       struck.add(e);
       if (combatDamage(e, damage) && combatDefeatCredit(e)) kills++;
     }
@@ -7293,7 +7892,7 @@ function combatImplode(source) {
 function combatInfect(source) {
   const culture = combatModStats('twin-culture');
   const targets = combatContacts(source.x, source.z, culture?.range ?? 3.7, culture?.count ?? 1,
-    e => !(e.infectedUntil > sim.time));
+    e => !(e.infectedUntil > sim.time), false, true);
   for (const { e } of targets) {
     e.infectedUntil = sim.time + (culture?.life ?? 2.6);
     fx('infection', e.x, e.z, 0.8);
@@ -7315,7 +7914,7 @@ function combatProtocolDefeat(source) {
       fx('relay', sim.p.x, sim.p.z, 1.8);
     }
   } else if (activeProtocol === 'hydra' && sim.time >= protocolField.next) {
-    const targets = combatContacts(x, z, 4.5, 2);
+    const targets = combatContacts(x, z, 4.5, 2, null, false, true);
     if (!targets.length) return;
     protocolField.next = sim.time + 2;
     for (const { e } of targets) {
@@ -7386,40 +7985,50 @@ function combatStepBossHazard(strike, dt) {
   if (strike.linger) strike.ambient = true;
   if (strike.emerge && owner.burrowed && !combatBossAnchored(owner)) {
     owner.burrowed = false;
-    Object.assign(owner, { x, z, vx: 0, vz: 0 });
+    if (canyonOpen(x, z, canyonRadius(owner))) Object.assign(owner, { x, z, vx: 0, vz: 0 });
   }
   const rideAlong = strike.ride ? strike.length * (2 * progress - 1) : null;
   if (rideAlong !== null) {
-    const nx = x + Math.cos(angle) * rideAlong, nz = z + Math.sin(angle) * rideAlong;
-    owner.vx = (nx - owner.x) / dt;
-    owner.vz = (nz - owner.z) / dt;
-    owner.x = nx;
-    owner.z = nz;
+    const at = combatBossEnd(pose, rideAlong), ox = owner.x, oz = owner.z;
+    const stopped = canyonMove(owner, at.x, at.z, canyonRadius(owner), false);
+    owner.vx = (owner.x - ox) / dt;
+    owner.vz = (owner.z - oz) / dt;
     owner.angle = Math.atan2(Math.cos(angle), Math.sin(angle));
+    if (stopped) return true;
   }
   let inside;
   if (shape === 'strip') {
     const local = combatHazardLocal(strike, p);
     inside = Math.abs(local.along) <= strike.length && Math.abs(local.across) <= r;
-    if (rideAlong !== null) inside &&= Math.abs(local.along - rideAlong) <= 1.15;
+    if (rideAlong !== null) {
+      inside &&= Math.abs(local.along - rideAlong) <= 1.15 && canyonHit(owner.x, owner.z, p.x, p.z) === 1;
+    } else {
+      inside &&= canyonHit(strike.losX ?? x, strike.losZ ?? z, p.x, p.z) === 1;
+    }
   } else if (shape === 'sweep') {
     inside = false;
     for (let i = 0; i < strike.arms; i++) {
       pose.angle = angle + i * 2 * Math.PI / strike.arms;
       const local = combatHazardLocal(pose, p);
-      if (local.along >= .8 && local.along <= strike.length && Math.abs(local.across) <= r) {
+      if (local.along >= .8 && local.along <= strike.length && Math.abs(local.across) <= r &&
+          canyonHit(x, z, p.x, p.z) === 1 &&
+          local.along <= strike.length * canyonHit(x, z,
+            x + Math.cos(pose.angle) * strike.length, z + Math.sin(pose.angle) * strike.length)) {
         inside = true;
         break;
       }
     }
   } else {
     const distance = combatDist2(p.x, p.z, x, z);
-    if (strike.force && distance <= r * r && !combat.dash) {
+    if (strike.force && distance <= r * r && !combat.dash && canyonHit(x, z, p.x, p.z) === 1) {
       combatPull(p, x, z, strike.force * dt);
       p.x = combatX(p.x);
       p.z = combatZ(p.z);
     }
-    inside = combatDist2(p.x, p.z, x, z) <= (strike.core ?? r) ** 2;
+    // Lofted attacks need no clear ray from the boss. Their local impact
+    // still cannot reach the rig through rock.
+    inside = combatDist2(p.x, p.z, x, z) <= (strike.core ?? r) ** 2 && canyonHit(x, z, p.x, p.z) === 1 &&
+      (strike.losX == null || canyonHit(strike.losX, strike.losZ, p.x, p.z) === 1);
   }
   if (p.inv === 0 && !strike.hit && inside) {
     strike.hit = true;
@@ -7439,9 +8048,10 @@ function combatStepHostile(strike, dt) {
   if (strike.spent) return sim.time >= at + .16;
   if (strike.shape) return combatStepBossHazard(strike, dt);
   if (kind === 'collector' && sim.time >= strike.pullAt && sim.time < at) {
-    if (!combat.dash && combatHazardContains(strike, p)) {
-      combatPull(p, x - Math.cos(strike.angle) * strike.length * .94,
-        z - Math.sin(strike.angle) * strike.length * .94, 3.4 * dt);
+    const tail = combatBossEnd(strike, -strike.length * .94);
+    if (!combat.dash && combatHazardContains(strike, p) &&
+        canyonHit(x, z, p.x, p.z) === 1 && canyonHit(tail.x, tail.z, p.x, p.z) === 1) {
+      combatPull(p, tail.x, tail.z, 3.4 * dt);
       p.x = combatX(p.x);
       p.z = combatZ(p.z);
     }
@@ -7461,14 +8071,15 @@ function combatStepHostile(strike, dt) {
     const radius = Math.sqrt(d2), front = combatRingFront(strike, sim.time);
     const { along, across } = combatHazardLocal(strike, p);
     if (p.inv === 0 && !strike.hit && radius >= Math.max(combatRingInner, front - combatRingWidth)
-        && radius <= Math.min(r, front) && Math.abs(Math.atan2(across, along)) > strike.gap) {
+        && radius <= Math.min(r, front) && Math.abs(Math.atan2(across, along)) > strike.gap &&
+        canyonHit(x, z, p.x, p.z) === 1) {
       strike.hit = true;
       combatImpact(p);
     }
     return sim.time >= at + strike.travel;
   }
   const inside = kind === 'shear' || kind === 'collector' ? combatHazardContains(strike, p) : d2 <= r ** 2;
-  if (p.inv === 0 && inside) combatImpact(p);
+  if (p.inv === 0 && inside && canyonHit(x, z, p.x, p.z) === 1) combatImpact(p);
   if (kind === 'elite-shock') fx('shock-release', x, z, 0, owner?.angle);
   if (kind === 'elite-vent') fx('vent-release', x, z, 0, owner?.angle);
   if (kind === 'elite-burst') fx('burst-release', x, z, 0);
@@ -7554,7 +8165,7 @@ function combatStepOrdnance(dt = 1 / 120) {
 
 function combatRelay(source, relay) {
   if (sim.time < experiments.relay) return;
-  const targets = combatContacts(source.x, source.z, relay.range, relay.contacts);
+  const targets = combatContacts(source.x, source.z, relay.range, relay.contacts, null, false, true);
   experiments.relay = sim.time + (targets.length ? 1.4 : .15);
   for (const { e } of targets) {
     fx('arc', source.x, source.z, .26, e.x, e.z);
@@ -7567,10 +8178,13 @@ function combatBirth(source) {
   for (const side of [-1, 1]) {
     if (sim.enemies.length >= combatRosterLimit()) break;
     const sx = Math.cos(source.angle) * side, sz = -Math.sin(source.angle) * side;
-    const x = combatFieldX(source.x + sx * .8), z = combatFieldZ(source.z + sz * .8);
+    const birth = { x: source.x, z: source.z };
+    canyonMove(birth, combatFieldX(source.x + sx * .8), combatFieldZ(source.z + sz * .8));
+    const { x, z } = birth;
     const mite = combatAddEnemy(combat.tuning, 'mite', x, z);
-    mite.forkX = x + sx * 1.2;
-    mite.forkZ = z + sz * 1.2;
+    canyonMove(birth, x + sx * 1.2, z + sz * 1.2);
+    mite.forkX = birth.x;
+    mite.forkZ = birth.z;
     fx('hatch', x, z, .68);
   }
 }
@@ -7839,8 +8453,7 @@ function stepCombat(dt) {
   const wave = combat.tuning;
   combat.spawn -= dt;
   const tick = combat.spawn <= 1e-8;
-  const flats = sim.site === combatSites.flats;
-  const view = flats && (tick && ledger.remaining > 0 || boss && sim.enemies.some(e => e.bossId)) &&
+  const view = combatScrolling() && (tick && ledger.remaining > 0 || boss && sim.enemies.some(e => e.bossId)) &&
     typeof flatsSpawnView === 'function' ? flatsSpawnView() : undefined;
   if (tick) {
     combatDeploy(wave, combatBossesForWave(), view);
@@ -7857,8 +8470,9 @@ function stepCombat(dt) {
         [zone.vx, zone.vz] = zone.turn;
         zone.turn = null;
       }
-      zone.x = combatFieldX(zone.x + zone.vx * dt);
-      zone.z = combatFieldZ(zone.z + zone.vz * dt);
+      // A well drifts as a point. Its effect radius isn't body clearance:
+      // a cast right beside a ridge should still slide or turn away.
+      canyonMove(zone, combatFieldX(zone.x + zone.vx * dt), combatFieldZ(zone.z + zone.vz * dt), 0);
     }
   }
   // Age all wells before resolving expiry hits so simultaneous expirations do not count.
@@ -7892,7 +8506,8 @@ function stepCombat(dt) {
   if (p.inv === 0) {
     const impact = sim.enemies.find(e => !e.bossAux && !e.burrowed && e.bossId !== 'locomotive' &&
       !(e.kind === 'mite' && sim.time < e.bornAt + combatBirthTime)
-      && combatDist2(p.x, p.z, e.x, e.z) < (e.bossId ? 1.22 : e.charger ? .99 : e.kind === 'mite' ? .57 : .81) ** 2);
+      && combatDist2(p.x, p.z, e.x, e.z) < (e.bossId ? 1.22 : e.charger ? .99 : e.kind === 'mite' ? .57 : .81) ** 2
+      && canyonHit(p.x, p.z, e.x, e.z) === 1);
     if (impact) combatImpact(p);
   }
   if (p.hp <= 0) {
@@ -9052,9 +9667,12 @@ function build() {
   const lastField = FIXED_SEED ? 'range' : saved.get('field', 'range');
   labSitePicker.value = typeof lastField === 'string' && Object.hasOwn(combatSites, lastField) ? lastField : 'range';
   const paintSiteDetail = () => {
-    readout('site-detail', labSitePicker.value === 'flats'
-      ? 'Open salt yard · scrolling view · directional speed pads'
-      : 'Compact test bay · fixed view');
+    const detail = {
+      range: 'Compact test bay · fixed view',
+      flats: 'Open salt yard · scrolling view · directional speed pads',
+      narrows: 'Winding corridors between ridges. Rock blocks movement and direct fire. Mortars, orbitals, and artillery cross rock. No pads or buffs.',
+    };
+    readout('site-detail', detail[labSitePicker.value]);
   };
   labSitePicker.addEventListener('change', paintSiteDetail);
   paintSiteDetail();

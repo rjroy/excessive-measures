@@ -17,40 +17,56 @@ function enemy(x, z, options = {}) {
   };
 }
 
+const deliveryKits = { gravity: 0, rail: 1, bank: 2, mortar: 3, orbital: 4, drones: 5, fire: 1 };
+
 function fire(mode, enemies, {
   weapon = 'rail', angle = 0, dashAngle = null, cryo = false, coveredPool = null, activeProtocol = 'none',
+  site = 'range', origin = [0, 0], payload = cryo ? 'cryo' : 'pool',
+  readyDelivery = weapon !== 'fire', readyPayload = weapon === 'fire' || payload === 'cryo',
+  protocolShot = null,
 } = {}) {
-  const beams = [];
-  const shardTargets = [];
+  const effects = [];
   const context = vm.createContext({
-    score: 0, shake: 0, kit: weapon === 'gravity' ? 0 : weapon === 'bank' ? 2 : 1,
-    enemies, angle, dashAngle, weapon, coveredPool, activeProtocol,
+    score: 0, shake: 0, kit: deliveryKits[weapon], _seed: 1,
+    enemies, angle, dashAngle, coveredPool, activeProtocol, site, origin, readyDelivery, readyPayload, protocolShot,
     targetingMode: () => mode,
-    payloadMode: () => cryo ? 'cryo' : 'pool',
+    payloadMode: () => payload,
     reactionMode: () => 'blast',
-    usesCryo: () => cryo,
+    usesCryo: () => payload === 'cryo',
     usesTrail: () => false,
     usesArc: () => false,
     usesShards: () => false,
     fx(kind, x, z, _size, endX, endZ) {
-      if (kind === 'beam') beams.push([endX - x, endZ - z]);
-      if (kind === 'shard') shardTargets.push([endX, endZ]);
+      effects.push({ kind, x, z, endX, endZ });
     },
     sound() {},
+    noise() {},
   });
   const run = code => vm.runInContext(code, context);
+  const snapshot = expression => JSON.parse(run(`JSON.stringify(${expression})`));
   run(rules);
   run(`
-    resetCombat();
+    resetCombat(site);
+    [sim.p.x, sim.p.z] = origin;
     sim.p.angle = angle;
     sim.enemies.push(...enemies);
     if (dashAngle !== null) Object.assign(combat, { dash: 0.1, dashAngle });
     if (coveredPool) combatZone('fire', ...coveredPool, 2, 2);
-    if (weapon === 'fire') combat.special = 1;
-    else if (!usesCryo()) combat.fire = 1;
-    combatWeapons(1 / 60);
+    if (!readyDelivery) combat.special = Infinity;
+    if (!readyPayload) combat.fire = Infinity;
+    if (protocolShot) combatProtocolFire(protocolShot, sim.p);
+    else combatWeapons(1 / 60);
   `);
-  return { beams, shardTargets, zones: JSON.parse(run('JSON.stringify(sim.zones)')) };
+  return {
+    effects,
+    beams: effects.filter(e => e.kind === 'beam').map(e => [e.endX - e.x, e.endZ - e.z]),
+    shardTargets: effects.filter(e => e.kind === 'shard').map(e => [e.endX, e.endZ]),
+    zones: snapshot('sim.zones'),
+    strikes: snapshot('sim.strikes.map(({ kind, x, z }) => ({ kind, x, z }))'),
+    landStrikes() {
+      run('sim.time += 2; combatStepOrdnance();');
+    },
+  };
 }
 
 function assertRailDirection(result, x, z) {
@@ -192,3 +208,191 @@ test('threat falls back to a living in-range enemy when preferred chargers are d
 test('threat holds fire if only dead or out-of-range enemies remain', () => {
   assert.equal(fire('threat', invalidChargers()).beams.length, 0);
 });
+
+// The first Narrows ridge occupies x=7..12, z=-10..10.
+const narrows = { site: 'narrows', origin: [6, 0] };
+const directPriorities = [
+  { mode: 'proximity' },
+  { mode: 'crowd', neighbor: true },
+  { mode: 'threat', hidden: { charger: true, phase: 'tell' } },
+  { mode: 'rear', options: { angle: -Math.PI / 2 } },
+  { mode: 'predictive', hidden: { vx: -3 } },
+  { mode: 'weakest', hidden: { hp: 5 } },
+  { mode: 'strongest', hidden: { hp: 20 } },
+  { mode: 'chain', neighbor: true },
+  { mode: 'weakest', options: { activeProtocol: 'surveyor' }, hidden: { bossAux: 'turret', hp: 20 } },
+];
+
+for (const { mode, options, hidden, neighbor } of directPriorities) {
+  const priority = options?.activeProtocol === 'surveyor' ? 'Priority Survey' : mode;
+  test(`Narrows: ${priority} rail aims at a visible fallback and holds when only occluded enemies remain`, () => {
+    const behindRidge = () => [enemy(13, 0, hidden), ...(neighbor ? [enemy(13, 1)] : [])];
+    const control = fire(mode, [...behindRidge(), enemy(3, 8)], { ...options, origin: narrows.origin });
+    assertRailDirection(control, 1, 0);
+
+    const occluded = behindRidge();
+    const clear = enemy(3, 8);
+    const shot = fire(mode, [...occluded, clear], { ...options, ...narrows });
+    assertRailDirection(shot, -3, 8);
+    assert.ok(clear.hp < 10, 'Expected the visible target to take damage');
+    assert.equal(occluded[0].hp, hidden?.hp ?? 10);
+
+    const blocked = fire(mode, behindRidge(), { ...options, ...narrows });
+    assert.deepEqual(blocked.effects, [], 'An occluded-only formation should not trigger a shot');
+  });
+}
+
+for (const [start, near, far, face] of [[0, 6, 13, 7], [18, 13, 6, 12]]) {
+  test(`Narrows: a rail shot from x=${start} stops its damage and beam at the near ridge face`, () => {
+    const inFront = enemy(near, 0);
+    const behind = enemy(far, 0);
+    const shot = fire('proximity', [inFront, behind], { site: 'narrows', origin: [start, 0] });
+    assertRailDirection(shot, near - start, 0);
+    assert.ok(inFront.hp < 10);
+    assert.equal(behind.hp, 10, 'Rail must not pierce rock to damage an enemy');
+    assert.ok(Math.abs(start + shot.beams[0][0] - face) < 0.05, 'The beam should visibly end at the ridge face');
+  });
+}
+
+for (const z of [-13, 13]) {
+  test(`Narrows: rail can fire along the open route around the ridge at z=${z}`, () => {
+    const target = enemy(13, z);
+    const shot = fire('proximity', [target], { site: 'narrows', origin: [6, z] });
+    assertRailDirection(shot, 1, 0);
+    assert.ok(target.hp < 10);
+  });
+}
+
+test('Narrows: Twin Cut cannot damage beyond its clipped blade, but the sister blade still hits', () => {
+  const blocked = enemy(6.5, 5);
+  const visible = enemy(4.8, 5);
+  const shot = fire('proximity', [blocked, visible], {
+    site: 'narrows', origin: [5.95, 12], angle: Math.PI, protocolShot: 'shear',
+  });
+  const blades = shot.effects.filter(e => e.kind === 'research-beam').sort((a, b) => a.x - b.x);
+  assert.equal(blades.length, 2);
+  const [clearBlade, clippedBlade] = blades;
+  assert.ok(clearBlade.endZ < visible.z, 'The sister blade extends past its target');
+  assert.ok(Math.abs(clippedBlade.x - 7.1) < 0.05 && Math.abs(clippedBlade.endZ - 10) < 0.05,
+    'The ridge-facing blade ends at the ridge tip');
+  assert.ok(visible.hp < 10, 'The unobstructed blade damages its target');
+  // The diagonal to this enemy clears the tip, but the blade itself has already stopped.
+  assert.equal(blocked.hp, 10, 'No damage beyond the clipped blade');
+});
+
+for (const site of ['range', 'flats']) {
+  test(`${site}: Narrows ridge coordinates still leave rail targeting and piercing unobstructed`, () => {
+    const nearer = enemy(6, 0);
+    const farther = enemy(13, 0, { charger: true, phase: 'tell' });
+    const shot = fire('threat', [nearer, farther], { site });
+    assertRailDirection(shot, 1, 0);
+    assert.ok(shot.beams[0][0] > farther.x);
+    assert.ok(nearer.hp < 10 && farther.hp < 10);
+  });
+}
+
+test('Narrows: Cryo Fan ignores an occluded charger and chills a visible fallback', () => {
+  const behind = enemy(13, 0, { charger: true, phase: 'tell' });
+  const clear = enemy(3, 8);
+  const options = { ...narrows, payload: 'cryo', readyDelivery: false };
+  const blocked = fire('threat', [behind], options);
+  assert.deepEqual(blocked.effects, [], 'Cryo should hold when it has no visible target');
+
+  const shot = fire('threat', [behind, clear], options);
+  assert.ok(shot.effects.some(e => e.kind === 'frost'));
+  assert.ok(clear.chill > 0 && clear.hp < 10);
+  assert.equal(behind.chill, 0);
+  assert.equal(behind.hp, 10);
+});
+
+test('Narrows: Cryo Fan does not hit an occluded bystander inside the cone near a ridge tip', () => {
+  const clear = enemy(13, 12);
+  const behind = enemy(13, 8.5);
+  fire('proximity', [clear, behind], { site: 'narrows', origin: [6, 12], payload: 'cryo', readyDelivery: false });
+  assert.ok(clear.chill > 0 && clear.hp < 10);
+  assert.equal(behind.chill, 0);
+  assert.equal(behind.hp, 10);
+});
+
+for (const [name, options, effect] of [
+  ['Bank Shot', { weapon: 'bank' }, 'shard'],
+  ['Charge', { payload: 'charge', readyPayload: true, readyDelivery: false }, 'arc'],
+]) {
+  test(`Narrows: ${name} skips a blocked hop and continues to a visible contact`, () => {
+    const first = enemy(6, 8, { charger: true, phase: 'tell' });
+    const blocked = enemy(8, 10.5);
+    const next = enemy(3, 11);
+    const shot = fire('threat', [first, blocked, next], { site: 'narrows', origin: [3, 7], ...options });
+    const hops = shot.effects.filter(e => e.kind === effect).map(e => [e.x, e.z, e.endX, e.endZ]);
+    assert.deepEqual(hops, [[3, 7, 6, 8], [6, 8, 3, 11]]);
+    assert.ok(first.hp < 10 && next.hp < 10);
+    assert.equal(blocked.hp, 10);
+  });
+}
+
+test('Narrows: drones hold if the ridge blocks their shot and select a visible fallback', () => {
+  const behind = enemy(13, 0, { charger: true, phase: 'tell' });
+  const clear = enemy(3, 8);
+  const options = { ...narrows, origin: [4, 0], weapon: 'drones' };
+  assert.deepEqual(fire('threat', [behind], options).effects, []);
+  const shot = fire('threat', [behind, clear], options);
+  assert.deepEqual(shot.shardTargets, [[3, 8]]);
+  assert.ok(clear.hp < 10);
+  assert.equal(behind.hp, 10);
+});
+
+test('Narrows: a drone can shoot around a ridge tip that blocks the rig itself', () => {
+  const origin = [4.5, 13];
+  const target = enemy(15, 8.6);
+  const options = { site: 'narrows', origin };
+  assert.deepEqual(fire('proximity', [target], options).effects, [], 'The same target is occluded from the rig');
+  const shot = fire('proximity', [target], { ...options, weapon: 'drones' });
+  assert.deepEqual(shot.shardTargets, [[15, 8.6]]);
+  assert.ok(shot.effects.find(e => e.kind === 'shard').x > origin[0], 'Expected the shot from the flank drone');
+  assert.ok(target.hp < 10);
+});
+
+const directPayloads = [
+  ['pool', 'beam', e => e.burn > 0],
+  ['cryo', 'frost', e => e.chill > 0],
+  ['acid', 'acid-shot', e => e.acidUntil > 0],
+  ['charge', 'arc', e => e.chargeUntil > 0],
+  ['unstable', 'fuse-shot', e => Boolean(e.fuse)],
+];
+
+for (const [payload, effect, marked] of directPayloads.filter(([payload]) => payload !== 'cryo')) {
+  test(`Narrows: ${payload} holds with no clear shot and retargets to a visible enemy`, () => {
+    const behind = enemy(13, 0, { charger: true, phase: 'tell' });
+    const clear = enemy(3, 8);
+    const options = { ...narrows, payload, readyDelivery: false, readyPayload: true };
+    const blocked = fire('threat', [behind], options);
+    assert.deepEqual(blocked.effects, []);
+    assert.deepEqual(blocked.zones, []);
+    assert.deepEqual(blocked.strikes, []);
+
+    const shot = fire('threat', [behind, clear], options);
+    assert.ok(shot.effects.some(e => e.kind === effect && e.endX === clear.x && e.endZ === clear.z));
+    assert.ok(marked(clear) && clear.hp < 10);
+    assert.ok(!marked(behind));
+    assert.equal(behind.hp, 10);
+  });
+}
+
+for (const weapon of ['mortar', 'orbital']) {
+  for (const [payload, effect, marked] of directPayloads) {
+    test(`Narrows: ${weapon} hits across the ridge without enabling its paired ${payload} attack`, () => {
+      const target = enemy(13, 0, { charger: true, phase: 'tell' });
+      const shot = fire('threat', [target], { ...narrows, weapon, payload, readyPayload: true });
+      assert.ok(shot.strikes.some(s => s.kind === weapon && s.x === target.x && s.z === target.z));
+      assert.ok(shot.strikes.every(s => s.kind === weapon), 'Only the indirect delivery can launch');
+      assert.deepEqual(shot.zones, []);
+      assert.ok(!shot.effects.some(e => e.kind === effect));
+      assert.ok(!marked(target));
+      assert.equal(target.hp, 10, 'The indirect shot has not landed yet');
+
+      shot.landStrikes();
+      assert.ok(shot.effects.some(e => e.kind === weapon));
+      assert.ok(target.hp < 10, 'The indirect impact must damage the occluded target');
+    });
+  }
+}

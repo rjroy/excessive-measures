@@ -27,7 +27,7 @@ function harness(site, seed = 37, {
       entropy = (Math.imul(entropy, 1664525) + 1013904223) >>> 0;
       return entropy / 2 ** 32;
     },
-    isHeld: action => action === held,
+    isHeld: action => Array.isArray(held) ? held.includes(action) : action === held,
     flatsSpawnView: () => isOnscreen,
     wasPressed,
     targetingMode: () => 'proximity',
@@ -1348,6 +1348,277 @@ test('the Relay Flats recharge station does not restore a dash during the quiet 
   game.enter();
   assert.ok(ledger(game).clear > 0, 'The crossing happens before the next-wave offer');
   assert.ok(game.rig.dashCD > 0, 'Quiet movement through the station does not refresh the dash');
+});
+
+// Only the first ridge and its two openings are part of this fixture's map contract.
+const inFirstRidge = ({ x, z }) => x > 7 && x < 12 && Math.abs(z) < 10;
+
+test('Narrows: dash RAM hits an exposed enemy but not one screened by a ridge corner', () => {
+  const game = landmarkFixture('narrows');
+  game.stopSpawns();
+  game.run(`fieldMods.push({ ...fieldModCatalog.universal.find(mod => mod.id === 'ram'), rank: 10 });`);
+  Object.assign(game.rig, { x: 6.05, z: 9.3 });
+  // Both enemies stand on open ground. Only the line to the one beyond the
+  // corner crosses the rock at x=7, just before its end at z=10.
+  const screened = game.target(7.5, 10.42);
+  const exposed = game.target(6, 10.51);
+  game.dashRight();
+
+  const range = game.run("combatModStats('ram').radius");
+  assert.ok([screened, exposed].every(enemy => distanceBetween(enemy, game.rig) < range),
+    'Both enemies are close enough for the same dash hit');
+  assert.ok(exposed.hp < exposed.maxHP, 'The dash really deals RAM damage in the open');
+  assert.equal(screened.hp, screened.maxHP, 'Rock blocks RAM damage even inside its range');
+});
+
+test('Narrows: a drifting gravity well stays outside the ridge and can turn away from its face', () => {
+  const game = landmarkFixture('narrows');
+  game.stopSpawns();
+  Object.assign(game.rig, { x: 6.45, z: -1.5 });
+  game.target(6.1, 0);
+  game.run("kit = 0; fieldMods.push({ ...fieldModCatalog.gravity, rank: 10 }); combat.special = 0;");
+  game.step(); // Fire one real Rolling Blackout cast, with the fire payload still disabled.
+  const zones = game.run('sim.zones');
+  const well = zones.find(zone => zone.kind === 'gravity');
+  assert.ok(well && well.x < 7, 'The gravity cast begins on the open side');
+  const startX = well.x;
+  let furthest = startX, movedAway = false;
+  for (let tick = 0; tick < 2.4 / dt && zones.includes(well); tick++) {
+    game.step();
+    assert.ok(well.x <= 7 && !inFirstRidge(well), 'The well center cannot drift through the ridge face');
+    furthest = Math.max(furthest, well.x);
+    if (furthest - well.x > .3) movedAway = true;
+  }
+  assert.ok(furthest - startX > .35, 'The well drifts toward the ridge instead of freezing on cast');
+  assert.ok(movedAway, 'The well can move away after reaching the face');
+});
+
+test('Narrows: walking stops at the ridge, slides along its face, and passes either open end', () => {
+  const game = landmarkFixture('narrows');
+  game.stopSpawns();
+  const site = game.run('sim.site');
+  assert.deepEqual([site.halfX, site.halfZ], [60, 42], 'Use the full 120 × 84 field');
+  assert.ok(!site.pads?.length && !game.run('sim.landmarks'), 'Narrows does not inherit Flats buffs');
+
+  game.hold('right');
+  for (let i = 0; i < 2 / dt; i++) {
+    game.step();
+    assert.ok(game.rig.x <= 7, 'Walking must not pass through the ridge face');
+  }
+  assert.ok(game.rig.x >= 5, 'The rig can reach the face from the open approach');
+  game.hold(['right', 'up']);
+  for (let i = 0; i < 1 / dt; i++) {
+    game.step();
+    assert.ok(game.rig.x <= 7, 'Diagonal movement must stay outside the face');
+  }
+  assert.ok(game.rig.z < -3, 'The unobstructed component slides along the face');
+
+  for (const z of [-13, 13]) {
+    Object.assign(game.rig, { x: 5, z });
+    game.walk('right', () => game.rig.x >= 17);
+    assertNear(game.rig.z, z, 'The open end permits a straight crossing');
+  }
+});
+
+test('Narrows: a player dash hits the ridge instead of crossing its face', () => {
+  const game = landmarkFixture('narrows');
+  game.stopSpawns();
+  Object.assign(game.rig, { x: 4, z: 0 });
+  game.dashRight();
+  for (let i = 0; i < 15; i++) {
+    assert.ok(game.rig.x <= 7 && !inFirstRidge(game.rig), 'Every dash tick stays on the approach side');
+    game.step();
+  }
+  assert.ok(game.rig.x > 5, 'The dash advanced before being blocked');
+  assertNear(game.rig.z, 0, 'A head-on dash does not slip through an end of the ridge');
+});
+
+for (const { kind, cleanup, reach } of [
+  { kind: 'normal', cleanup: false, reach: .81 },
+  { kind: 'splitter', cleanup: false, reach: .81 },
+  { kind: 'shepherd', cleanup: true, reach: .81 },
+  { kind: 'broodmother', cleanup: true, reach: .81 },
+  { kind: 'artillery', cleanup: true, reach: 8 },
+]) {
+  test(`Narrows: ${kind} rounds the ridge ${cleanup ? 'during cleanup' : 'while pursuing'}`, () => {
+    const game = movementFixture('narrows');
+    Object.assign(game.rig, { x: 3, z: 0 });
+    if (cleanup) game.run('combat.deployment.remaining = combat.deployment.available = 0;');
+    const enemy = game.add(kind, 15, 0);
+    let rounded = false;
+    assert.ok(stepUntil(game, 30 / dt, () => {
+      assert.ok(!inFirstRidge(enemy), `${kind} must not cut through rock`);
+      if (enemy.x > 7 && enemy.x < 12 && Math.abs(enemy.z) >= 10) rounded = true;
+      if (kind === 'broodmother' && game.enemies().length > 1) game.replace([enemy]);
+      return enemy.x < 7 && distanceBetween(enemy, game.rig) < reach;
+    }), `${kind} reaches the rig's side and closes instead of stalling behind the ridge`);
+    assert.ok(rounded, 'The enemy crossed the ridge span by an open end');
+  });
+}
+
+test('Narrows: a pursuer replans after the rig switches sides of the ridge', () => {
+  const game = movementFixture('narrows');
+  Object.assign(game.rig, { x: 3, z: 0 });
+  const enemy = game.add('normal', 15, 0);
+  const staysOutOfRock = () => assert.ok(!inFirstRidge(enemy), 'Both routes must stay out of rock');
+  assert.ok(stepUntil(game, 24 / dt, () => {
+    staysOutOfRock();
+    return enemy.x < 6.9;
+  }), 'The enemy commits to the original side before the rig changes sides');
+
+  Object.assign(game.rig, { x: 15, z: 0 });
+  assert.ok(stepUntil(game, 24 / dt, () => {
+    staysOutOfRock();
+    return enemy.x > 12 && distanceBetween(enemy, game.rig) < .81;
+  }), 'The enemy reaches the new side rather than following a stale path');
+});
+
+test('Narrows: a Charger waits behind a ridge face or clipped corner but warns in an open lane', () => {
+  const cases = [
+    { name: 'face', rig: [6, 0], charger: [13, 0], visible: false },
+    { name: 'corner', rig: [6, 8.5], charger: [8, 11.25], visible: false },
+    { name: 'open lane', rig: [6, 13], charger: [11, 13], visible: true },
+  ];
+  for (const { name, rig: [x, z], charger: [cx, cz], visible } of cases) {
+    const game = movementFixture('narrows');
+    Object.assign(game.rig, { x, z });
+    const charger = game.add('charger', cx, cz);
+    game.step();
+    assert.equal(charger.phase === 'tell', visible, `${name}: a ready Charger needs an unobstructed lane`);
+  }
+});
+
+test('Narrows: a live Charger stops and rests early when its charge hits the ridge', () => {
+  const game = movementFixture('narrows');
+  Object.assign(game.rig, { x: 5.5, z: 0 });
+  const charger = game.add('charger', 1.5, 0);
+  game.step();
+  assert.equal(charger.phase, 'tell', 'The charge starts with a clear warning lane');
+  assert.ok(stepUntil(game, 1 / dt, () => charger.phase === 'charge'));
+  Object.assign(game.rig, { x: 5.5, z: 4 });
+  assert.ok(stepUntil(game, 28, () => {
+    assert.ok(charger.x <= 7 && !inFirstRidge(charger), 'The live charge cannot enter the rock');
+    return charger.phase === 'rest';
+  }), 'Impact ends the charge before its ordinary half-second duration');
+  assert.ok(charger.x >= 5, 'The Charger advanced to the wall before resting');
+});
+
+test('Narrows: Mites born beside the ridge emerge out of rock and reach the rig', () => {
+  const game = movementFixture('narrows');
+  Object.assign(game.rig, { x: 6.4, z: 4 });
+  const splitter = game.add('splitter', 6.4, 0);
+  assert.equal(game.damage(splitter, 1000), true);
+  game.deaths();
+  const mites = [...game.enemies()];
+  assert.equal(mites.length, 2);
+  assert.ok(mites.every(mite => kindOf(mite) === 'mite' && !inFirstRidge(mite)),
+    'Even the child whose birth offset points toward the wall must emerge outside rock');
+  const reached = new Set();
+  assert.ok(stepUntil(game, 12 / dt, () => {
+    for (const mite of mites) {
+      assert.ok(!inFirstRidge(mite), 'The initial fork must not enter rock');
+      if (distanceBetween(mite, game.rig) < .57) reached.add(mite);
+    }
+    return reached.size === mites.length;
+  }), 'Both children emerge and find a route to the rig');
+});
+
+test('Narrows: paid reinforcements stay out of the ridge and deployment does not stall', () => {
+  let obstructedLanes = true;
+  const game = harness('narrows', 37, {
+    // Initially offer no hidden entry except rock. Deferring a purchase is fine.
+    isOnscreen: (x, z) => obstructedLanes && !inFirstRidge({ x, z }),
+  });
+  Object.assign(game.run('sim.p'), { x: 3, z: 0, inv: Infinity });
+  const tick = () => {
+    game.step();
+    assert.ok(game.enemies().every(e => !inFirstRidge(e)), 'A reinforcement cannot appear or move inside the ridge');
+  };
+  for (let i = 0; i < 5 / dt; i++) tick();
+  obstructedLanes = false;
+  const before = ledger(game).remaining;
+  for (let i = 0; i < 8 / dt && ledger(game).remaining === before; i++) tick();
+  assert.ok(ledger(game).remaining < before && game.enemies().some(e => e.threat > 0),
+    'Real paid arrivals resume when open lanes are available');
+});
+
+test('Narrows: every ridge end and perimeter sector can send a cleanup pursuer to a rig basin', () => {
+  const game = movementFixture('narrows');
+  const walls = game.run('narrowsWalls');
+  const { halfX, halfZ } = game.run('sim.site');
+  assert.ok(walls.length, 'Sample the real Narrows ridge geometry');
+
+  const clearOfRock = ({ x, z }, clearance) => walls.every(({ x1, z1, x2, z2 }) => {
+    const dx = Math.max(x1 - x, 0, x - x2), dz = Math.max(z1 - z, 0, z - z2);
+    return dx * dx + dz * dz >= clearance * clearance;
+  });
+  const nearest = (anchor, radius, accepts, label) => {
+    let best, distance = radius * radius;
+    for (let dx = -radius; dx <= radius; dx += .5) {
+      for (let dz = -radius; dz <= radius; dz += .5) {
+        const d2 = dx * dx + dz * dz;
+        if (d2 >= distance) continue;
+        const point = { x: anchor.x + dx, z: anchor.z + dz };
+        if (!accepts(point)) continue;
+        [best, distance] = [point, d2];
+      }
+    }
+    assert.ok(best, `Find open space for ${label} near (${anchor.x}, ${anchor.z})`);
+    return best;
+  };
+  const origin = { x: 0, z: 0 };
+  const probes = [];
+  const addProbe = (anchor, label, inSector) => {
+    const point = nearest(anchor, 6, p => inSector(p) &&
+      Math.abs(p.x) <= halfX - 1 && Math.abs(p.z) <= halfZ - 1 &&
+      clearOfRock(p, .65) && distanceBetween(p, origin) > 2 &&
+      probes.every(other => distanceBetween(p, other) > 1.5), label);
+    probes.push({ ...point, label });
+  };
+
+  for (const sx of [-1, 0, 1]) {
+    for (const sz of [-1, 0, 1]) {
+      if (!sx && !sz) continue;
+      addProbe({ x: sx * (halfX - 6), z: sz * (halfZ - 6) }, `perimeter ${sx},${sz}`,
+        p => Math.abs(p.x) <= halfX - 6 && Math.abs(p.z) <= halfZ - 6);
+    }
+  }
+  for (const [i, { x1, z1, x2, z2 }] of walls.entries()) {
+    const horizontal = x2 - x1 >= z2 - z1;
+    const axis = horizontal ? 'x' : 'z';
+    for (const side of [-1, 1]) {
+      const end = horizontal ? (side < 0 ? x1 : x2) : (side < 0 ? z1 : z2);
+      const anchor = { x: (x1 + x2) / 2, z: (z1 + z2) / 2, [axis]: end + side * 1.5 };
+      addProbe(anchor, `ridge ${i + 1} ${axis}${side < 0 ? '-' : '+'} end`,
+        p => (p[axis] - end) * side >= .65);
+    }
+  }
+
+  assert.ok(clearOfRock(origin, .51));
+  const basins = [origin, ...[-1, 1].map(side =>
+    nearest({ x: side * halfX * .5, z: side * halfZ * .45 }, 9,
+      p => clearOfRock(p, .65) && probes.every(probe => distanceBetween(p, probe) > 3),
+      `rig basin ${side}`))];
+  for (const [i, basin] of basins.entries()) {
+    Object.assign(game.rig, basin);
+    game.run('combat.deployment.remaining = combat.deployment.available = 0;');
+    const starts = probes.filter((_, j) => j % basins.length === i);
+    if (i !== 0) starts.push({ ...origin, label: 'origin' }); // Link the outer basins to the center too.
+    let pending = starts.map(start => ({ start, enemy: game.add('normal', start.x, start.z) }));
+    for (let tick = 0; pending.length && tick < 100 / dt; tick++) {
+      game.step();
+      const stillChasing = pending.filter(({ start, enemy }) => {
+        assert.ok(clearOfRock(enemy, .359), `${start.label} clipped rock on the way to basin ${i + 1}`);
+        return distanceBetween(enemy, basin) >= .81;
+      });
+      if (stillChasing.length !== pending.length) {
+        // Arrived units cannot pile up at the rig and block the remaining probes.
+        game.replace(stillChasing.map(({ enemy }) => enemy));
+        pending = stillChasing;
+      }
+    }
+    assert.deepEqual(pending.map(({ start }) => start.label), [], `No cleanup stragglers at basin ${i + 1}`);
+  }
 });
 
 test('Range artillery escorts use more than one perimeter lane across seeds', () => {

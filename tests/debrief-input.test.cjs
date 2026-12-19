@@ -42,6 +42,7 @@ test('debrief input and Field preference in Chromium', {
       window.debriefTest = {
         frame,
         lose() { sim.p.hp = 0; frame(); },
+        siteName() { return sim.site.name; },
       };
     </script>`));
     copyFileSync(join(root, '..', 'three.min.js'), join(run, 'three.min.js'));
@@ -165,6 +166,7 @@ test('debrief input and Field preference in Chromium', {
 
     await check('normal deployments remember the last Field without saving seeded runs', async ({ page, tick, playing }) => {
       const picker = page.getByLabel('Field', { exact: true });
+      assert.deepEqual(await picker.locator('option[value="narrows"]').allTextContents(), ['The Narrows'], 'Field offers The Narrows');
       const detail = page.locator('#site-detail');
       const range = 'Compact test bay · fixed view';
       const flats = 'Open salt yard · scrolling view · directional speed pads';
@@ -172,31 +174,39 @@ test('debrief input and Field preference in Chromium', {
         assert.equal(await picker.inputValue(), id, 'Field selection');
         assert.equal(await detail.textContent(), description, 'Field description');
       };
-      const deployField = async () => {
+      const deployField = async name => {
         await page.locator('#deploy').click();
         await tick();
         await playing('Deploy must start the round');
+        assert.equal(await page.evaluate(() => window.debriefTest.siteName()), name, 'Deployed field');
       };
 
       await assertField('range', range);
       await picker.selectOption('flats');
-      await deployField();
+      await deployField('Relay Flats');
       await page.reload();
       await assertField('flats', flats);
 
       // The query forces a new document instead of just changing the hash.
       await page.goto(`${gameUrl}?test=seeded#seed=1`);
       await assertField('range', range);
-      await deployField();
+      await deployField('Test Range 07');
       await page.goto(gameUrl);
       await assertField('flats', flats);
+
+      await picker.selectOption('narrows');
+      const narrows = await detail.textContent();
+      assert.match(narrows, /\b(?:ridges?|walls?|choke\s*points?|corridors?)\b/i, 'The Narrows description identifies its terrain');
+      await deployField('The Narrows');
+      await page.reload();
+      await assertField('narrows', narrows);
 
       await picker.selectOption('range');
       await assertField('range', range);
       await page.reload();
-      await assertField('flats', flats);
+      await assertField('narrows', narrows);
       await picker.selectOption('range');
-      await deployField();
+      await deployField('Test Range 07');
       await page.reload();
       await assertField('range', range);
     }, '');

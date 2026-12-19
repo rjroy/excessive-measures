@@ -48,7 +48,7 @@ function harness({ site = 'range', store = new Map(), fixedSeed = false, seed = 
     querySelector() { return this; },
   });
   let onscreen = (x, z) => Math.hypot(x, z) < 12;
-  let held;
+  let held, pressed;
   let pendingReceipt;
   const context = vm.createContext({
     NAME: 'excessive-measures', score: 0, shake: 0, state: 'playing', dt,
@@ -63,7 +63,7 @@ function harness({ site = 'range', store = new Map(), fixedSeed = false, seed = 
     },
     flatsSpawnView: () => onscreen,
     isHeld: action => action === held,
-    wasPressed: () => false,
+    wasPressed: action => action === pressed,
     fx() {},
     sound() {},
     noise() {},
@@ -83,13 +83,21 @@ function harness({ site = 'range', store = new Map(), fixedSeed = false, seed = 
     resetCombat(site);
     combat.fire = combat.special = Infinity;
   }`);
-  const step = run('() => stepCombat(dt)');
+  const step = run('frameTime => stepCombat(frameTime)');
   const enemies = run('() => sim.enemies');
   const replace = run('list => sim.enemies.splice(0, sim.enemies.length, ...list)');
   const clearedOffer = run('() => combatOffer()');
   reset(site, seed);
   return {
-    run, step, enemies, replace, store, elements,
+    run, enemies, replace, store, elements,
+    step(frameTime = dt, action) {
+      pressed = action;
+      try {
+        step(frameTime);
+      } finally {
+        pressed = undefined;
+      }
+    },
     player: run('sim.p'),
     value: code => JSON.parse(run(`JSON.stringify(${code})`)),
     offer: run('() => fieldOffer'),
@@ -671,6 +679,219 @@ function bossWarning(game, boss) {
   assert.ok(shots.every(s => s.at > game.run('sim.time')), 'A warning precedes its impact');
   return shots;
 }
+
+// These cases use the first Narrows ridge, independently of the game's collision helpers.
+const narrowsWest = { x: 6, z: 0 };
+const narrowsEast = { x: 14, z: 0 };
+const insideFirstRidge = ({ x, z }) => x >= 7 && x <= 12 && Math.abs(z) <= 10;
+
+test('narrows: a surviving boss rounds the ridge and threatens the rig during cleanup', () => {
+  const { game, boss } = isolateBoss(5, { site: 'narrows' }, 'shear');
+  Object.assign(game.player, narrowsWest);
+  Object.assign(boss, narrowsEast, { bossReady: 5 * seconds });
+  game.run(`combat.deployment.remaining = combat.deployment.available = 0;
+    sim.time = ${5 * seconds}; combat.deployment.elapsed = ${seconds};`);
+  game.setView(() => true);
+
+  let roundedEnd = false;
+  const warning = until(game, 25, () => {
+    assert.ok(game.enemies().includes(boss), 'Cleanup cannot retire the hidden boss');
+    assert.equal(game.offer(), null, 'The live boss still blocks the offer');
+    assert.ok(!insideFirstRidge(boss), 'The boss cannot take a shortcut through the ridge');
+    if (boss.x >= 7 && boss.x <= 12 && Math.abs(boss.z) > 10) roundedEnd = true;
+    return boss.x < 7 && game.strikes().find(s => s.owner === boss && s.at > game.run('sim.time'));
+  }, 'The boss must reach the rig’s side and issue a live warning without help from the player');
+  assert.ok(roundedEnd, 'Follow an open route around either end of the ridge');
+  assert.equal(warning.kind, 'shear');
+});
+
+test('narrows: the Shear keeps pursuing when the rig moves into a ridge junction', () => {
+  const { game, boss } = isolateBoss(5, { site: 'narrows', seed: 37 }, 'shear');
+  Object.assign(game.player, { x: -20, z: -17 });
+  Object.assign(boss, { x: -20, z: -10 });
+  game.setView((x, z) => Math.hypot(x - game.player.x, z - game.player.z) < 12);
+  game.run("combatAddEnemy(combat.tuning, 'normal', -20, -9);");
+  game.run('combat.deployment.remaining = combat.deployment.available = 0;');
+
+  const adjoiningRidges = [[-26, -35, -21, -16], [-42, -16, -24, -11]];
+  const clearance = 1.25;
+  const frameTime = 1 / 120;
+  const checkPursuit = () => {
+    assert.ok(game.enemies().includes(boss) && boss.hp > 0, 'The same live boss stays in pursuit');
+    assert.ok(Number.isFinite(boss.x) && Number.isFinite(boss.z));
+    for (const [x1, z1, x2, z2] of adjoiningRidges) {
+      assert.ok(boss.x <= x1 - clearance || boss.x >= x2 + clearance ||
+        boss.z <= z1 - clearance || boss.z >= z2 + clearance,
+      `Boss lost clearance at (${boss.x}, ${boss.z})`);
+    }
+  };
+  for (const [direction, frames, dash] of [
+    ['left', 140, true], ['down', 75], ['left', 100], ['up', 43],
+  ]) {
+    game.hold(direction);
+    for (let frame = 0; frame < frames; frame++) {
+      game.step(frameTime, dash && frame === 0 ? 'action' : undefined);
+      checkPursuit();
+    }
+  }
+
+  // The rig fits here even though its position falls within boss clearance of both ridges.
+  assert.ok(Math.abs(game.player.x + 23.5) < .1 && Math.abs(game.player.z + 15.1333) < .1,
+    'The input sequence must actually bring the rig into the junction');
+  game.hold(undefined);
+  const stoppedAt = game.run('sim.time');
+  const canSeeRig = game.run('boss => canyonHit(boss.x, boss.z, sim.p.x, sim.p.z) === 1');
+  let warning;
+  for (let frame = 0; frame < 15 / frameTime && !warning; frame++) {
+    game.step(frameTime);
+    checkPursuit();
+    if (canSeeRig(boss)) {
+      warning = game.strikes().find(s => s.owner === boss && s.kind === 'shear' && s.start >= stoppedAt);
+    }
+  }
+  assert.ok(warning, 'Once the rig stops, the boss reaches attacking line of sight and warns');
+});
+
+function resolveWarnedOrdnance(game, inspect = () => {}) {
+  const tick = game.run('() => { sim.time += dt; combatStepOrdnance(dt); }');
+  for (let frame = 0; frame < 4 / dt; frame++) {
+    if (!game.strikes().length) return;
+    tick();
+    inspect();
+  }
+  assert.equal(game.strikes().length, 0, 'The staged warnings must reach resolution');
+}
+
+test('narrows: the Cathedral beam hits on open ground but not through the ridge', () => {
+  for (const blocked of [false, true]) {
+    const { game, boss } = isolateBoss(45, { site: 'narrows' }, 'cathedral');
+    Object.assign(game.player, blocked ? narrowsWest : { x: 4, z: 0 }, { inv: 0 });
+    Object.assign(boss, blocked ? narrowsEast : { x: 0, z: 0 }, { bossCycle: 1 });
+    const hull = game.player.hp;
+    game.run('boss => combatBossTell(boss)')(boss);
+    if (!blocked) assert.ok(game.strikes().some(s => s.kind === 'nave-beam' && s.at > game.run('sim.time')));
+    assert.equal(game.player.hp, hull, 'The beam warns before it damages hull');
+    resolveWarnedOrdnance(game);
+    assert.equal(game.player.hp, blocked ? hull : hull - 1,
+      blocked ? 'The ridge shields the rig from the direct beam' : 'An exposed rig is still vulnerable');
+  }
+});
+
+test('narrows: a Locomotive ride does not carry the boss or its hitbox through the ridge', () => {
+  for (const blocked of [false, true]) {
+    const { game, boss } = isolateBoss(25, { site: 'narrows' }, 'locomotive');
+    Object.assign(game.player, blocked ? narrowsWest : { x: 3, z: 0 }, { inv: 0 });
+    Object.assign(boss, blocked ? narrowsEast : { x: 0, z: 0 }, { bossCycle: 0 });
+    const hull = game.player.hp;
+    game.run('boss => combatBossTell(boss)')(boss);
+    if (!blocked) assert.ok(game.strikes().some(s => s.kind === 'charge-track' && s.at > game.run('sim.time')));
+    resolveWarnedOrdnance(game, () => {
+      if (!blocked) return;
+      assert.ok(!insideFirstRidge(boss) && boss.x > 12,
+        'Resolving a charge cannot put the boss inside or beyond the intervening rock');
+    });
+    assert.equal(game.player.hp, blocked ? hull : hull - 1,
+      blocked ? 'Rock stops the charge hitbox' : 'A warned charge still hits an exposed rig');
+  }
+});
+
+test('narrows: the Architect places its barricades on open ground', () => {
+  const { game, boss } = isolateBoss(25, { site: 'narrows' }, 'architect');
+  Object.assign(game.player, { x: 5, z: 0 });
+  Object.assign(boss, { x: 0, z: 0, bossCycle: 0 });
+  game.run('boss => combatBossTell(boss)')(boss);
+  const walls = game.enemies().filter(e => e.bossOwner === boss && e.bossAux === 'barricade');
+  assert.ok(walls.length > 0, 'The Architect can still deploy support in the open approach');
+  for (const wall of walls) {
+    assert.ok(!insideFirstRidge(wall), `Barricade placed in rock at (${wall.x}, ${wall.z})`);
+  }
+});
+
+test('narrows: a Teleporting elite warns and lands on open ground near the ridge', () => {
+  const game = harness({ site: 'narrows' });
+  game.goTo(8);
+  game.run('combat.spawn = Infinity;');
+  Object.assign(game.player, { x: 5, z: 0 });
+  const elite = game.run("combatAddEnemy(combat.tuning, 'normal', 2, -5, false, 0, 0, ['teleporting'])");
+  game.step();
+  const marker = game.strikes().find(s => s.kind === 'elite-blink' && s.owner === elite);
+  assert.ok(marker && marker.at > game.run('sim.time'), 'The elite still has a viable warned blink');
+  assert.ok(!insideFirstRidge(marker), `Blink aimed into rock at (${marker.x}, ${marker.z})`);
+  until(game, 2, () => !game.strikes().includes(marker), 'The warned blink must resolve');
+  assert.ok(!insideFirstRidge(elite), 'The teleport cannot put the elite in rock');
+  assert.deepEqual([elite.x, elite.z], [marker.x, marker.z], 'The elite lands at the warned destination');
+});
+
+test('narrows: both overtime bosses enter on open ground near the ridge end', () => {
+  const game = harness({ site: 'narrows' });
+  game.goTo(100);
+  scheduleBosses(game, 100, ['shear', 'flywheel']);
+  Object.assign(game.player, { x: 10, z: 13 });
+  game.setView((x, z) => Math.hypot(x - game.player.x, z - game.player.z) < 12);
+  const entered = new Map();
+  until(game, 10, () => {
+    for (const boss of game.enemies().filter(isBoss)) {
+      if (entered.has(boss.bossId)) continue;
+      assert.ok(!insideFirstRidge(boss), `${boss.bossId} entered in rock at (${boss.x}, ${boss.z})`);
+      entered.set(boss.bossId, boss);
+    }
+    return entered.size === 2;
+  }, 'Rejecting blocked entries must not discard either boss');
+  assert.deepEqual([...entered.keys()].sort(), ['flywheel', 'shear']);
+});
+
+test('narrows: a lofted Director shell can still warn and hit across the ridge', () => {
+  const { game, boss } = isolateBoss(45, { site: 'narrows' }, 'director');
+  Object.assign(game.player, narrowsWest, { inv: 0 });
+  Object.assign(boss, narrowsEast, { bossReady: 0 });
+  const hull = game.player.hp;
+  game.setView(() => false);
+  game.step();
+  assert.ok(!game.strikes().some(s => s.owner === boss), 'The lofted attack still needs the boss on camera');
+
+  Object.assign(boss, narrowsEast);
+  game.setView((x, z) => Math.hypot(x - game.player.x, z - game.player.z) < 12);
+  game.step();
+  const shell = game.strikes().find(s => s.kind === 'directive-shell' && s.owner === boss &&
+    s.x === game.player.x && s.z === game.player.z);
+  assert.ok(shell && shell.at > game.run('sim.time'), 'Rock does not block a lofted shell warning');
+  assert.equal(game.player.hp, hull, 'The indirect attack still warns before damaging hull');
+  resolveWarnedOrdnance(game);
+  assert.equal(game.player.hp, hull - 1, 'The lofted shell still hits the warned position');
+});
+
+test('narrows: Event Horizon keeps warning and drifting on the rig’s side of the ridge', () => {
+  const { game, boss } = isolateBoss(45, { site: 'narrows' }, 'event-horizon');
+  const rig = { x: 5.5, z: 0 };
+  Object.assign(game.player, rig, { inv: 0 });
+  Object.assign(boss, { x: 5.5, z: -4 });
+  game.setView((x, z) => Math.hypot(x - game.player.x, z - game.player.z) < 12);
+
+  const hull = game.player.hp;
+  const seen = new Set();
+  until(game, 12, () => {
+    // Keep posing the same target to each cycle, even after the singularity pulls.
+    Object.assign(game.player, rig);
+    const live = game.strikes();
+    for (const strike of live) {
+      if (strike.owner !== boss || strike.kind !== 'singularity' || seen.has(strike)) continue;
+      const { x, z, endX, endZ, start, at, travel } = strike;
+      assert.equal(strike.shape, 'drift');
+      assert.ok(at > game.run('sim.time') && Math.abs(at - start - 1.16) < 1e-8,
+        'Each cycle gives the full warning before the singularity becomes active');
+      const distance = Math.hypot(endX - x, endZ - z);
+      assert.ok(travel > 0 && Number.isFinite(distance) && distance > .5, 'The warned singularity must drift');
+      for (let i = 0; i <= 20; i++) {
+        const point = { x: x + (endX - x) * i / 20, z: z + (endZ - z) * i / 20 };
+        assert.ok(!insideFirstRidge(point), 'The warned drift stays out of the ridge from start to end');
+      }
+      seen.add(strike);
+    }
+    return [...seen].filter(strike => !live.includes(strike)).length >= 2;
+  }, 'The exposed boss must warn and resolve more than one singularity near the ridge');
+  assert.ok(game.player.hp < hull && [...seen].some(strike => strike.hit),
+    'An active singularity can hit the rig at its original position');
+});
 
 function assertLockedStrip(game, shot, target) {
   assert.equal(shot.shape, 'strip');
