@@ -17,12 +17,14 @@ function enemy(x, z, options = {}) {
   };
 }
 
-function fire(mode, enemies, { weapon = 'rail', angle = 0, dashAngle = null, cryo = false, coveredPool = null } = {}) {
+function fire(mode, enemies, {
+  weapon = 'rail', angle = 0, dashAngle = null, cryo = false, coveredPool = null, activeProtocol = 'none',
+} = {}) {
   const beams = [];
   const shardTargets = [];
   const context = vm.createContext({
     score: 0, shake: 0, kit: weapon === 'gravity' ? 0 : weapon === 'bank' ? 2 : 1,
-    enemies, angle, dashAngle, weapon, coveredPool,
+    enemies, angle, dashAngle, weapon, coveredPool, activeProtocol,
     targetingMode: () => mode,
     payloadMode: () => cryo ? 'cryo' : 'pool',
     reactionMode: () => 'blast',
@@ -99,6 +101,23 @@ test('Threat Assessment keeps a charging or winding-up charger ahead of a nearer
     ];
     assertRailDirection(fire('threat', enemies), 0, 1);
   }
+});
+
+test('Priority Survey overrides fitted targeting and picks the nearest enemy in the highest priority group', () => {
+  const formation = () => [
+    enemy(2, 0, { hp: 1 }),
+    enemy(0, -3, { mutations: ['armored'] }),
+    enemy(-4, 0, { kind: 'shepherd' }),
+    enemy(0, 6, { bossAux: 'turret' }),
+    enemy(-8, 0, { bossAux: 'pylon' }),
+  ];
+  assertRailDirection(fire('weakest', formation()), 1, 0);
+
+  const survey = { activeProtocol: 'surveyor' };
+  assertRailDirection(fire('weakest', formation(), survey), 0, 1);
+  assertRailDirection(fire('weakest', formation().slice(0, 3), survey), -1, 0);
+  assertRailDirection(fire('weakest', formation().slice(0, 2), survey), 0, -1);
+  assertRailDirection(fire('weakest', formation().slice(0, 1), survey), 1, 0);
 });
 
 test('rear aims behind the last movement direction even when an enemy in front is nearer', () => {

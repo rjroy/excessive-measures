@@ -42,6 +42,7 @@ function harness({ site = 'range', store = new Map(), fixedSeed = false, seed = 
     querySelector() { return this; },
   });
   let onscreen = (x, z) => Math.hypot(x, z) < 12;
+  let held;
   let pendingReceipt;
   const context = vm.createContext({
     NAME: 'excessive-measures', score: 0, shake: 0, state: 'playing', dt,
@@ -55,7 +56,7 @@ function harness({ site = 'range', store = new Map(), fixedSeed = false, seed = 
       return elements.get(id);
     },
     flatsSpawnView: () => onscreen,
-    isHeld: () => false,
+    isHeld: action => action === held,
     wasPressed: () => false,
     fx() {},
     sound() {},
@@ -91,6 +92,7 @@ function harness({ site = 'range', store = new Map(), fixedSeed = false, seed = 
     deaths: run('() => combatDeaths()'),
     strikes: run('() => sim.strikes'),
     receipt: () => pendingReceipt,
+    hold(direction) { held = direction; },
     setView(view) { onscreen = view; },
     reset() { reset(site, seed); },
     goTo(wave) {
@@ -128,6 +130,67 @@ function openingBoss(game, wave, maxSeconds = 8) {
     return bosses[0];
   }, `Wave ${wave} must introduce its boss in the opening seconds`);
 }
+
+const originalBoss = { 5: 'shear', 10: 'flywheel', 15: 'collector' };
+function scheduleBosses(game, wave, ids) {
+  game.run('(slot, ids) => { combat.bossSchedule[slot] = [...ids]; }')(wave / 5 - 1, ids);
+}
+
+function bossPlan(game, wave) {
+  return game.run('wave => Array.from(combatBossesForWave(wave - 1), boss => boss.id).join(",")')(wave)
+    .split(',').filter(Boolean);
+}
+
+test('the seeded boss schedule exhausts each tier, reserves Wave 60 for the Board, and cycles unordered pairs', () => {
+  const game = harness({ seed: 37 });
+  const catalog = game.value('combatBosses.map(({ id, tier }) => [id, tier])');
+  const tiers = new Map(catalog);
+  const regular = new Set(catalog.filter(([, tier]) => tier < 4).map(([id]) => id));
+  assert.equal(tiers.size, 19, 'Every boss profile has its own ID');
+  assert.equal(tiers.get('board'), 4);
+  for (const tier of [1, 2, 3]) assert.equal(catalog.filter(([, value]) => value === tier).length, 6);
+  for (const id of Object.values(originalBoss)) assert.equal(tiers.get(id), 1);
+
+  function sample(run) {
+    const singles = [];
+    for (let wave = 1; wave < 100; wave++) {
+      const ids = bossPlan(run, wave);
+      if (wave % 5 !== 0) {
+        assert.deepEqual(ids, []);
+        continue;
+      }
+      assert.equal(ids.length, 1, `Wave ${wave} is a single-boss encounter`);
+      const [id] = ids;
+      if (wave <= 55) {
+        const tier = wave <= 20 ? 1 : wave <= 40 ? 2 : 3;
+        assert.equal(tiers.get(id), tier, `Wave ${wave} draws from tier ${tier}`);
+      } else if (wave === 60) assert.equal(id, 'board');
+      else assert.ok(regular.has(id), 'The remaining encounters use regular bosses');
+      assert.equal(run.run('wave => combatBossForWave(wave - 1)?.id')(wave), id);
+      singles.push(id);
+    }
+    assert.equal(new Set(singles).size, 19, 'All regular bosses appear once before dual overtime');
+
+    const pairCount = regular.size * (regular.size - 1) / 2;
+    const pairs = [];
+    for (let i = 0; i < 2 * pairCount; i++) {
+      const wave = 100 + i * 5;
+      const ids = bossPlan(run, wave);
+      assert.ok(ids.length === 2 && ids[0] !== ids[1] && ids.every(id => regular.has(id)),
+        `Wave ${wave} must use two different regular bosses`);
+      pairs.push(ids.sort().join(','));
+    }
+    assert.equal(new Set(pairs.slice(0, pairCount)).size, 153);
+    assert.equal(new Set(pairs.slice(pairCount)).size, 153);
+    assert.notDeepEqual(pairs.slice(0, pairCount), pairs.slice(pairCount), 'Shuffle the next cycle instead of replaying it');
+    assert.notEqual(pairs[pairCount - 1], pairs[pairCount], 'Do not repeat the same unordered pair at a shuffle boundary');
+    return { singles, pairs };
+  }
+  const first = sample(game);
+  game.reset();
+  assert.deepEqual(sample(game), first, 'Retry with the same seed repeats the schedule');
+  assert.notDeepEqual(sample(harness({ seed: 91 })).singles, first.singles, 'A different seed changes the draft');
+});
 
 const early = [
   { charger: .10, chargerHP: 2.65, speed: 3.05, roster: 0 },
@@ -189,7 +252,7 @@ for (const site of sites) {
     assert.deepEqual([...found].sort(), [...mutationIds].sort());
   });
 
-  test(`${site}: named bosses rotate on 5/10/15 and appear once per milestone`, () => {
+  test(`${site}: the scheduled named boss appears once per early milestone`, () => {
     const game = harness({ site });
     const entered = [];
     for (let wave = 1; wave <= 20; wave++) {
@@ -203,6 +266,7 @@ for (const site of sites) {
         continue;
       }
       const boss = openingBoss(game, wave);
+      assert.deepEqual(bossPlan(game, wave), [boss.bossId]);
       assert.ok(boss.bossName?.trim(), 'A boss has a visible name, not just an enemy kind');
       assert.equal(mutationsOf(boss).length, 0);
       assert.ok(Number.isSafeInteger(boss.threat) && boss.threat > 0, 'A boss carries its paid deployment charge');
@@ -219,9 +283,8 @@ for (const site of sites) {
         game.replace([boss]);
       }
     }
-    assert.equal(new Set(entered.slice(0, 3).map(([id]) => id)).size, 3);
-    assert.equal(new Set(entered.slice(0, 3).map(([, name]) => name)).size, 3);
-    assert.deepEqual(entered[3], entered[0]);
+    assert.equal(new Set(entered.map(([id]) => id)).size, 4);
+    assert.equal(new Set(entered.map(([, name]) => name)).size, 4);
   });
 
   test(`${site}: the boss charge and early escorts draw from one smaller escort budget`, () => {
@@ -239,18 +302,19 @@ for (const site of sites) {
       'The boss is charged once and escort spending uses the same finite budget');
   });
 
-  test(`${site}: Wave 100 and 200 bosses deploy only a small opening escort force`, () => {
+  test(`${site}: Wave 100 and 200 spend both boss charges and deploy only a small opening escort force`, () => {
     function opening(wave) {
       const game = harness({ site });
       game.run(`combatStartWave(${wave - 1}); sim.p.inv = Infinity;`);
       const total = game.run('combat.deployment.total');
-      let boss, escortThreat = 0;
+      const bosses = new Map();
+      let escortThreat = 0;
       for (let frame = 0; frame < Math.round(15 / dt); frame++) {
         game.step();
         for (const enemy of game.enemies()) {
           if (isBoss(enemy)) {
-            boss ??= enemy;
-            assert.equal(enemy, boss, `Wave ${wave} cannot deploy another boss`);
+            if (!bosses.has(enemy.bossId)) bosses.set(enemy.bossId, enemy);
+            assert.equal(enemy, bosses.get(enemy.bossId), `Wave ${wave} cannot redeploy a boss`);
             continue;
           }
           escortThreat += enemy.threat;
@@ -258,15 +322,19 @@ for (const site of sites) {
         }
         game.deaths();
       }
-      assert.ok(boss?.hp > 0 && escortThreat > 0, `Wave ${wave} deploys one live boss with paid escorts`);
+      assert.equal(bosses.size, wave < 100 ? 1 : 2);
+      assert.ok([...bosses.values()].every(boss => boss.hp > 0) && escortThreat > 0,
+        `Wave ${wave} deploys its live bosses with paid escorts`);
       assert.equal(game.run('combat.deployment.remaining'), 0,
         `Wave ${wave} exhausts its escort budget in the first 15 seconds`);
-      assert.equal(boss.threat + escortThreat, total, `Wave ${wave} charges only the boss and successfully deployed escorts`);
+      const bossThreat = [...bosses.values()].reduce((sum, boss) => sum + boss.threat, 0);
+      assert.equal(bossThreat + escortThreat, total, `Wave ${wave} charges only the bosses and successfully deployed escorts`);
 
       for (let frame = 0; frame < Math.round(15 / dt); frame++) {
         game.step();
         const enemies = game.enemies();
-        assert.ok(enemies.length === 1 && enemies[0] === boss, `Wave ${wave} has no late escort trickle`);
+        assert.ok(enemies.length === bosses.size && enemies.every(e => bosses.get(e.bossId) === e),
+          `Wave ${wave} has no late escort trickle`);
       }
       assert.equal(game.offer(), null, 'The live boss still blocks the offer');
       return { total, escortThreat };
@@ -380,10 +448,76 @@ test('an occupied hostile warning slot does not silently discard an Explosive de
   assert.equal(game.player.hp, hull - 1);
 });
 
-function isolateBoss(wave, options) {
+for (const site of sites) {
+  test(`${site}: both overtime bosses survive cap pressure and must die before extraction`, async () => {
+    const game = harness({ site });
+    game.goTo(100);
+    scheduleBosses(game, 100, ['shear', 'flywheel']);
+    const pair = until(game, 8, () => {
+      const live = Array.from(game.enemies()).filter(isBoss);
+      assert.ok(live.length <= 2);
+      return live.length === 2 && live;
+    }, 'Deploy both regular bosses into the same encounter');
+    assert.deepEqual(pair.map(e => e.bossId).sort(), ['flywheel', 'shear']);
+
+    game.replace(pair);
+    game.setView(() => false);
+    game.run(`for (let i = 2; i < ${cap}; i++) {
+      combatAddEnemy(combat.tuning, 'normal', 13 + i % 3, i % 13 - 6);
+    }`);
+    if (site === 'flats') pair.forEach((e, i) => { e.x = 280 + i * 20; });
+    for (let frame = 0; frame < Math.round(3 / dt); frame++) {
+      game.step();
+      assert.ok(game.enemies().length <= cap);
+      assert.ok(pair.every(e => game.enemies().includes(e)), 'Neither boss can be retired to make room');
+      assert.equal(game.enemies().filter(isBoss).length, 2);
+    }
+    assert.equal(game.run('score'), 0);
+
+    const [first, second] = pair;
+    game.replace(pair);
+    game.run(`combat.deployment.remaining = combat.deployment.available = 0;
+      combat.deployment.elapsed = 60 - dt / 2;
+      sim.time = 100 * ${seconds} - dt / 2;
+      sim.strikes.length = 0;`);
+    const warn = game.run("e => combatHostileTell(e.bossId, 0, 0, 2, 10, e)");
+    const firstWarning = warn(first), secondWarning = warn(second);
+    game.step();
+    assert.ok(game.enemies().includes(first) && game.enemies().includes(second));
+    assert.equal(game.offer(), null, 'Time cannot clear a dual encounter');
+
+    assert.equal(game.damage(first, first.hp * 1000), true);
+    game.deaths();
+    assert.ok(!game.strikes().includes(firstWarning), 'Cancel the defeated boss’s own warning');
+    assert.ok(game.strikes().includes(secondWarning), 'Do not cancel the surviving boss’s warning');
+    assert.equal(game.run('score'), 1);
+    assert.deepEqual(game.value('[...combat.bossFiles]'), [first.bossId]);
+    for (let frame = 0; frame < Math.round(3 / dt); frame++) game.step();
+    assert.ok(game.enemies().includes(second) && !game.enemies().includes(first));
+    assert.equal(game.offer(), null);
+    assert.equal(game.resolve('extract'), false);
+
+    assert.equal(game.damage(second, second.hp * 1000), true);
+    game.deaths();
+    game.deaths();
+    assert.ok(!game.strikes().includes(secondWarning));
+    assert.equal(game.run('score'), 2, 'Each boss is credited once');
+    const offer = until(game, 5, () => game.offer(), 'Clearing both bosses opens the usual field offer');
+    assert.equal(offer.wave, 100);
+    assert.equal(offer.canExtract, true);
+    assert.equal(game.resolve('extract'), true);
+    await game.receipt();
+    assert.equal(wallet(game), game.run('100 * PART_ECONOMY.wave + PART_ECONOMY.extraction') + 30);
+    assert.deepEqual(game.value('[...newlyUnlocked].sort()'), ['flywheel', 'shear']);
+  });
+}
+
+function isolateBoss(wave, options, id = originalBoss[wave]) {
   const game = harness(options);
   game.goTo(wave);
+  if (id) scheduleBosses(game, wave, [id]);
   const boss = openingBoss(game, wave);
+  if (id) assert.equal(boss.bossId, id, 'Deploy the test-owned boss through actual combat');
   game.replace([boss]);
   game.run('sim.strikes.length = 0; combat.spawn = Infinity;');
   return { game, boss };
@@ -399,6 +533,238 @@ function bossWarning(game, boss) {
   assert.ok(shots.every(s => s.at > game.run('sim.time')), 'A warning precedes its impact');
   return shots;
 }
+
+function assertLockedStrip(game, shot, target) {
+  assert.equal(shot.shape, 'strip');
+  const c = Math.cos(shot.angle), s = Math.sin(shot.angle);
+  const dx = target.x - shot.x, dz = target.z - shot.z;
+  assert.ok(Math.abs(dx * c + dz * s) <= shot.length, 'The warned strip reaches the locked target');
+  assert.ok(Math.abs(dz * c - dx * s) < shot.r / 4, 'The warned centerline aims at the locked target');
+
+  const bounds = game.value('sim.site');
+  const away = [1, -1].map(sign => ({
+    x: target.x - sign * s * (shot.r * 2 + .25),
+    z: target.z + sign * c * (shot.r * 2 + .25),
+  })).find(({ x, z }) => Math.abs(x) <= bounds.halfX && Math.abs(z) <= bounds.halfZ);
+  assert.ok(away, 'There is a reachable step out of the warned strip');
+  const impact = game.run(`(shot, point) => {
+    sim.strikes.splice(0, sim.strikes.length, { ...shot });
+    Object.assign(sim.p, point, { hp: fieldHull, inv: 0 });
+    sim.time = shot.at - dt;
+    combatStepOrdnance(dt);
+    const stillWarned = sim.p.hp === fieldHull;
+    sim.time = shot.at;
+    combatStepOrdnance(dt);
+    return [stillWarned, sim.p.hp < fieldHull];
+  }`);
+  assert.deepEqual(Array.from(impact(shot, target)), [true, true], 'The locked lane hurts if you stay, but not before its tell resolves');
+  assert.deepEqual(Array.from(impact(shot, away)), [true, false], 'Stepping out of the same warned lane avoids the hit');
+}
+
+test('each Hydra head locks its link onto the rig from its own position', () => {
+  const { game, boss } = isolateBoss(45, { site: 'range' }, 'hydra');
+  Object.assign(boss, { x: -6, z: 0 });
+  game.run('boss => combatBossTell(boss)')(boss);
+  const links = game.strikes().filter(s => s.kind === 'hydra-link');
+  assert.equal(links.length, 2);
+  assert.equal(new Set(links.map(s => s.source)).size, 2);
+  for (const link of links) assertLockedStrip(game, link, { x: 0, z: 0 });
+});
+
+test('a Cathedral turret aims its own warning at the rig instead of along the boss axis', () => {
+  const { game, boss } = isolateBoss(45, { site: 'range' }, 'cathedral');
+  Object.assign(boss, { x: -6, z: 0 });
+  game.run('boss => combatBossTell(boss)')(boss);
+  const turrets = game.enemies().filter(e => e.bossAux === 'turret');
+  assert.ok(turrets.length > 0);
+  for (const turret of turrets) {
+    const shot = game.run(`unit => {
+      sim.strikes.length = 0;
+      Object.assign(sim.p, { x: 0, z: 0 });
+      unit.auxReady = combat.bossAttackAt = sim.time;
+      combatBossAuxStep(unit, Math.hypot(unit.x, unit.z));
+      return sim.strikes.find(s => s.kind === 'turret-shot' && s.source === unit);
+    }`)(turret);
+    assert.ok(shot, 'The in-range off-axis turret schedules a locked shot');
+    assertLockedStrip(game, shot, { x: 0, z: 0 });
+  }
+});
+
+test('the Cathedral warns a damaging beam into a Flats corner from an exterior approach', () => {
+  const { game, boss } = isolateBoss(45, { site: 'flats' }, 'cathedral');
+  const { halfX, halfZ } = game.value('sim.site');
+  Object.assign(game.player, { x: halfX, z: halfZ });
+  Object.assign(boss, { x: halfX + 4, z: halfZ - 4, bossCycle: 0 });
+  game.run('boss => combatBossTell(boss)')(boss);
+  const beam = game.strikes().find(s => s.kind === 'nave-beam' && s.owner === boss);
+  assert.ok(beam?.shape === 'strip' && beam.length > .5 && beam.r > 0,
+    'Keep a nondegenerate warning when the exterior aim line meets only the corner');
+  assert.ok(beam.at > game.run('sim.time'), 'The corner attack must still telegraph');
+  const hull = game.player.hp;
+  game.run(`beam => {
+    sim.strikes.splice(0, sim.strikes.length, beam);
+    sim.p.inv = 0;
+    sim.time = beam.at;
+    combatStepOrdnance(dt);
+  }`)(beam);
+  assert.ok(game.player.hp < hull, 'The warned beam reaches a rig that stays in the corner');
+});
+
+test('diagonal warnings still reach a rig against the Range boundary', () => {
+  for (const [wave, id, bossZ, kind] of [
+    [25, 'architect', -4, 'crush'],
+    [60, 'board', -1, 'board-emergency'],
+  ]) {
+    const { game, boss } = isolateBoss(wave, { site: 'range' }, id);
+    const target = { x: game.run('sim.site.halfX'), z: 0 };
+    Object.assign(game.player, target);
+    Object.assign(boss, { x: target.x - 4, z: bossZ });
+    if (id === 'board') {
+      boss.hp = boss.maxHP * .19;
+      game.run('boss => combatBoardPhase(boss)')(boss);
+      assert.equal(boss.bossPhase, 5);
+    }
+    game.run('boss => combatBossTell(boss)')(boss);
+    const center = game.strikes().find(s => s.kind === kind && s.shape === 'strip');
+    assert.ok(center, `${id} schedules a diagonal cut`);
+    assertLockedStrip(game, center, target);
+  }
+});
+
+test('the visible Board opens Emergency against a midrange Flats kite', () => {
+  const { game, boss } = isolateBoss(60, { site: 'flats' }, 'board');
+  Object.assign(boss, { x: -16, z: 0, hp: boss.maxHP * .19 });
+  const visible = (x, z) => Math.hypot(x - game.player.x, z - game.player.z) <= 22;
+  visible.bossVisible = visible;
+  game.setView(visible);
+
+  const warning = until(game, 2, () => {
+    const distance = Math.hypot(boss.x - game.player.x, boss.z - game.player.z);
+    assert.ok(distance >= 14 && distance <= 17 && visible(boss.x, boss.z),
+      'Keep the Board visibly at midrange, outside its usual close-range initiation distance');
+    game.hold(distance < 15.5 ? 'right' : undefined);
+    return game.strikes().find(s => s.owner === boss && s.kind === 'board-emergency' && s.shape === 'strip');
+  }, 'The exposed Board must issue a telegraphed opening within two seconds of entering Emergency');
+  game.hold(undefined);
+  assert.equal(boss.bossPhase, 5);
+  assert.ok(warning.at > game.run('sim.time'), 'The opening still gives the rig a warning');
+  assertLockedStrip(game, warning, { x: game.player.x, z: game.player.z });
+});
+
+test('the Locomotive does not deal untelegraphed body contact during a charge', () => {
+  const { game, boss } = isolateBoss(25, { site: 'range' }, 'locomotive');
+  Object.assign(boss, { x: -6, z: 0 });
+  game.player.inv = 0;
+  let hull = game.player.hp;
+  game.run('boss => combatBossTell(boss)')(boss);
+  const tracks = game.strikes().filter(s => s.kind === 'charge-track');
+  const [track] = tracks;
+  assert.ok(track && track.at > game.run('sim.time'));
+
+  game.hold('down');
+  for (let frame = 0; frame < 9; frame++) game.step();
+  game.hold(undefined);
+  assert.ok(game.player.z > 0, 'Walk sideways after the charge has locked');
+  const end = track.at + track.travel;
+  until(game, 5, () => {
+    const now = game.run('sim.time');
+    if (game.player.hp < hull) {
+      assert.ok(tracks.some(lane => {
+        const dx = game.player.x - lane.x, dz = game.player.z - lane.z;
+        const c = Math.cos(lane.angle), s = Math.sin(lane.angle);
+        return now >= lane.at && now <= lane.at + lane.travel + dt &&
+          Math.abs(dx * c + dz * s) <= lane.length && Math.abs(dz * c - dx * s) <= lane.r;
+      }), 'Only an active, advertised charge hitbox may damage the rig during this pass');
+      hull = game.player.hp;
+    }
+    return now >= end;
+  }, 'The Locomotive must finish its first charge pass');
+});
+
+function warnedChargePair(game, boss) {
+  game.run('boss => combatBossTell(boss)')(boss);
+  const tracks = Array.from(game.strikes()).filter(s => s.kind === 'charge-track' && s.owner === boss)
+    .sort((a, b) => a.at - b.at);
+  assert.equal(tracks.length, 2, 'Clipping the outward leg cannot discard its return leg');
+  const endpoint = (track, sign) => ({
+    x: track.x + sign * Math.cos(track.angle) * track.length,
+    z: track.z + sign * Math.sin(track.angle) * track.length,
+  });
+  for (const track of tracks) {
+    assert.ok(track.shape === 'strip' && track.length > .5 && track.r > 0 && track.travel > 0,
+      'Each warning must describe a real, damaging travel lane');
+    assert.ok(track.at > game.run('sim.time'), 'Warn the rig before either charge');
+  }
+  const [outbound, inbound] = tracks;
+  assert.ok(inbound.at >= outbound.at + outbound.travel - 1e-8);
+  const stop = endpoint(outbound, 1), resume = endpoint(inbound, -1);
+  assert.ok(Math.hypot(stop.x - resume.x, stop.z - resume.z) < 1e-6,
+    'The return must start at the warned end of the outward leg');
+  return tracks.map(track => [endpoint(track, -1), endpoint(track, 1)]);
+}
+
+test('a first-cycle Locomotive near the Range wall warns two contiguous charge tracks', () => {
+  const { game, boss } = isolateBoss(25, { site: 'range' }, 'locomotive');
+  const { halfX, halfZ } = game.value('sim.site');
+  Object.assign(game.player, { x: halfX, z: 0 });
+  Object.assign(boss, { x: halfX - .3, z: -6, bossCycle: 0 });
+  for (const { x, z } of warnedChargePair(game, boss).flat()) {
+    assert.ok(Math.abs(x) <= halfX + 1e-6 && Math.abs(z) <= halfZ + 1e-6,
+      'A Range charge centerline must stay in the arena');
+  }
+});
+
+test('the Locomotive warns a contiguous inward return from a tangent Flats corner approach', () => {
+  for (const bossCycle of [0, 1]) {
+    const { game, boss } = isolateBoss(25, { site: 'flats' }, 'locomotive');
+    const { halfX, halfZ } = game.value('sim.site');
+    Object.assign(game.player, { x: halfX, z: halfZ });
+    Object.assign(boss, { x: halfX + 4, z: halfZ - 4, bossCycle });
+    const [, [, destination]] = warnedChargePair(game, boss);
+    const { x, z } = destination;
+    assert.ok(Math.abs(x) <= halfX + 1e-6 && Math.abs(z) <= halfZ + 1e-6,
+      'The warning must direct the return into the playable field');
+    assert.ok(halfX - x > .25 || halfZ - z > .25,
+      'The return must end meaningfully inward from the corner');
+  }
+});
+
+test('an inbound Locomotive begins its charge beyond the Flats player wall without snapping', () => {
+  const { game, boss } = isolateBoss(25, { site: 'flats' }, 'locomotive');
+  const wall = game.run('sim.site.halfX');
+  Object.assign(game.player, { x: wall - 1, z: 0 });
+  Object.assign(boss, { x: wall + 4, z: 0 });
+  game.run('boss => combatBossTell(boss)')(boss);
+  const track = game.strikes().find(s => s.kind === 'charge-track');
+  assert.ok(track && track.travel > dt);
+  until(game, 5, () => game.run('sim.time') >= track.at, 'Resolve the start of the inbound charge');
+  assert.ok(boss.x > wall, 'A charge starting beyond the player wall cannot snap its boss onto that wall');
+  assert.ok(boss.x <= wall + 4 + .25, 'Start at the warned origin before traveling inward');
+});
+
+test('Fusion with Electrical Charge damages a Switchboard pylon without moving its live arc source', () => {
+  const { game, boss } = isolateBoss(25, { site: 'range' }, 'switchboard');
+  Object.assign(boss, { x: -6, z: 0 });
+  game.run("activeProtocol = 'fusion';");
+  game.run('boss => combatBossTell(boss)')(boss);
+  const arcs = game.strikes().filter(s => s.kind === 'pylon-arc' && s.source?.bossAux === 'pylon');
+  const offAxis = unit => unit?.x > 0 && unit?.z > 0;
+  const arc = arcs.find(s => offAxis(s.source) || offAxis(s.target)) ?? arcs[0];
+  assert.ok(arc, 'Spawn a real pylon supporting a telegraphed arc');
+  const pylon = offAxis(arc.target) ? arc.target : arc.source;
+  const at = [pylon.x, pylon.z], hp = pylon.hp;
+  const touch = game.run('enemy => combatChargeHit(sim.p.x, sim.p.z, enemy, 1)');
+  touch(pylon);
+  assert.ok(pylon.hp > 0 && pylon.hp < hp, 'An anchored support stays vulnerable to the attack');
+  assert.deepEqual([pylon.x, pylon.z], at, 'Fusion cannot tug a stationary pylon off its warned arc');
+  game.run('enemy => combatRepel(enemy, sim.p.x, sim.p.z, 1)')(pylon);
+  assert.deepEqual([pylon.x, pylon.z], at, 'Repulsion does not move a stationary pylon either');
+  assert.ok(game.strikes().includes(arc), 'The surviving pylon still supports the same warning');
+
+  const grunt = game.run("combatAddEnemy(combat.tuning, 'normal', 0, 4)");
+  touch(grunt);
+  assert.ok(grunt.hp > 0 && grunt.z < 4, 'Fusion still pulls a movable enemy with the same hit');
+});
 
 test('boss tells create distinct, avoidable player damage footprints', () => {
   // Replay production impact resolution on a grid. This compares actual unsafe
@@ -430,6 +796,55 @@ test('boss tells create distinct, avoidable player damage footprints', () => {
     silhouettes.push(local.join());
   }
   assert.equal(new Set(silhouettes).size, 3, 'The three bosses must not merely rename the same damage footprint');
+});
+
+test('the Board changes its attacks at four hull thresholds and is exposed in its fifth phase', () => {
+  const { game, boss } = isolateBoss(60, { site: 'range' }, 'board');
+  const full = boss.maxHP;
+  const attacks = new Set();
+  let phaseFourDamage;
+  const exhaustedHit = () => {
+    Object.assign(boss, { damageAllowance: 0, damageTime: game.run('sim.time') });
+    const before = boss.hp;
+    assert.equal(game.damage(boss, 1.5), false);
+    return before - boss.hp;
+  };
+  for (let phase = 1; phase <= 5; phase++) {
+    if (phase > 1) {
+      const boundary = full * [0.8, 0.6, 0.4, 0.2][phase - 2];
+      // Start just above the threshold, then cross it with real hits.
+      boss.hp = boundary + full * .01;
+      game.step();
+      assert.equal(boss.bossPhase, phase - 1, 'Do not enter the next phase early');
+      for (let hit = 0; hit < 300 && boss.hp >= boundary; hit++) exhaustedHit();
+      assert.ok(boss.hp < boundary, 'Damage crosses the hull threshold');
+      if (phase === 5) {
+        game.player.hp = game.run('fieldHull');
+        game.player.inv = 0;
+      }
+      game.step();
+    }
+    assert.equal(boss.bossPhase, phase);
+    if (phase === 4) phaseFourDamage = exhaustedHit();
+    if (phase === 5) {
+      assert.ok(game.player.hp > 0 && !game.run('combat.done'), 'Entering the emergency phase is not a forced loss');
+      assert.ok(exhaustedHit() > phaseFourDamage + 1e-8, 'The exposed Board takes more damage from an identical hit');
+    }
+    Object.assign(boss, { x: 6, z: 0 });
+    const warnings = bossWarning(game, boss);
+    attacks.add(JSON.stringify(warnings.map(s => [
+      s.kind, s.r, s.length, s.gap, s.travel, Math.round((s.at - s.start) * 100),
+    ])));
+    const end = Math.max(...warnings.map(s => s.at + (s.travel ?? 0)));
+    until(game, 8, () => game.run('sim.time') >= end + .25,
+      `The Board's phase ${phase} warned attack must reach resolution`);
+    if (phase < 5) game.run('sim.strikes.length = 0;');
+  }
+  assert.equal(attacks.size, 5, 'Each phase brings a distinct attack pattern');
+  assert.ok(game.player.hp > 0 && !game.run('combat.done'), 'The emergency attack is not an automatic wipe');
+  assert.equal(game.damage(boss, boss.hp * 1000), true, 'The exposed final phase is beatable');
+  game.deaths();
+  assert.ok(!game.enemies().includes(boss));
 });
 
 test('sustained close-range damage lets the Collector resolve its attack but can still defeat it', () => {
@@ -562,6 +977,7 @@ test('retry clears a live boss and pending attack, then schedules the same first
   assert.equal(game.strikes().length, 0);
   assert.equal(game.run('score'), 0);
   game.goTo(5);
+  scheduleBosses(game, 5, [boss.bossId]);
   const nextBoss = openingBoss(game, 5);
   assert.equal(nextBoss.bossId, boss.bossId);
   assert.notEqual(nextBoss, boss);
@@ -586,8 +1002,12 @@ function defeatAndLose(game, boss) {
 test('each boss defeat pays once and unlocks exactly its own research file, even on a loss', async () => {
   const store = new Map();
   const discoveries = new Set();
-  for (const wave of [5, 10, 15]) {
-    const { game, boss } = isolateBoss(wave, { store });
+  const first = Object.entries(originalBoss).map(([wave, id]) => [id, Number(wave)]);
+  const others = harness().value(`combatBosses
+    .filter(boss => boss.tier < 4 && !${JSON.stringify(Object.values(originalBoss))}.includes(boss.id))
+    .map(({ id, tier }) => [id, { 1: 5, 2: 25, 3: 45 }[tier]])`);
+  for (const [id, wave] of [...first, ...others]) {
+    const { game, boss } = isolateBoss(wave, { store }, id);
     const previousWallet = wallet(game);
     assert.deepEqual(game.value('newlyUnlocked'), [], 'An encounter alone grants no research');
     defeatAndLose(game, boss);
@@ -615,7 +1035,7 @@ test('each boss defeat pays once and unlocks exactly its own research file, even
     reloaded.run('id => equipResearchProtocol(id)')(file);
     assert.equal(reloaded.run('equippedProtocol'), file, 'The discovery is an equippable protocol');
   }
-  assert.equal(discoveries.size, 3);
+  assert.equal(discoveries.size, 18);
 });
 
 test('seeded boss defeats cannot change career credits or discoveries', async () => {
@@ -626,6 +1046,157 @@ test('seeded boss defeats cannot change career credits or discoveries', async ()
   await game.receipt();
   assert.deepEqual(Array.from(store), snapshot);
   assert.deepEqual(game.value('newlyUnlocked'), []);
+});
+
+function clearBoard(game, boss) {
+  assert.equal(boss.bossId, 'board');
+  game.run('combat.deployment.remaining = combat.deployment.available = 0;');
+  boss.hp = boss.maxHP * .15;
+  game.step();
+  assert.equal(boss.bossPhase, 5);
+  assert.equal(game.damage(boss, boss.hp * 1000), true);
+  game.deaths();
+  game.deaths();
+  const offer = until(game, 5, () => game.offer(), 'Board defeat opens a victory offer after the clear');
+  assert.equal(offer.wave, 60);
+  assert.equal(offer.boardVictory, true);
+  assert.equal(offer.canExtract, true);
+  return offer;
+}
+
+test('Board victory pays 100 once and permanently unlocks Executive Privilege and optional plating', async () => {
+  const store = new Map();
+  const { game, boss } = isolateBoss(60, { store }, 'board');
+  assert.equal(game.run('executiveUnlocked()'), false);
+  game.run('setExecutivePlating(true);');
+  assert.equal(game.run('executivePlating'), false, 'A career cannot equip the chassis before victory');
+  clearBoard(game, boss);
+  assert.equal(game.resolve('extract'), true);
+  await game.receipt();
+
+  const ordinary = game.run('60 * PART_ECONOMY.wave + PART_ECONOMY.extraction');
+  assert.equal(wallet(game), ordinary + 100, 'The Board receives its own bonus, not a regular boss bonus');
+  assert.deepEqual(game.value('newlyUnlocked'), ['executive']);
+  assert.equal(game.run('RESEARCH_FILES.executive.title'), 'Executive Privilege');
+  game.run('finish(true);');
+  await game.receipt();
+  assert.equal(wallet(game), ordinary + 100);
+
+  const reloaded = harness({ store });
+  reloaded.run('syncDisciplines();');
+  assert.equal(reloaded.run('executiveUnlocked()'), true, 'The victory designation and chassis entitlement survive reload');
+  assert.equal(reloaded.run('executivePlating'), false, 'The reward does not automatically change the chassis');
+  reloaded.run('setExecutivePlating(true); equipResearchProtocol("executive");');
+
+  const equipped = harness({ store });
+  equipped.run('syncDisciplines();');
+  assert.equal(equipped.run('equippedProtocol'), 'executive');
+  assert.equal(equipped.run('executivePlating'), true, 'The optional chassis preference survives reload');
+  const seeded = harness({ store, fixedSeed: true });
+  assert.equal(seeded.run('executiveUnlocked()'), false, 'Seeded runs do not import the career victory');
+  assert.equal(seeded.run('executivePlating'), false, 'Seeded runs do not import the career chassis setting');
+  equipped.run('setExecutivePlating(false);');
+  const reverted = harness({ store });
+  reverted.run('syncDisciplines();');
+  assert.equal(reverted.run('executivePlating'), false);
+  assert.equal(reverted.run('executiveUnlocked()'), true, 'Reverting cosmetics does not revoke the victory');
+});
+
+test('a seeded Board victory can continue with an experiment without changing the career', async () => {
+  const store = new Map([['omarchy-game:excessive-measures:procurement', '{"credits":17,"owned":[]}']]);
+  const snapshot = Array.from(store);
+  const { game, boss } = isolateBoss(60, { store, fixedSeed: true }, 'board');
+  const offer = clearBoard(game, boss);
+  const [choice] = offer.choices;
+  assert.ok(choice);
+  assert.equal(game.resolve(0), true, 'Use the usual field selection to continue');
+  assert.equal(game.run('combat.wave + 1'), 61);
+  assert.equal(game.run('state'), 'playing');
+  assert.equal(game.offer(), null);
+  assert.equal(game.run('id => combatModRank(id)')(choice.id), choice.rank);
+
+  game.player.hp = 0;
+  game.step();
+  assert.equal(game.run('state'), 'over');
+  await game.receipt();
+  game.run('setExecutivePlating(true);');
+  assert.equal(game.run('executiveUnlocked()'), false);
+  assert.equal(game.run('executivePlating'), false);
+  assert.deepEqual(game.value('newlyUnlocked'), []);
+  assert.deepEqual(Array.from(store), snapshot, 'Seeded Board victory must not write the career');
+});
+
+test('Final Cut executes a spawned ordinary foe only below 30% hull', () => {
+  const game = harness();
+  game.run("activeProtocol = 'guillotine'; combat.spawn = Infinity;");
+  const spawn = game.run("x => combatAddEnemy(combat.tuning, 'normal', x, 0)");
+  const above = spawn(3), below = spawn(5);
+  assert.equal(game.damage(above, above.hp * .69), false);
+  assert.equal(game.damage(below, below.hp * .71), false);
+  const aboveHP = above.hp;
+
+  until(game, 4, () => !game.enemies().includes(below), 'Final Cut must execute the ordinary foe at 29% hull');
+  assert.ok(game.enemies().includes(above), 'The nearer ordinary foe at 31% hull is not eligible');
+  assert.equal(above.hp, aboveHP, 'Final Cut does not damage an ineligible target');
+  assert.equal(game.run('score'), 1);
+});
+
+test('Executive Privilege absorbs one lethal hit per run, not one per wave', () => {
+  const game = harness();
+  const equip = game.run("() => { activeProtocol = 'executive'; combat.spawn = Infinity; }");
+  const contact = game.run(`() => {
+    const enemy = combatAddEnemy(combat.tuning, 'normal', sim.p.x, sim.p.z);
+    Object.assign(enemy, { phase: 'rest', timer: Infinity });
+    return enemy;
+  }`);
+  const ready = () => until(game, 8, () => game.player.inv === 0, 'Temporary hit protection must wear off');
+  const restored = game.run('Math.min(3, fieldHull)');
+
+  equip();
+  game.player.hp = 2;
+  contact();
+  game.step();
+  assert.equal(game.player.hp, 1, 'A nonlethal hit does not trigger the protocol');
+  game.replace([]);
+  ready();
+
+  const last = contact();
+  game.step();
+  assert.equal(game.player.hp, restored, 'The lethal hit restores three hull, capped at maximum');
+  assert.equal(game.run('combat.done'), false);
+  assert.ok(game.player.inv > 0 && Number.isFinite(game.player.inv));
+  game.step();
+  assert.equal(game.player.hp, restored, 'The immediate follow-up contact is blocked');
+  assert.equal(game.damage(last, 1000), true);
+  game.deaths();
+
+  game.run('combat.deployment.remaining = combat.deployment.available = 0;');
+  const offer = until(game, 5, () => game.offer(), 'Clear Wave 1 using the real field offer');
+  assert.equal(offer.wave, 1);
+  assert.equal(game.resolve('skip'), true);
+  assert.equal(game.run('combat.wave + 1'), 2);
+  game.run('combat.spawn = Infinity;');
+  ready();
+  game.player.hp = 1;
+  contact();
+  game.step();
+  assert.equal(game.player.hp, 0);
+  assert.equal(game.run('state'), 'over', 'A wave transition does not refresh the save');
+
+  game.reset();
+  equip();
+  game.player.hp = 1;
+  contact();
+  game.step();
+  assert.equal(game.player.hp, restored, 'A fresh run restores the protocol use');
+
+  game.reset();
+  game.run("activeProtocol = 'none'; combat.spawn = Infinity;");
+  game.player.hp = 1;
+  contact();
+  game.step();
+  assert.equal(game.player.hp, 0);
+  assert.equal(game.run('state'), 'over', 'Without the protocol, hull failure is unchanged');
 });
 
 test('Electrified threatens a living player outside contact range; Teleporting blinks in one tick', () => {
