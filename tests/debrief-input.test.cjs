@@ -11,7 +11,7 @@ const { pathToFileURL } = require('node:url');
 const source = process.argv[2];
 const root = resolve(__dirname, '..');
 
-test('debrief keyboard and Retry button in Chromium', {
+test('debrief input and Field preference in Chromium', {
   skip: !['--head', '--worktree'].includes(source) && 'Run manually with --head or --worktree',
 }, async t => {
   const run = mkdtempSync('/tmp/opencode/em-debrief-');
@@ -53,14 +53,15 @@ test('debrief keyboard and Retry button in Chromium', {
       viewport: { width: 1280, height: 800 },
     });
 
-    async function check(name, behavior) {
+    const gameUrl = pathToFileURL(file).href;
+    async function check(name, behavior, launch = '#seed=1') {
       await t.test(name, async () => {
         const page = await context.newPage();
         const errors = [];
         page.on('pageerror', error => errors.push(error.stack ?? error.message));
         page.setDefaultTimeout(10_000);
         try {
-          await page.goto(`${pathToFileURL(file).href}#seed=1`);
+          await page.goto(`${gameUrl}${launch}`);
           const tick = () => page.evaluate(() => window.debriefTest.frame());
           const press = async key => { await page.keyboard.press(key); await tick(); };
           const debrief = async message => assert.ok(await page.locator('#over.show').isVisible(), message);
@@ -161,6 +162,44 @@ test('debrief keyboard and Retry button in Chromium', {
       await press('l');
       assert.ok(await page.locator('#title.show').isVisible(), 'L must return to the lab');
     });
+
+    await check('normal deployments remember the last Field without saving seeded runs', async ({ page, tick, playing }) => {
+      const picker = page.getByLabel('Field', { exact: true });
+      const detail = page.locator('#site-detail');
+      const range = 'Compact test bay · fixed view';
+      const flats = 'Open salt yard · scrolling view · directional speed pads';
+      const assertField = async (id, description) => {
+        assert.equal(await picker.inputValue(), id, 'Field selection');
+        assert.equal(await detail.textContent(), description, 'Field description');
+      };
+      const deployField = async () => {
+        await page.locator('#deploy').click();
+        await tick();
+        await playing('Deploy must start the round');
+      };
+
+      await assertField('range', range);
+      await picker.selectOption('flats');
+      await deployField();
+      await page.reload();
+      await assertField('flats', flats);
+
+      // The query forces a new document instead of just changing the hash.
+      await page.goto(`${gameUrl}?test=seeded#seed=1`);
+      await assertField('range', range);
+      await deployField();
+      await page.goto(gameUrl);
+      await assertField('flats', flats);
+
+      await picker.selectOption('range');
+      await assertField('range', range);
+      await page.reload();
+      await assertField('flats', flats);
+      await picker.selectOption('range');
+      await deployField();
+      await page.reload();
+      await assertField('range', range);
+    }, '');
   } finally {
     try {
       await context?.close();

@@ -9049,12 +9049,15 @@ function build() {
   buildWorld();
   paintKit();
   paintLabResearchSummaries();
-  labSitePicker.value = 'range';
-  labSitePicker.addEventListener('change', () => {
+  const lastField = FIXED_SEED ? 'range' : saved.get('field', 'range');
+  labSitePicker.value = typeof lastField === 'string' && Object.hasOwn(combatSites, lastField) ? lastField : 'range';
+  const paintSiteDetail = () => {
     readout('site-detail', labSitePicker.value === 'flats'
       ? 'Open salt yard · scrolling view · directional speed pads'
       : 'Compact test bay · fixed view');
-  });
+  };
+  labSitePicker.addEventListener('change', paintSiteDetail);
+  paintSiteDetail();
   labSitePicker.addEventListener('keydown', event => {
     // Keep native select controls out of the frame's deploy and kit shortcuts.
     if (['Space', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(event.code)) {
@@ -9496,6 +9499,7 @@ function show(next) {
 
 function startRound() {
   reset();
+  if (!FIXED_SEED) saved.set('field', labSitePicker.value);
   _stepPressed.clear();               // the key that started the round is not its first move
   _stepClicks.clear();
   show('playing');
