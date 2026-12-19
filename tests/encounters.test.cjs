@@ -487,13 +487,13 @@ test('reset cancels armed enemy ordnance and restores the opening encounter', ()
   assert.equal(game.run('sim.p.hp'), game.run('fieldHull'), 'No pre-reset shell may hit the restarted player');
 });
 
-test('shepherd protection reduces damage without stacking or protecting itself', () => {
+test('Shepherd protection reaches five units without stacking or protecting itself', () => {
   const game = harness('range');
   const shepherd = findEnemy(game, 'shepherd');
-  Object.assign(shepherd, { x: 4, z: 0, hp: 20 });
+  Object.assign(shepherd, { x: 4, z: 0, hp: 20, phase: 'rest', timer: Infinity });
   const second = { ...shepherd, z: 1 };
-  const ally = { ...fillers(1)[0], x: 4.5, z: 0.5, hp: 20 };
-  const distant = { ...ally, x: -14, z: -7 };
+  const ally = { ...fillers(1)[0], x: 8.75, z: 0, hp: 20 };
+  const distant = { ...ally, x: 9.25 };
   const hit = (enemy, continuous) => {
     const before = enemy.hp;
     game.damage(enemy, 1, continuous);
@@ -514,6 +514,49 @@ test('shepherd protection reduces damage without stacking or protecting itself',
   game.deaths();
   game.step();
   assert.equal(hit(ally), 1, 'Allies lose all protection when both shepherds are gone');
+});
+
+test('a fresh charger warns as soon as it is in range, then has to recharge', () => {
+  const game = harness('range');
+  game.stopSpawns();
+  game.run('sim.p.inv = Infinity;');
+  const charger = game.run("combatAddEnemy(combat.tuning, 'charger', 5, 0)");
+  const tick = () => {
+    Object.assign(charger, { x: 5, z: 0 });
+    game.step();
+  };
+  tick();
+  assert.equal(charger.phase, 'tell', 'The first in-range tick starts the warning');
+  const started = game.run('sim.time');
+  for (let i = 0; charger.phase === 'tell' && i < 1 / dt; i++) tick();
+  assert.equal(charger.phase, 'charge');
+  assert.ok(Math.abs(game.run('sim.time') - started - .68) <= dt + 1e-8, 'Keep the original .68-second tell');
+  for (let i = 0; charger.phase !== 'pursue' && i < 2 / dt; i++) tick();
+  assert.equal(charger.phase, 'pursue');
+  for (let i = 0; i < .5 / dt; i++) {
+    tick();
+    assert.equal(charger.phase, 'pursue', 'The first-charge readiness must not remove the repeat cooldown');
+  }
+  for (let i = 0; charger.phase === 'pursue' && i < 2 / dt; i++) tick();
+  assert.equal(charger.phase, 'tell', 'A later charge can still wind up normally');
+});
+
+test('a Flats charger needs precise warning visibility, not just padded spawn visibility', () => {
+  let bodyVisible = false;
+  const spawnView = () => true;
+  spawnView.bossVisible = () => bodyVisible;
+  const game = harness('flats', 37, { isOnscreen: spawnView });
+  game.stopSpawns();
+  game.run('sim.p.inv = Infinity;');
+  const charger = game.run("combatAddEnemy(combat.tuning, 'charger', 5, 0)");
+
+  game.step();
+  assert.equal(charger.phase, 'pursue', 'A body outside the precise visible area cannot wind up');
+  assert.equal(charger.warning, false);
+  bodyVisible = true;
+  game.step();
+  assert.equal(charger.phase, 'tell', 'The same in-range charger winds up once its body is actually visible');
+  assert.equal(charger.warning, true);
 });
 
 test('a splitter death makes two smaller mites, and their deaths do not recurse', () => {
@@ -612,22 +655,30 @@ function watchMother(game, mother, onFrame) {
   }
 }
 
-test('a broodmother breeds periodically but stops even when its mites are killed', () => {
-  const game = harness('flats');
-  const mother = findEnemy(game, 'broodmother');
-  const birthFrames = [];
-  watchMother(game, mother, (enemies, frame) => {
-    const mites = enemies.filter(e => e !== mother);
-    if (!mites.length) return;
-    assert.ok(mites.every(e => kindOf(e) === 'mite' && e.hp > 0));
-    birthFrames.push(frame);
-    for (const mite of mites) game.damage(mite, 1000);
-    game.deaths();
-    assert.equal(game.enemies().length, 1, 'Killing a brood must not itself make more mites');
-  });
-  assert.ok(birthFrames.length >= 2, 'The same mother should breed on separate ticks');
-  const largestGap = Math.max(...birthFrames.slice(1).map((frame, i) => frame - birthFrames[i]));
-  assert.ok(58 * 60 - birthFrames.at(-1) > largestGap * 2, 'Breeding must stop, not resume when the brood is gone');
+test('a broodmother breeds at .5 seconds and every 2.5 thereafter without increasing its brood count', () => {
+  for (const [event, expected] of [[null, 2], ['breeding-season', 3]]) {
+    const game = harness('flats');
+    game.stopSpawns();
+    const mother = game.run(`event => {
+      combat.event = event;
+      return combatAddEnemy(combat.tuning, 'broodmother', 8, 0);
+    }`)(event);
+    const bornAt = game.run('sim.time');
+    const births = [];
+    watchMother(game, mother, enemies => {
+      const mites = enemies.filter(e => e !== mother);
+      if (!mites.length) return;
+      assert.equal(mites.length, 2);
+      assert.ok(mites.every(e => kindOf(e) === 'mite' && e.hp > 0 && e.threat === 0));
+      births.push(game.run('sim.time') - bornAt);
+      for (const mite of mites) game.damage(mite, 1000);
+      game.deaths();
+      assert.equal(game.enemies().length, 1, 'Killing a brood must not itself make more mites');
+    });
+    assert.equal(births.length, expected, 'Even if all mites die, the original brood allowance does not grow');
+    births.forEach((time, i) => assert.ok(Math.abs(time - (.5 + i * 2.5)) <= dt + 1e-8,
+      `Brood ${i + 1} arrives on its new schedule`));
+  }
 });
 
 test('a broodmother at the live cap cannot breed by displacing existing enemies', () => {

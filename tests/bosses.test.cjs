@@ -29,6 +29,12 @@ const seconds = 60;
 const sites = ['range', 'flats'];
 const cap = 100;
 const mutationIds = ['armored', 'regenerating', 'explosive', 'electrified', 'teleporting', 'volatile'];
+const passive = new Set(['armored', 'regenerating']);
+const eliteKinds = ['normal', 'charger', 'artillery', 'shepherd', 'splitter', 'broodmother'];
+const specialistTraits = [
+  ['charger', 'explosive'], ['artillery', 'armored'], ['splitter', 'teleporting'],
+  ['broodmother', 'electrified'], ['shepherd', 'regenerating'], ['charger', 'regenerating'],
+];
 const mutationsOf = enemy => enemy.mutations ?? [];
 const isBoss = enemy => Boolean(enemy.bossId);
 
@@ -200,19 +206,22 @@ const early = [
 const baseHP = { normal: 1.05, artillery: 2.1, shepherd: 1.35, splitter: 1.3, broodmother: 1.95, mite: .44 };
 
 for (const site of sites) {
-  test(`${site}: opening tuning is unchanged and Wave 4 buys elites from regular threat budgets`, () => {
+  test(`${site}: opening tuning is unchanged and ordinary and specialist elites spend their full threat`, () => {
     const game = harness({ site });
     const sample = game.run(`second => {
       sim.time = combat.wave * ${seconds} + second;
       combat.deployment.elapsed = second;
       sim.enemies.length = 0;
-      combatSpawn(combat.tuning);
-      return sim.enemies;
+      const ledger = combat.deployment;
+      ledger.remaining = ledger.total;
+      ledger.available = combat.tuning.budget;
+      combatSpawn(combat.tuning, undefined, true);
+      return { pack: sim.enemies, spent: ledger.total - ledger.remaining };
     }`);
     const cost = game.run('enemy => combatKinds[enemy.kind].cost');
-    let eliteOnFour = false, sawDouble = false;
-    const found = new Set();
-    for (let wave = 1; wave <= 18; wave++) {
+    let eliteOnFour = false, doubleOnEight = false;
+    const found = new Set(), kinds = new Set(), combinations = new Set();
+    for (let wave = 1; wave <= 36; wave++) {
       game.goTo(wave);
       if (wave <= 3) {
         const keys = Object.keys(early[wave - 1]);
@@ -222,34 +231,46 @@ for (const site of sites) {
       if (wave % 5 === 0) continue;
       const budget = game.run('combat.tuning.budget');
       for (let second = 1; second < seconds; second++) {
-        const pack = sample(second);
+        const { pack, spent } = sample(second);
         for (const enemy of pack) {
           const mutations = mutationsOf(enemy);
           assert.equal(isBoss(enemy), false);
+          assert.equal(enemy.threat, cost(enemy) + mutations.length, 'Charge each mutation on top of its host');
           if (wave <= 3) {
             assert.equal(mutations.length, 0);
             assert.equal(enemy.hp, enemy.charger ? early[wave - 1].chargerHP : baseHP[enemy.kind]);
           }
           if (!mutations.length) continue;
-          assert.notEqual(enemy.kind, 'mite');
+          assert.ok(eliteKinds.includes(enemy.kind));
           assert.ok(mutations.length <= 2);
           assert.equal(new Set(mutations).size, mutations.length, 'A double elite uses distinct mutations');
           assert.ok(mutations.every(id => mutationIds.includes(id)));
-          if (wave === 4) {
-            eliteOnFour = true;
-            assert.equal(mutations.length, 1);
+          if (wave === 4) eliteOnFour = true;
+          if (wave < 8) assert.equal(mutations.length, 1, 'Double elites are not eligible before Wave 8');
+          if (mutations.length === 2) {
+            doubleOnEight ||= wave === 8;
+            assert.equal(mutations.filter(id => passive.has(id)).length, 1,
+              'A double elite pairs one passive with one active mutation');
           }
-          if (mutations.length === 2) sawDouble = true;
-          for (const id of mutations) found.add(id);
+          if (enemy.kind === 'artillery') assert.ok(!mutations.includes('teleporting'));
+          if (enemy.charger) assert.ok(mutations.every(id => passive.has(id) || id === 'explosive'),
+            'Chargers only receive passive or death-triggered mutations, never a concurrent active warning');
+          kinds.add(enemy.kind);
+          for (const id of mutations) {
+            found.add(id);
+            combinations.add(`${enemy.kind}:${id}`);
+          }
         }
-        const minimumCost = pack.reduce((sum, enemy) =>
-          sum + cost(enemy) + Number(mutationsOf(enemy).length > 0), 0);
-        assert.ok(minimumCost <= budget, 'Every elite upgrade spends some of the same pack budget');
+        assert.ok(spent <= budget, 'Stay within the released deployment budget');
+        assert.equal(spent, pack.reduce((sum, e) => sum + e.threat, 0), 'Spend exactly once per successful arrival');
       }
     }
     assert.ok(eliteOnFour, 'Elites are part of Wave 4 regular reinforcements');
-    assert.ok(sawDouble, 'Later overtime can produce a double elite');
+    assert.ok(doubleOnEight, 'Wave 8 can produce a double elite');
     assert.deepEqual([...found].sort(), [...mutationIds].sort());
+    assert.deepEqual([...kinds].sort(), [...eliteKinds].sort());
+    for (const [kind, trait] of specialistTraits) assert.ok(combinations.has(`${kind}:${trait}`),
+      `Sample a permitted ${trait} ${kind}`);
   });
 
   test(`${site}: the scheduled named boss appears once per early milestone`, () => {
@@ -369,47 +390,106 @@ function isolatedElite(id) {
   assert.fail(`Missing a single ${id} elite in regular reinforcements`);
 }
 
-test('Armored reduces hits without immunity; Regenerating restores only missing hull', () => {
-  {
-    const { game, elite } = isolatedElite('armored');
-    const before = elite.hp;
-    assert.equal(game.damage(elite, before / 2), false);
-    assert.ok(elite.hp < before && elite.hp > before / 2);
-    assert.equal(game.damage(elite, before * 100), true);
-    game.deaths();
-    assert.equal(game.enemies().length, 0);
+function specialistElite(kind, mutation, distance = 6) {
+  const game = harness({ site: 'flats' });
+  game.goTo(8);
+  game.run('combat.spawn = Infinity;');
+  const traits = Array.isArray(mutation) ? mutation : [mutation];
+  const elite = game.run(`(kind, traits, x) =>
+    combatAddEnemy(combat.tuning, kind, x, 0, false, 0, 0, traits)`)(kind, traits, distance);
+  game.player.inv = 0;
+  return { game, elite };
+}
+
+test('paid specialist elites share the live cap without spending threat on blocked deployments', () => {
+  const game = harness({ site: 'flats' });
+  game.goTo(8);
+  game.setView(() => false);
+  game.run('combat.deployment.total = combat.deployment.remaining = 600;');
+  const seen = new Set();
+  let sawSpecialist = false;
+  const sample = () => {
+    const enemies = game.enemies();
+    assert.ok(enemies.length <= cap);
+    for (const e of enemies) {
+      if (e.threat > 0) seen.add(e);
+      if (e.kind !== 'normal' && mutationsOf(e).length) sawSpecialist = true;
+    }
+    return enemies.length;
+  };
+  until(game, 35, () => sample() === cap, 'Fill the Flats roster through real paid deployments');
+  const remaining = game.run('combat.deployment.remaining');
+  assert.ok(remaining > 0 && sawSpecialist, 'Reach the cap with paid specialist elites and more threat waiting');
+  for (let frame = 0; frame < 2 / dt; frame++) {
+    game.step();
+    assert.equal(sample(), cap);
   }
-  {
-    const { game, elite } = isolatedElite('regenerating');
+  assert.equal(game.run('combat.deployment.remaining'), remaining, 'A blocked purchase does not spend threat');
+  assert.equal([...seen].reduce((sum, e) => sum + e.threat, 0), 600 - remaining,
+    'Each paid arrival is charged once, including elites at the cap');
+});
+
+test('Armored artillery reduces hits without immunity or losing its shell attack', () => {
+  const { game, elite } = specialistElite('artillery', 'armored');
+  game.step();
+  assert.ok(game.strikes().some(s => s.kind === 'artillery'), 'The elite still fires artillery');
+  const before = elite.hp;
+  assert.equal(game.damage(elite, before / 2), false);
+  assert.ok(elite.hp < before && elite.hp > before / 2);
+  assert.equal(game.damage(elite, before * 100), true);
+  game.deaths();
+  assert.equal(game.enemies().length, 0);
+});
+
+test('Regenerating Shepherds and chargers heal 25% max hull per second under repeated hits without overfilling', () => {
+  for (const kind of ['shepherd', 'charger']) {
+    const { game, elite } = specialistElite(kind, 'regenerating');
     game.player.inv = Infinity;
     const full = elite.hp;
-    game.damage(elite, full / 2);
-    const wounded = elite.hp;
-    until(game, 5, () => elite.hp > wounded, 'An unpressured regenerating elite must recover');
-    for (let i = 0; i < 4 / dt && !game.offer(); i++) {
-      game.step();
-      assert.ok(elite.hp <= full + 1e-9, 'Regeneration never exceeds starting hull');
+    assert.equal(game.damage(elite, full * .6), false);
+    for (let quarter = 0; quarter < 4; quarter++) {
+      const before = elite.hp;
+      assert.equal(game.damage(elite, full * .04), false);
+      for (let i = 0; i < Math.round(.25 / dt); i++) game.step();
+      assert.ok(Math.abs(elite.hp - before - full * (.25 * .25 - .04)) < 1e-8,
+        'Healing is continuous even while shots keep landing');
     }
+    for (let i = 0; i < 4 / dt; i++) {
+      game.step();
+      assert.ok(elite.hp <= full + 1e-8, 'Regeneration must never overfill');
+    }
+    assert.ok(Math.abs(elite.hp - full) < 1e-8, 'Regeneration caps at starting hull');
   }
 });
 
-test('Explosive leaves a delayed threat on defeat; Volatile arms while still alive at low hull', () => {
+test('an Explosive charger leaves a delayed threat on defeat; Volatile arms at 75% hull', () => {
   for (const id of ['explosive', 'volatile']) {
-    const { game, elite } = isolatedElite(id);
+    const { game, elite } = specialistElite(id === 'explosive' ? 'charger' : 'normal', id);
     const originalHull = game.player.hp;
     Object.assign(elite, { x: 1.7, z: 0 });
     if (id === 'explosive') {
+      // First exercise the live charger windup; a defeat must end that
+      // threat before starting the distinct, delayed explosion.
+      elite.x = 5;
+      game.step();
+      assert.equal(elite.phase, 'tell');
+      assert.ok(!game.strikes().some(s => s.hostile));
+      elite.x = 1.7;
       assert.equal(game.damage(elite, elite.hp * 100), true);
       game.deaths();
       assert.ok(!game.enemies().includes(elite));
     } else {
-      assert.equal(game.damage(elite, elite.hp * .8), false);
+      assert.equal(game.damage(elite, elite.maxHP * .24), false);
+      game.step();
+      assert.ok(!game.strikes().some(s => s.kind === 'elite-vent'), 'Above 75% hull does not arm the vent');
+      assert.equal(game.damage(elite, elite.hp - elite.maxHP * .75), false);
       game.step();
       assert.ok(game.enemies().includes(elite));
     }
     assert.equal(game.player.hp, originalHull, `${id} must warn before damaging hull`);
     const tell = until(game, 1, () => game.strikes().find(s => s.at > game.run('sim.time')),
       `${id} must schedule an avoidable threat`);
+    if (id === 'volatile') assert.ok(Math.abs(tell.at - tell.start - .8) <= dt + 1e-8);
     // Stay inside the danger radius without overlapping a live host.
     Object.assign(game.player, { x: tell.x - Math.min(tell.r * .8, 1.25), z: tell.z });
     until(game, 4, () => {
@@ -418,6 +498,64 @@ test('Explosive leaves a delayed threat on defeat; Volatile arms while still ali
     }, `${id} threat must damage hull when not dodged`);
     assert.ok(game.run('sim.time') >= tell.at - dt, 'The warning cannot hit before it resolves');
   }
+});
+
+test('a Regenerating Volatile elite starts its vent when a hit leaves exactly 75% hull', () => {
+  const { game, elite } = specialistElite('normal', ['regenerating', 'volatile'], 4);
+  const threshold = elite.maxHP * .75;
+  assert.equal(game.damage(elite, elite.hp - threshold), false);
+  assert.equal(elite.hp, threshold, 'The hit lands exactly on the inclusive trigger');
+  game.step();
+  assert.ok(elite.hp > threshold, 'Continuous regeneration still heals on the next tick');
+  const vent = game.strikes().find(s => s.kind === 'elite-vent' && s.owner === elite);
+  assert.ok(vent && vent.at > game.run('sim.time'), 'Healing must not erase the earned warning');
+});
+
+test('artillery delays a Regenerating Volatile elite’s earned vent without consuming it', () => {
+  const { game, elite } = specialistElite('normal', ['regenerating', 'volatile'], 4);
+  Object.assign(elite, { phase: 'rest', timer: Infinity });
+  const hull = game.player.hp;
+  game.run('combatArtillery(combat.tuning, { x: -12, z: 0 });');
+  const shell = game.strikes().find(s => s.kind === 'artillery');
+  assert.ok(shell, 'Occupy the warning slot with a real artillery shell');
+  const threshold = elite.maxHP * .75;
+  assert.equal(game.damage(elite, elite.hp - threshold), false);
+  assert.equal(elite.hp, threshold);
+  const vents = () => game.strikes().filter(s => s.kind === 'elite-vent' && s.owner === elite);
+
+  game.step();
+  assert.ok(game.strikes().includes(shell));
+  assert.equal(vents().length, 0, 'Do not vent while artillery owns the warning slot');
+  assert.ok(elite.hp > threshold, 'Healing continues across the trigger while the slot is blocked');
+  const vent = until(game, 4, () => {
+    const live = vents();
+    if (game.strikes().includes(shell)) assert.equal(live.length, 0, 'Do not warn early');
+    assert.ok(live.length <= 1, 'One threshold crossing earns only one warning');
+    return live[0];
+  }, 'The earned vent still starts after the artillery clears');
+  assert.ok(elite.hp > threshold && vent.start >= shell.at - 1e-8);
+  assert.ok(Math.abs(vent.at - vent.start - .8) < 1e-8, 'A deferred vent gets its full warning');
+  Object.assign(game.player, { x: vent.x - 1.5, z: vent.z });
+  assert.equal(game.damage(elite, elite.hp * 100), true);
+  game.deaths();
+  assert.equal(vents().length, 0, 'Killing the elite cancels the deferred warning');
+  until(game, 2, () => game.run('sim.time') > vent.at, 'Advance past the canceled impact');
+  assert.equal(vents().length, 0);
+  assert.equal(game.player.hp, hull);
+});
+
+test('defeating a Volatile elite during its warning cancels the vent instead of dealing hull damage', () => {
+  const { game, elite } = specialistElite('normal', 'volatile', 2);
+  const hull = game.player.hp;
+  assert.equal(game.damage(elite, elite.hp * .26), false);
+  game.step();
+  const vent = game.strikes().find(s => s.kind === 'elite-vent' && s.owner === elite);
+  assert.ok(vent && vent.at > game.run('sim.time'));
+  assert.equal(game.damage(elite, elite.hp * 100), true);
+  game.deaths();
+  assert.ok(!game.strikes().includes(vent));
+  until(game, 2, () => game.run('sim.time') > vent.at + dt, 'Advance beyond the canceled impact');
+  assert.equal(game.player.hp, hull);
 });
 
 test('an occupied hostile warning slot does not silently discard an Explosive death', () => {
@@ -1199,32 +1337,42 @@ test('Executive Privilege absorbs one lethal hit per run, not one per wave', () 
   assert.equal(game.run('state'), 'over', 'Without the protocol, hull failure is unchanged');
 });
 
-test('Electrified threatens a living player outside contact range; Teleporting blinks in one tick', () => {
-  {
-    const { game, elite } = isolatedElite('electrified');
-    const hull = game.player.hp;
-    until(game, 8, () => {
-      // Keep contact from accounting for any hull loss.
-      Object.assign(elite, { x: 2.2, z: 0 });
-      return game.player.hp < hull;
-    }, 'A living electrified elite must damage the rig without body contact');
-    assert.ok(elite.hp > 0);
-  }
-  {
-    const { game, elite } = isolatedElite('teleporting');
-    game.player.inv = Infinity;
-    let blinked = false;
-    for (let i = 0; i < 8 / dt && !blinked; i++) {
-      // Hold midrange so regular pursuit does not walk the elite through the
-      // rig while the ability's initial cooldown ticks down.
-      Object.assign(elite, { x: 4.5, z: 0 });
-      const { x, z } = elite;
-      game.step();
-      blinked = Math.hypot(elite.x - x, elite.z - z) > 1;
-    }
-    assert.ok(blinked, 'A blink is a visible discontinuity, not a fast walk');
-    assert.ok(elite.hp > 0);
-    assert.ok(Math.hypot(elite.x - game.player.x, elite.z - game.player.z) > .81,
-      'Teleporting may flank the rig but must not materialize on top of it');
-  }
+test('an Electrified broodmother is ready inside five units and keeps the .82-second warning', () => {
+  const { game, elite } = specialistElite('broodmother', 'electrified', 5.25);
+  const hull = game.player.hp;
+  game.step();
+  assert.ok(!game.strikes().some(s => s.kind === 'elite-shock'));
+  elite.x = 4.75;
+  game.step();
+  const tell = game.strikes().find(s => s.kind === 'elite-shock' && s.owner === elite);
+  assert.ok(tell, 'A newly spawned elite warns on its first in-range tick');
+  assert.ok(Math.abs(tell.at - tell.start - .82) <= dt + 1e-8);
+  Object.assign(game.player, { x: tell.x - 2, z: tell.z });
+  until(game, 2, () => game.player.hp < hull, 'A warned shock deals hull damage beyond contact range');
+  assert.ok(game.run('sim.time') >= tell.at - 1e-8);
+  assert.ok(elite.hp > 0);
+});
+
+test('a Teleporting splitter warns on its first in-range tick before blinking to a safe position', () => {
+  const { game, elite } = specialistElite('splitter', 'teleporting', 12.25);
+  game.player.inv = Infinity;
+  game.step();
+  assert.ok(!game.strikes().some(s => s.kind === 'elite-blink'));
+  elite.x = 11.75;
+  game.step();
+  const tell = game.strikes().find(s => s.kind === 'elite-blink' && s.owner === elite);
+  assert.ok(tell && tell.at > game.run('sim.time') + dt, 'A fresh splitter can warn from nearly twelve units out');
+  const { halfX, halfZ } = game.value('sim.site');
+  assert.ok(Math.abs(tell.x) <= halfX && Math.abs(tell.z) <= halfZ);
+  assert.ok(Math.hypot(tell.x - game.player.x, tell.z - game.player.z) > 1, 'The warned arrival leaves the rig room');
+
+  let previous = { x: elite.x, z: elite.z };
+  until(game, 3, () => {
+    const blinked = Math.hypot(elite.x - previous.x, elite.z - previous.z) > 1;
+    if (blinked) assert.ok(game.run('sim.time') >= tell.at - 1e-8, 'Do not blink before the tell resolves');
+    previous = { x: elite.x, z: elite.z };
+    return blinked;
+  }, 'The warned blink resolves as a discontinuity');
+  assert.ok(elite.hp > 0 && Math.hypot(elite.x - tell.x, elite.z - tell.z) < .25,
+    'The live splitter appears at the warned position');
 });

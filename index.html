@@ -818,9 +818,9 @@
   <p>At the bench, choose delivery, payload, defeat reaction and targeting. Save the build as a named prototype. Tab moves between controls; arrow keys change a focused component.</p>
   <p id="parts-help"></p>
   <p>Attacks aim automatically. Both presets use Proximity: the nearest enemy by default, but wells seek clusters and fire pools can follow them. Other targeting systems are in the Parts catalog.</p>
-  <p><strong>Enemy field guide:</strong> Artillery tripods lock in a shell target. Walk beyond the solid outline before the inner disk closes; friendly strikes have dotted rims. Tall Shepherds carry raised plates, and matching side plates mark the allies they shield. Their aura doesn't protect them. Twin-shell Splitters release two mites on defeat. Broad Broodmothers open their pods for a few releases. Mites grant no kill credit or defeat reaction.</p>
+  <p><strong>Enemy field guide:</strong> Chargers wind up as soon as they get in range, then rest and recharge after each pass. Artillery tripods lock in a shell target. Walk beyond the solid outline before the inner disk closes; friendly strikes have dotted rims. Matching side plates mark the allies that Shepherds shield within five units. The aura does not stack or protect Shepherds. Twin-shell Splitters release two mites on defeat. Broad Broodmothers first hatch after half a second, then every 2.5 seconds until their brood runs out. Mites grant no kill credit or defeat reaction.</p>
   <p><strong>Encounter warnings:</strong> Stampede sends chargers, Encirclement brings enemies from separate approaches, Breeding Season sends more Splitters and Broodmothers, and Barrage sends more batteries. The HUD warns before each event and shows time remaining.</p>
-  <p><strong>Elites from Wave 4:</strong> Visors absorb part of each hit, and green ribs heal if you stop firing. Ribbed bellies leave a double-ring blast after defeat. Red cracks warn of a striped vent at low hull; finish it to cancel the vent. Horns charge a short-range shock. Split chevrons warn of a blink; the ground mark shows where it will arrive.</p>
+  <p><strong>Elites from Wave 4:</strong> Regular enemies and specialists can carry mutations. From Wave 8, some pair a defensive mutation with an attack mutation. Visors absorb part of each hit, and green ribs heal a quarter of maximum hull per second, even under fire. Ribbed bellies leave a double-ring blast after defeat. Red cracks warn of a one-time vent at 75% hull or lower; finish the enemy during the warning to cancel it. Horns warn of a shock when you come within five units. Split chevrons warn of a blink from up to twelve units away; the ground mark shows where it will arrive.</p>
   <p><strong>Bosses every fifth wave:</strong> Draws do not repeat within a run through Wave 95. Fight Tier 1 on Waves 5–20, Tier 2 on Waves 25–40, Tier 3 on Waves 45–55, and the Board on Wave 60. The remaining bosses appear on Waves 65–95. From Wave 100, each boss wave draws a distinct pair until all pairs have been seen.</p>
   <p>Bosses and early escorts replace the timed event. Evade the warning patterns and defeat every boss to clear the wave. Each regular boss earns 15 bonus credits; the Board earns 100 instead. Each boss has a unique protocol, filed when the run ends even on hull failure. Board victory also awards a permanent designation and optional Executive Plating. Extract after the victory or keep testing.</p>
   <p>Fire trail leaves fire behind you and makes gravity wells ignite enemies on collapse. Both presets use fire pools and death blasts.</p>
@@ -3448,8 +3448,9 @@ function flatsSpawnView() {
     drawnBossEdges ??= previousEdges(3.2, 2.8);
     return !intersects(bossEdges, x, z) && !(drawnBossEdges && intersects(drawnBossEdges, x, z));
   };
+  let warningPoint;
   view.bossVisible = (x, z) => {
-    const point = new THREE.Vector3(x, .7, z).project(camera);
+    const point = (warningPoint ??= new THREE.Vector3()).set(x, .7, z).project(camera);
     return Math.abs(point.x) < .95 && point.y > -.95 &&
       point.y < 1 - 2 * ((a.hudBottom ?? 0) + 8) / innerHeight && Math.abs(point.z) < 1;
   };
@@ -3976,8 +3977,8 @@ function rangeDrawEnemies() {
     }
     const { set } = model, i = model.count++;
     const t = sim.time * (e.charger ? 12 : 21) + i * 1.89;
-    const body = aux ? 1 : e.bossId ? (kind === 'board' ? 1.85 : 1.58) : e.charger ? 1.58 : kind === 'mite' ? .64 : e.mutations?.length ? 1.13
-      : kind === 'normal' ? .88 : 1;
+    const body = aux ? 1 : e.bossId ? (kind === 'board' ? 1.85 : 1.58) : e.charger ? 1.58 : kind === 'mite' ? .64
+      : kind === 'normal' ? (e.mutations?.length ? 1.13 : .88) : 1;
     const emerge = kind === 'mite' ? rangeClamp((sim.time - e.bornAt) / combatBirthTime) : 1;
     const hatch = kind === 'broodmother' ? rangeClamp(1 - (sim.time - (e.hatchedAt ?? -Infinity)) / .62) : 0;
     pose.position.set(e.x, 0, e.z);
@@ -4012,8 +4013,10 @@ function rangeDrawEnemies() {
       combined.multiplyMatrices(pose.matrix, foot.matrix);
       set[3][0].setMatrixAt(i, combined);
     }
-    if (e.mutations?.includes('regenerating') && e.hp < e.maxHP && e.repairAt <= sim.time)
-      rangeSpark(e.x, 1.14, e.z, .36, a.tint.acid, .66 + .28 * Math.sin(t * .7), 1);
+    if (combatRegenerating(e)) {
+      const sparkY = kind === 'shepherd' ? 2.2 : kind === 'artillery' ? 1.9 : 1.14;
+      rangeSpark(e.x, sparkY, e.z, .36, a.tint.acid, .66 + .28 * Math.sin(t * .7), 1);
+    }
     if (e.eliteTell) {
       const tint = e.eliteTell.kind === 'elite-shock' ? a.tint.orbital :
         e.eliteTell.kind === 'elite-blink' ? a.tint.violet : a.tint.red;
@@ -4164,7 +4167,8 @@ const combatKinds = {
   broodmother: { cost: 3, hp: 1.95, pace: .71 },
   mite: { hp: .44, pace: 1.22 },
 };
-const combatMutations = ['armored', 'regenerating', 'explosive', 'electrified', 'teleporting', 'volatile'];
+const combatPassiveMutations = ['armored', 'regenerating'];
+const combatMutations = [...combatPassiveMutations, 'explosive', 'electrified', 'teleporting', 'volatile'];
 const combatExplosiveSlots = 2;
 const combatBossBaseThreat = 172, combatBossEscortLimit = 32;
 const combatClearPause = 1.25, combatReleaseDivisor = 60;
@@ -4203,7 +4207,7 @@ const combatEvents = {
 };
 const combatEventOrder = Object.keys(combatEvents);
 const combatEnemyLimit = 100;
-const combatAuraRadius = 3.6;
+const combatAuraRadius = 5;
 const combatBirthTime = .42;
 const flatsLandmarks = [
   { name: '01 MAST', x: 21, z: -6 },
@@ -4597,24 +4601,32 @@ function combatPack(wave, escorts = 2) {
     else if (roll < (flats ? .57 : .49) && wave.roster >= 2) buy('broodmother');
   }
   if (!pack.length && budget >= 2 && elapsed >= 4 && random() < wave.charger) buy('charger');
-  if (combat.wave >= 3 && budget >= 2 && !event && elapsed >= 1 &&
+  const eliteCost = pack.length ? 1 : 2;
+  if (combat.wave >= 3 && budget >= eliteCost && !event && elapsed >= 1 &&
       sim.enemies.filter(e => e.mutations?.length && e.hp > 0).length < 5 && random() < .34) {
-    buy('normal');
+    if (!pack.length) buy('normal');
+    const host = pack[0];
     // Reserve warning capacity when an Explosive elite is added, not when it dies.
     const explosive = sim.enemies.filter(e => !e.dead && e.mutations?.includes('explosive')).length
       + sim.eliteBursts.length + sim.strikes.filter(s => s.kind === 'elite-burst').length;
-    const traits = explosive < combatExplosiveSlots ? combatMutations : combatMutations.filter(id => id !== 'explosive');
+    const traits = combatMutations.filter(id => {
+      if (combatPassiveMutations.includes(id)) return true;
+      if (host.kind === 'artillery') return false;
+      if (id === 'explosive') return explosive < combatExplosiveSlots;
+      return host.kind !== 'charger';
+    });
     const first = traits[Math.floor(random() * traits.length)];
-    const mutations = [first];
+    host.mutations = [first];
     budget--;
     if (combat.wave >= 7 && budget > 0 && random() < .30) {
       // Combine one passive and one active trait, never two hostile tells or two hull defenses.
-      const passive = combatMutations.indexOf(first) < 2;
-      const options = traits.filter(id => (combatMutations.indexOf(id) < 2) !== passive);
-      mutations.push(options[Math.floor(random() * options.length)]);
-      budget--;
+      const passive = combatPassiveMutations.includes(first);
+      const options = traits.filter(id => combatPassiveMutations.includes(id) !== passive);
+      if (options.length) {
+        host.mutations.push(options[Math.floor(random() * options.length)]);
+        budget--;
+      }
     }
-    pack.at(-1).mutations = mutations;
   }
   while (budget >= 1) buy('normal');
   return pack;
@@ -4623,23 +4635,23 @@ function combatPack(wave, escorts = 2) {
 function combatAddEnemy(wave, kind, x, z, bending = false, bendX = 0, bendZ = 0, mutations = []) {
   const charger = kind === 'charger';
   const profile = combatKinds[kind];
-  const chargeCD = 0.45 + random() * 1.2;
+  random(); // Preserve the spawn RNG sequence after removing the initial cooldown roll.
   const strideRoll = random();
   if (kind !== 'mite') combat.offerEntropy = strideRoll * 4294967296;
   const e = {
     kind, x, z, angle: Math.atan2(sim.p.x - x, sim.p.z - z), charger, warning: false, burn: 0,
     hp: charger ? wave.chargerHP : profile.hp, phase: 'pursue', timer: 0,
-    chargeCD, stride: 0.87 + strideRoll * 0.25, sx: 0, sz: 0, vx: 0, vz: 0,
+    chargeCD: 0, stride: 0.87 + strideRoll * 0.25, sx: 0, sz: 0, vx: 0, vz: 0,
     bendX, bendZ, bending,
     mutations, threat: (profile.cost ?? 0) + mutations.length,
   };
   if (mutations.length) {
     e.hp += .65 + .35 * (mutations.length - 1);
-    e.mutationReady = sim.time + .8 + chargeCD;
+    e.mutationReady = sim.time;
   }
   if (kind === 'broodmother') {
     e.broods = combat.event === 'breeding-season' ? 3 : 2;
-    e.broodAt = sim.time + 2.6 + strideRoll;
+    e.broodAt = sim.time + .5;
   }
   if (kind === 'mite') e.bornAt = sim.time;
   e.maxHP = e.hp;
@@ -4933,7 +4945,6 @@ function combatDamage(e, damage, arc = false, continuous = false) {
   }
   e.hp -= damage;
   if (e.bossId === 'board') combatBoardPhase(e);
-  if (damage > 0 && e.mutations?.includes('regenerating')) e.repairAt = sim.time + 1.35;
   if (e.hp > 0) return false;
   if (!combatDefeatCredit(e)) return true;
   // Attribute the lethal hit before a later shot or death effect changes the wells.
@@ -4949,7 +4960,7 @@ function combatDamage(e, damage, arc = false, continuous = false) {
 
 function combatProtected(e) {
   return !e.bossId && e.kind !== 'shepherd' && sim.enemies.some(ally => ally.kind === 'shepherd' && ally.hp > 0 &&
-    combatDist2(e.x, e.z, ally.x, ally.z) < combatAuraRadius ** 2);
+    combatDist2(e.x, e.z, ally.x, ally.z) <= combatAuraRadius ** 2);
 }
 
 function combatMark(e, cold, duration) {
@@ -6071,22 +6082,27 @@ function combatBlinkDestination(e) {
   return null;
 }
 
+function combatRegenerating(e) {
+  return e.hp > 0 && e.hp < e.maxHP && e.mutations?.includes('regenerating');
+}
+
 function combatStepElite(e, distance, dt) {
   const traits = e.mutations;
-  if (!traits?.length) return false;
-  if (traits.includes('regenerating') && e.repairAt <= sim.time && e.hp < e.maxHP)
-    e.hp = Math.min(e.maxHP, e.hp + e.maxHP * .19 * dt);
+  if (e.hp <= 0 || !traits?.length) return false;
+  if (traits.includes('volatile') && !e.vented && e.hp <= e.maxHP * .75) e.ventPending = true;
+  if (combatRegenerating(e)) e.hp = Math.min(e.maxHP, e.hp + e.maxHP * .25 * dt);
   if (e.eliteTell) return true;
   if (!combatEliteRoom()) return false;
   let tell;
-  if (traits.includes('volatile') && !e.vented && e.hp <= e.maxHP * .40) {
-    tell = combatHostileTell('elite-vent', e.x, e.z, 2.65, 1.03, e);
+  if (e.ventPending) {
+    tell = combatHostileTell('elite-vent', e.x, e.z, 2.65, .8, e);
+    e.ventPending = false;
     e.vented = true;
   } else if (sim.time < e.mutationReady) {
     return false;
-  } else if (traits.includes('electrified') && distance < 3.35) {
+  } else if (traits.includes('electrified') && distance <= 5) {
     tell = combatHostileTell('elite-shock', e.x, e.z, 3.25, .82, e);
-  } else if (traits.includes('teleporting') && distance > 2.6 && distance < 8) {
+  } else if (traits.includes('teleporting') && distance > 2.6 && distance <= 12) {
     const spot = combatBlinkDestination(e);
     if (spot) tell = combatHostileTell('elite-blink', spot.x, spot.z, 1.05, .82, e);
   }
@@ -6440,6 +6456,12 @@ function combatMoveEnemies(dt, wave, view) {
   const hasDecoys = experiments.decoys.length > 0;
   const expiredMarks = activeProtocol === 'electrical' && (cold || payloadMode() === 'acid') ? [] : null;
   const visible = e => sim.site !== combatSites.flats || (view?.bossVisible?.(e.x, e.z) ?? view?.(e.x, e.z) ?? true);
+  const chargeVisible = e => {
+    if (sim.site !== combatSites.flats) return true;
+    // A charger warns on its body, not at a marked destination near the rig.
+    if (!view && typeof flatsSpawnView === 'function') view = flatsSpawnView();
+    return view?.bossVisible?.(e.x, e.z) ?? view?.(e.x, e.z, e) ?? true;
+  };
   let attackBoss;
   if (milestone) {
     for (const e of sim.enemies) if (e.bossId === 'board' && e.hp > 0) {
@@ -6496,7 +6518,7 @@ function combatMoveEnemies(dt, wave, view) {
     }
     if (e.charger) {
       if (e.phase === 'pursue' && e.chargeCD <= 0 && distance > 2.4 && distance < 7.4 &&
-          !(milestone && sim.strikes.some(s => s.owner?.bossId))) {
+          !(milestone && sim.strikes.some(s => s.owner?.bossId)) && chargeVisible(e)) {
         e.phase = 'tell';
         e.timer = 0.68;
       } else if (e.phase === 'tell' && e.timer <= 0) {
@@ -7018,9 +7040,9 @@ function combatDeaths() {
 
 function combatBreed() {
   for (const e of sim.enemies) {
-    if (e.kind !== 'broodmother' || e.broods <= 0 || sim.time < e.broodAt) continue;
+    if (e.kind !== 'broodmother' || e.hp <= 0 || e.broods <= 0 || sim.time + 1e-8 < e.broodAt) continue;
     e.broods--;
-    e.broodAt = sim.time + 4.8;
+    e.broodAt += 2.5;
     if (sim.enemies.length < combatRosterLimit()) {
       e.hatchedAt = sim.time;
       combatBirth(e);
