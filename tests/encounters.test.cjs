@@ -888,7 +888,43 @@ for (const x of [58.5, 59.5, 60]) {
 
 const mastCenter = { x: 21, z: -8.2 };
 const drumCenter = { x: -3, z: -25.3 };
+const eastDrumCenter = { x: 43, z: 19.7 };
 const gantryCenter = { x: -24, z: 9.6 };
+const eastGantryCenter = { x: 38, z: -32.4 };
+const chillerCenter = { x: -40, z: -25.2 };
+const rechargeCenter = { x: 7, z: 27.8 };
+
+test('Relay Flats pads connect the six-stop circuit and the alternate gantry without shortcuts', () => {
+  // Pads connect the signed stops, not the offset footprints of their structures.
+  const stops = new Map([
+    ['01', [21, -6]], ['02', [-3, -23]], ['04', [-40, -23]], ['03', [-24, 12]],
+    ['05', [7, 30]], ['06', [43, 22]], ['07', [38, -30]],
+  ]);
+  const legs = [
+    ['01', '02'], ['02', '04'], ['04', '03'], ['03', '05'], ['05', '06'], ['06', '01'],
+    ['01', '07'], ['07', '02'],
+  ];
+  const game = harness('flats');
+  const pads = [...game.run('sim.site.pads')];
+  const starter = pads.findIndex(([x, z, dx, dz]) => x === 6 && z === 0 && dx === 1 && dz === 0);
+  assert.ok(starter >= 0, 'Keep the rightward starter pad at (6, 0)');
+  pads.splice(starter, 1);
+  for (const [from, to] of legs) {
+    const [x, z] = stops.get(from);
+    const [tx, tz] = stops.get(to);
+    const length = Math.hypot(tx - x, tz - z);
+    assert.ok(length >= 27 && length <= 45, `${from} → ${to} spans a useful route leg`);
+    const dx = (tx - x) / length, dz = (tz - z) / length;
+    const pad = pads.findIndex(([px, pz, ax, az]) => {
+      const along = (px - x) * dx + (pz - z) * dz;
+      const across = (px - x) * dz - (pz - z) * dx;
+      return along > 4 && along < length - 4 && Math.abs(across) < 3 && ax * dx + az * dz > .9;
+    });
+    assert.ok(pad >= 0, `A forward pad links ${from} → ${to} between the landmarks`);
+    pads.splice(pad, 1);
+  }
+  assert.equal(pads.length, 0, 'No unused pads point along old shortcuts through the empty field');
+});
 
 function landmarkFixture(site = 'flats') {
   let dash = false;
@@ -1033,13 +1069,12 @@ test('walking into the Relay Flats drum rack on the final dash tick does not det
   }
 });
 
-test('the Relay Flats drum rack rearms after the Wave 5 and Wave 10 clears and on a new run', () => {
-  const { x, z } = drumCenter;
+test('both Relay Flats drum racks spend independently and rearm after the Wave 5 and Wave 10 clears', () => {
   const game = landmarkFixture();
   game.stopSpawns();
-  const tryRack = (ready, label) => {
+  const tryRack = ({ x, z }, ready, label) => {
     assert.equal(game.rig.dashCD, 0, 'This crossing can start a real dash');
-    Object.assign(game.rig, { x: x - 2.75, z });
+    Object.assign(game.rig, { x: x - 3.25, z });
     const witness = game.target(x, z + 3);
     game.dashRight();
     game.wait(4); // Allow the rig's ordinary dash cooldown, not a rack recharge.
@@ -1047,10 +1082,15 @@ test('the Relay Flats drum rack rearms after the Wave 5 and Wave 10 clears and o
     assert.equal(witness.hp < witness.maxHP, ready, `${label}: rack availability`);
     game.replace([]);
   };
+  const racks = [drumCenter, eastDrumCenter];
   for (let wave = 1; wave <= 11; wave++) {
     assert.equal(game.run('combat.wave') + 1, wave);
-    tryRack([1, 6, 11].includes(wave), `Wave ${wave}`);
-    if ([1, 6, 11].includes(wave)) tryRack(false, `second crossing in Wave ${wave}`);
+    const rearmed = [1, 6, 11].includes(wave);
+    const order = wave === 6 ? [...racks].reverse() : racks;
+    for (const rack of order) tryRack(rack, rearmed, `Rack at x=${rack.x} in Wave ${wave}`);
+    if (rearmed) {
+      for (const rack of order) tryRack(rack, false, `Second crossing at x=${rack.x} in Wave ${wave}`);
+    }
     if (wave === 11) break;
 
     // Isolate the transition from wave composition, but earn the real clear and offer.
@@ -1065,19 +1105,23 @@ test('the Relay Flats drum rack rearms after the Wave 5 and Wave 10 clears and o
   game.reset();
   game.stopSpawns();
   assert.equal(game.run('combat.wave') + 1, 1);
-  tryRack(true, 'new run');
+  for (const rack of racks) tryRack(rack, true, `New run at x=${rack.x}`);
 });
 
 function gantryFixture() {
-  const { x, z } = gantryCenter;
   const game = landmarkFixture();
   game.stopSpawns();
-  // Approach the crossbar from the side opposite its painted label.
-  Object.assign(game.rig, { x, z: z - 3 });
+  let center = gantryCenter;
+  const approach = (at) => {
+    center = at;
+    // Approach the crossbar from the side opposite its painted label.
+    Object.assign(game.rig, { x: center.x, z: center.z - 3 });
+  };
+  approach(gantryCenter);
   return {
-    ...game,
-    enter() { game.walk('down', () => game.rig.z >= z); },
-    leave() { game.walk('up', () => game.rig.z <= z - 3); },
+    ...game, approach,
+    enter() { game.walk('down', () => game.rig.z >= center.z); },
+    leave() { game.walk('up', () => game.rig.z <= center.z - 3); },
     contact() {
       assert.equal(game.rig.inv, 0, 'Ordinary hit immunity must have expired');
       const { x, z } = game.rig;
@@ -1089,6 +1133,23 @@ function gantryFixture() {
     },
   };
 }
+
+test('both Relay Flats gantries grant the same one-hit shield and share its cooldown', () => {
+  for (const [first, second] of [[gantryCenter, eastGantryCenter], [eastGantryCenter, gantryCenter]]) {
+    const game = gantryFixture();
+    game.approach(first);
+    game.enter();
+    assert.equal(game.contact(), 0, `The gantry at x=${first.x} blocks the hit`);
+    game.wait(1.25);
+    game.approach(second);
+    game.enter();
+    assert.equal(game.contact(), 1, `The gantry at x=${second.x} cannot bypass the shared cooldown`);
+    game.wait(15);
+    game.leave();
+    game.enter();
+    assert.equal(game.contact(), 0, 'The other gantry grants cover once the shared cooldown ends');
+  }
+});
 
 test('walking under the Relay Flats gantry grants one hit of cover before ordinary defensive equipment', () => {
   const game = gantryFixture();
@@ -1134,6 +1195,159 @@ test('walking under the Relay Flats gantry during a quiet clear does not bank co
   assert.equal(game.skip(), true);
   game.stopSpawns();
   assert.equal(game.contact(), 1, 'A quiet-clear crossing leaves no shield to spend in the next wave');
+});
+
+test('the Relay Flats chiller periodically slows only nearby regular enemies while the rig is in range', () => {
+  const { x, z } = chillerCenter;
+  const game = landmarkFixture();
+  game.stopSpawns();
+  Object.assign(game.rig, { x: x - 7.3, z });
+  const inside = { x, z: z - 6.7 }, outside = { x, z: z + 7.3 };
+  let local = game.add(inside.x, inside.z);
+  const distant = game.add(outside.x, outside.z);
+  const wall = game.run(`({ x, z }) =>
+    combatBossAux({ bossId: 'architect', hp: 100 }, 'barricade', { x, z })`)(chillerCenter);
+  assert.ok(wall, 'Keep a real boss support inside the radius as an exclusion control');
+  const tick = () => {
+    // Sample actual movement without letting a probe cross the radius during the observation.
+    Object.assign(local, inside);
+    Object.assign(distant, outside);
+    game.step();
+    return distanceBetween(local, inside);
+  };
+  const fullSpeed = tick();
+  const distantSpeed = distanceBetween(distant, outside);
+  assert.ok(fullSpeed > 0 && distantSpeed > 0);
+  for (let i = 0; i < 8 / dt; i++) assertNear(tick(), fullSpeed, 'A distant rig does not activate the chiller');
+
+  const waitForSlow = speed => {
+    for (let i = 0; i < 8 / dt; i++) {
+      const travel = tick();
+      const now = game.run('sim.time');
+      assertNear(distanceBetween(distant, outside), distantSpeed, 'Enemies beyond seven units are unaffected');
+      assert.ok((wall.cooledUntil ?? -Infinity) <= now, 'Boss support units are not cooled by the chiller');
+      if (travel < speed * .8) {
+        assert.ok(game.enemies().includes(wall) && wall.hp > 0 && distanceBetween(wall, chillerCenter) < 7,
+          'The boss support is present inside the radius when the pulse lands');
+        assert.ok(local.cooledUntil > now, 'The slowing enemy is under active environmental cooling');
+        assert.ok(!(local.chill > 0), 'Environmental cooling does not apply Cryo');
+        assert.ok(travel > 0, 'Chilling slows rather than immobilizing the enemy');
+        return;
+      }
+    }
+    assert.fail('An active chiller must eventually slow the nearby regular enemy');
+  };
+  Object.assign(game.rig, { x: x - 6.7, z });
+  waitForSlow(fullSpeed);
+  assert.equal(local.hp, local.maxHP, 'The chiller does not damage the slowed enemy');
+
+  game.replace([distant, wall]);
+  local = game.add(inside.x, inside.z);
+  const freshSpeed = tick();
+  assert.ok((local.cooledUntil ?? -Infinity) <= game.run('sim.time'), 'A fresh enemy is not cooled between pulses');
+  waitForSlow(freshSpeed);
+  assert.equal(local.hp, local.maxHP, 'Later pulses do not deal damage either');
+
+  game.replace([distant, wall]);
+  Object.assign(game.rig, { x: x - 7.3, z });
+  local = game.add(inside.x, inside.z);
+  const afterLeaving = tick();
+  for (let i = 0; i < 8 / dt; i++) assertNear(tick(), afterLeaving, 'Leaving range stops further pulses');
+  assert.equal(distant.hp, distant.maxHP);
+  assert.equal(wall.hp, wall.maxHP);
+  assert.equal(game.rig.hp, game.run('fieldHull'));
+});
+
+function rechargeFixture() {
+  const { x, z } = rechargeCenter;
+  const game = landmarkFixture();
+  game.stopSpawns();
+  const approach = () => Object.assign(game.rig, { x, z: z - 3 });
+  return {
+    ...game,
+    spendDash() {
+      assert.equal(game.rig.dashCD, 0);
+      approach();
+      game.dashRight();
+      game.wait(.3);
+      assert.ok(game.rig.dashCD > 0, 'A real dash spends the cooldown outside the station');
+      approach();
+    },
+    enter() { game.walk('down', () => game.rig.z >= z); },
+    leave() { game.walk('up', () => game.rig.z <= z - 3); },
+  };
+}
+
+test('the Relay Flats recharge station restores a spent dash only on entry after its cooldown', () => {
+  const game = rechargeFixture();
+  game.spendDash();
+  game.enter();
+  assert.equal(game.rig.dashCD, 0, 'Crossing the live station refreshes a spent dash');
+
+  game.wait(12);
+  game.spendDash();
+  game.enter();
+  assert.ok(game.rig.dashCD > 0, 'Leaving and crossing again before fifteen seconds does not refresh it');
+  game.wait(4);
+  // Model a spent dash without moving the rig out of the station.
+  game.rig.dashCD = 3;
+  game.step();
+  assert.ok(game.rig.dashCD > 0, 'Camping through the station cooldown does not refresh a dash');
+  game.leave();
+  game.enter();
+  assert.equal(game.rig.dashCD, 0, 'A fresh crossing after the cooldown refreshes the dash');
+});
+
+test('the Relay Flats recharge station accepts the walking tail of a dash tick, not the dash itself', () => {
+  const { z } = rechargeCenter;
+  const cases = [
+    { name: 'dash stops short', startX: -.07, walkTail: false, spentRacks: false },
+    { name: 'dash crosses the station', startX: 3, walkTail: false, spentRacks: false },
+    { name: 'walk crosses after the dash ends', startX: -.07, walkTail: true, spentRacks: false },
+    { name: 'walk crosses with both racks spent', startX: -.07, walkTail: true, spentRacks: true },
+  ];
+  for (const { name, startX, walkTail, spentRacks } of cases) {
+    const game = landmarkFixture();
+    game.stopSpawns();
+    if (spentRacks) {
+      for (const rack of [drumCenter, eastDrumCenter]) {
+        const witness = game.target(rack.x, rack.z + 3);
+        Object.assign(game.rig, { x: rack.x - 3.25, z: rack.z });
+        game.dashRight();
+        game.wait(4);
+        assert.ok(witness.hp < witness.maxHP, `Spend the rack at x=${rack.x} by dashing through it`);
+        game.replace([]);
+      }
+    }
+
+    Object.assign(game.rig, { x: startX, z });
+    game.dashRight();
+    if (walkTail) game.hold('right'); // dashRight releases the input after its first step.
+    for (let tick = 1; tick < 13; tick++) game.step();
+    assert.ok(game.rig.dashCD > 0, `${name}: dash movement alone must not recharge`);
+    if (startX < 0) assert.ok(game.rig.x < 5.7, `${name}: still outside on tick 13`);
+    game.step();
+    game.hold(undefined);
+
+    if (walkTail) {
+      assert.ok(game.rig.x > 5.7, `${name}: walking enters on the final dash tick`);
+      assert.equal(game.rig.dashCD, 0, `${name}: walking resets the cooldown on that tick`);
+    } else {
+      assertNear(game.rig.x, startX + 5.75, `${name}: dash-only endpoint`);
+      assert.ok(game.rig.dashCD > 0, `${name}: no recharge without walking entry`);
+    }
+  }
+});
+
+test('the Relay Flats recharge station does not restore a dash during the quiet clear', () => {
+  const game = rechargeFixture();
+  game.spendDash();
+  game.emptyDeployment();
+  game.step();
+  assert.ok(ledger(game).clear > 0 && game.offer() === null);
+  game.enter();
+  assert.ok(ledger(game).clear > 0, 'The crossing happens before the next-wave offer');
+  assert.ok(game.rig.dashCD > 0, 'Quiet movement through the station does not refresh the dash');
 });
 
 test('Range artillery escorts use more than one perimeter lane across seeds', () => {

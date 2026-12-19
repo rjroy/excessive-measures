@@ -819,7 +819,7 @@
   <p id="parts-help"></p>
   <p>Attacks aim automatically. Both presets use Proximity: the nearest enemy by default, but wells seek clusters and fire pools can follow them. Other targeting systems are in the Parts catalog.</p>
   <p><strong>Enemy field guide:</strong> Chargers wind up in range, then rest and recharge. Artillery tripods lock in a shell target. Step beyond the solid outline before the inner disk closes; friendly strikes have dotted rims. Shepherds follow behind advancing allies and shield them within five units. Matching side plates mark protected allies; the aura does not stack or protect Shepherds. Splitters flank briefly, then rush in. Their two mites fan out after hatching and then converge. Broodmothers sidestep at short range while breeding, then close in. They first hatch after half a second, then every 2.5 seconds while broods remain. Mites grant no kill credit or defeat reaction.</p>
-  <p><strong>Relay Flats landmarks:</strong> Stay near the mast to shock nearby enemies. Dash through the drum rack to blast foes within six units. The rack refills after every fifth wave. Walk or dash under the gantry during combat to block one hit within five seconds. After 15 seconds, leave and reenter to get cover again.</p>
+  <p><strong>Relay Flats landmarks:</strong> Follow the chevrons around the circuit. Stay near the mast to shock enemies or near the chiller to slow them. Dash through either drum rack to blast foes; both racks refill after every fifth wave. Either gantry blocks one hit within five seconds, and both share a 15-second cooldown. Walk through the recharge station to reset a spent dash. To use a gantry or the recharge station again, leave and reenter after its cooldown.</p>
   <p><strong>Encounter warnings:</strong> Stampede sends chargers, Encirclement brings enemies from separate approaches, Breeding Season sends more Splitters and Broodmothers, and Barrage sends more batteries. The HUD warns before each event and shows time remaining.</p>
   <p><strong>Elites from Wave 4:</strong> Regular enemies and specialists can carry mutations. From Wave 8, some pair a defensive mutation with an attack mutation. Visors absorb part of each hit, and green ribs heal a quarter of maximum hull per second, even under fire. Ribbed bellies leave a double-ring blast after defeat. Red cracks warn of a one-time vent at 75% hull or lower; finish the enemy during the warning to cancel it. Horns warn of a shock when you come within five units. Split chevrons warn of a blink from up to twelve units away; the ground mark shows where it will arrive.</p>
   <p><strong>Bosses every fifth wave:</strong> Draws do not repeat within a run through Wave 95. Fight Tier 1 on Waves 5–20, Tier 2 on Waves 25–40, Tier 3 on Waves 45–55, and the Board on Wave 60. The remaining bosses appear on Waves 65–95. From Wave 100, each boss wave draws a distinct pair until all pairs have been seen.</p>
@@ -1682,7 +1682,6 @@ function rangeStencil(text, color, w, h, pos, rot = [-Math.PI / 2, 0, 0]) {
 
 function flatsArena() {
   const root = new THREE.Group(), landscape = new THREE.Group(), structures = new THREE.Group();
-  const rack = new THREE.Group(), gantryRails = new THREE.Group(), dashHint = new THREE.Group();
   const { halfX, halfZ, pads } = combatSites.flats;
   const salt = new THREE.Color(_light ? '#c4bbab' : '#73767b');
   const slate = new THREE.Color(_light ? '#535d64' : '#303a47');
@@ -1692,8 +1691,11 @@ function flatsArena() {
   const grit = rangeInk(rangeMix(salt, slate, .13));
   const paint = rangeInk(stencil), signal = rangeInk(rangeArt.tint.hazard);
   const mastLamp = rangeInk(rangeArt.tint.hazard), gantryLamp = rangeInk(rangeArt.tint.hazard);
+  const frostTint = rangeTone('blue', .76, _light ? .48 : .69), refillTint = rangeTone('green', .78, _light ? .42 : .64);
+  const chillerLamp = rangeInk(frostTint), rechargeLamp = rangeInk(refillTint);
   const shieldTint = rangeTone('cyan', .76, _light ? .38 : .67);
   const lampOff = rangeMix(slate, rangeArt.tint.base, .52);
+  const wayInk = rangeInk(_light ? slate : rangeMix(stencil, slate, .48));
   const segment = (group, mat, ax, az, bx, bz, width, y) => {
     const dx = bx - ax, dz = bz - az;
     rangePart(group, mat, [Math.hypot(dx, dz), .008, width], [(ax + bx) / 2, y, (az + bz) / 2],
@@ -1719,17 +1721,7 @@ function flatsArena() {
       segment(landscape, rim, side * halfX, z, side * (halfX + .78), z + .5, .17, .014);
     }
   }
-  const [mast, drums, gantry] = flatsLandmarks;
-  const approach = [{ x: -3, z: 0 }, { x: mast.x, z: 0 }, mast];
-  const routes = [approach, [mast, drums, gantry, mast]];
-  for (const route of routes) for (let i = 1; i < route.length; i++) {
-    const { x, z } = route[i - 1], dx = route[i].x - x, dz = route[i].z - z;
-    const length = Math.hypot(dx, dz);
-    for (let at = .5; at + 1.25 < length; at += 2.4) {
-      segment(landscape, track, x + dx * at / length, z + dz * at / length,
-        x + dx * (at + 1.25) / length, z + dz * (at + 1.25) / length, .15, .017);
-    }
-  }
+  flatsPaintCircuit(root, landscape, flatsLandmarks, flatsRoutes, segment, { track, wayInk, rim, stencil });
   for (const [x, z, ax, az] of pads) {
     const { halfLength, halfWidth } = flatsPad;
     const rot = [0, Math.atan2(-az, ax), 0];
@@ -1741,53 +1733,152 @@ function flatsArena() {
     }
   }
   for (const { name, x, z } of flatsLandmarks) {
-    rangeFlat(landscape, rim, x, .023, z + 1.6, 7.5, 1.75);
-    root.add(rangeStencil(name, stencil, 7.2, 1.65, [x, .027, z + 1.6]));
+    const width = name.length > 10 ? 8.4 : 7.5;
+    rangeFlat(landscape, rim, x, .023, z + 1.6, width, 1.75);
+    root.add(rangeStencil(name, stencil, width - .3, 1.65, [x, .027, z + 1.6]));
   }
 
-  // Split mast: a pair of tapered spars and amber tip markers.
-  rangePart(structures, metal, [2.7, .22, 1.7], [mast.x, .11, mast.z - 2.2], 'bevel');
-  for (const s of [-1, 1]) {
-    const x = mast.x + s * .8, z = mast.z - 2.2, top = s < 0 ? 4.3 : 3.5;
-    rangeRod(structures, metal, [mast.x + s * .3, .18, z], [x, top, z], .36, 'box');
-    rangePart(structures, mastLamp, [.48, .25, .48], [x, top, z]);
-    rangePart(structures, metal, [1.04, .11, .17], [x, top - .65, z]);
-  }
-  // Three low drums on a slate skid.
-  const dz = drums.z - 2.3;
-  rangePart(structures, metal, [5.5, .19, 2.1], [drums.x, .095, dz], 'bevel');
-  for (const i of [-1, 0, 1]) {
-    const x = drums.x + i * 1.6;
-    rangePart(rack, metal, [1.35, .96, 1.35], [x, .6, dz], 'disc');
-    rangePart(rack, signal, [1.38, .12, 1.38], [x, .84, dz], 'disc');
-    rangePart(rack, paint, [.88, .045, .88], [x, 1.09, dz], 'disc');
-  }
-  rangeFlat(dashHint, rim, drums.x, .025, drums.z - .21, 7.50, 1.36);
-  dashHint.add(rangeStencil('DASH THROUGH', stencil, 7.3, 1.18, [drums.x, .029, drums.z - .21]));
-  const spent = rangeStencil('SPENT', stencil, 4.55, 1.18, [drums.x, .201, dz]);
-  dashHint.visible = spent.visible = false;
-  // Skeletal gantry with an open middle and diagonal webbing.
-  const gz = gantry.z - 2.4;
-  for (const s of [-1, 1]) {
-    const x = gantry.x + s * 3;
-    rangePart(structures, metal, [1.05, .18, 1.4], [x, .09, gz]);
-    rangePart(structures, metal, [.28, 3.2, .36], [x, 1.6, gz]);
-    rangeRod(structures, metal, [x, 2.15, gz], [x - s, 3.15, gz], .19, 'box');
-    rangePart(structures, gantryLamp, [.3, .24, .4], [x, 3.5, gz]);
-    rangePart(gantryRails, gantryLamp, [1.45, .095, .41], [gantry.x + s * 1.56, 3.79, gz]);
-  }
-  for (const y of [3.15, 3.68]) rangePart(structures, metal, [6.4, .16, .29], [gantry.x, y, gz]);
-  for (let i = -3; i < 3; i++) {
-    const lo = i % 2 ? 3.68 : 3.15, hi = i % 2 ? 3.15 : 3.68;
-    rangeRod(structures, metal, [gantry.x + i, lo, gz], [gantry.x + i + 1, hi, gz], .13, 'box');
+  const racks = [], recharges = [], gantryRails = new THREE.Group();
+  for (const stop of flatsLandmarks) {
+    switch (stop.kind) {
+      case 'mast': flatsBuildMast(structures, stop, metal, mastLamp); break;
+      case 'drums': racks.push(flatsBuildRack(root, structures, stop, { metal, signal, paint, rim, stencil })); break;
+      case 'gantry': flatsBuildGantry(structures, gantryRails, stop, metal, gantryLamp); break;
+      case 'chiller': flatsBuildChiller(root, landscape, structures, stop, metal, chillerLamp, rim, stencil); break;
+      case 'recharge':
+        recharges.push(flatsBuildRecharge(root, landscape, structures, stop, metal, rechargeLamp, rim, stencil));
+        break;
+    }
   }
   rangeBake(landscape, { receive: true });
   rangeBake(structures, { cast: true, receive: true });
-  root.add(rangeBake(rack, { cast: true, receive: true }), dashHint, spent, rangeBake(gantryRails));
+  root.add(rangeBake(gantryRails));
   gantryRails.visible = false;
-  rangeArt.flatsReadouts = { rack, dashHint, spent, mastLamp, gantryLamp, gantryRails, shieldTint, lampOff,
-    shield: flatsShieldReadout(shieldTint) };
+  rangeArt.flatsReadouts = { racks, recharges, mastLamp, gantryLamp, gantryRails, chillerLamp, rechargeLamp,
+    shieldTint, frostTint, refillTint, lampOff, shield: flatsShieldReadout(shieldTint) };
   return root;
+}
+
+function flatsPaintCircuit(root, ground, stops, routes, segment, { track, wayInk, rim, stencil }) {
+  const mast = stops.find(stop => stop.kind === 'mast');
+  const branch = routes.find(([from, to]) => from === mast && to.kind === 'gantry')?.[1];
+  const way = (from, to, lane) => {
+    const { x, z } = from, dx = to.x - x, dz = to.z - z;
+    const length = Math.hypot(dx, dz), ax = dx / length, az = dz / length;
+    // Flat route paint sits below the boost pads. One arrowhead points with traffic.
+    const line = (mat, a, b, s, t, width) =>
+      segment(ground, mat, x + ax * a - az * s, z + az * a + ax * s,
+        x + ax * b - az * t, z + az * b + ax * t, width, .013);
+    for (let at = 1.1; at + 1.25 < length - 1.3; at += 2.5) {
+      if (lane === 'branch') {
+        line(track, at, at + 1.22, -.24, -.24, .17);
+        line(track, at, at + 1.22, .24, .24, .17);
+      } else line(track, at, at + 1.25, 0, 0, .19);
+    }
+    const arrow = at => {
+      line(wayInk, at - .60, at, -.43, 0, .17);
+      line(wayInk, at - .60, at, .43, 0, .17);
+    };
+    const fork = branch && from === mast && (to === branch || to.kind === 'drums');
+    for (let at = fork ? 9 : 4.2; at < length - 2.4; at += 7.5) arrow(at);
+    if (fork) {
+      const sx = x + ax * 6.35, sz = z + az * 6.35;
+      rangeFlat(ground, rim, sx, .024, sz, 5.7, 1.32);
+      const label = `${to === branch ? 'LONG' : 'SHORT'} ${to.name.slice(0, 2)}`;
+      root.add(rangeStencil(label, stencil, 5.45, 1.18, [sx, .029, sz]));
+    }
+  };
+  const corner = { x: mast.x, z: 0 };
+  way({ x: -3, z: 0 }, corner, 'approach');
+  way(corner, mast, 'approach');
+  for (const [from, to] of routes) {
+    const onBranch = branch && (from === branch || from === mast && to === branch);
+    way(from, to, onBranch ? 'branch' : 'main');
+  }
+}
+
+function flatsBuildMast(structures, { cx, cz }, metal, lamp) {
+  // Split mast: a pair of tapered spars and amber tip markers.
+  rangePart(structures, metal, [2.7, .22, 1.7], [cx, .11, cz], 'bevel');
+  for (const s of [-1, 1]) {
+    const x = cx + s * .8, top = s < 0 ? 4.3 : 3.5;
+    rangeRod(structures, metal, [cx + s * .3, .18, cz], [x, top, cz], .36, 'box');
+    rangePart(structures, lamp, [.48, .25, .48], [x, top, cz]);
+    rangePart(structures, metal, [1.04, .11, .17], [x, top - .65, cz]);
+  }
+}
+
+function flatsBuildRack(root, structures, { x, z, cx, cz, rackIndex }, { metal, signal, paint, rim, stencil }) {
+  // Three low drums on a slate skid.
+  const rack = new THREE.Group(), dashHint = new THREE.Group();
+  rangePart(structures, metal, [5.5, .19, 2.1], [cx, .095, cz], 'bevel');
+  for (const i of [-1, 0, 1]) {
+    const dx = cx + i * 1.6;
+    rangePart(rack, metal, [1.35, .96, 1.35], [dx, .6, cz], 'disc');
+    rangePart(rack, signal, [1.38, .12, 1.38], [dx, .84, cz], 'disc');
+    rangePart(rack, paint, [.88, .045, .88], [dx, 1.09, cz], 'disc');
+  }
+  rangeFlat(dashHint, rim, x, .025, z - .21, 7.50, 1.36);
+  dashHint.add(rangeStencil('DASH THROUGH', stencil, 7.3, 1.18, [x, .029, z - .21]));
+  const spent = rangeStencil('SPENT', stencil, 4.55, 1.18, [cx, .201, cz]);
+  dashHint.visible = spent.visible = false;
+  root.add(rangeBake(rack, { cast: true, receive: true }), dashHint, spent);
+  return { rackIndex, rack, dashHint, spent };
+}
+
+function flatsBuildGantry(structures, rails, { cx, cz }, metal, lamp) {
+  // Skeletal gantry with an open middle and diagonal webbing.
+  for (const s of [-1, 1]) {
+    const x = cx + s * 3;
+    rangePart(structures, metal, [1.05, .18, 1.4], [x, .09, cz]);
+    rangePart(structures, metal, [.28, 3.2, .36], [x, 1.6, cz]);
+    rangeRod(structures, metal, [x, 2.15, cz], [x - s, 3.15, cz], .19, 'box');
+    rangePart(structures, lamp, [.3, .24, .4], [x, 3.5, cz]);
+    rangePart(rails, lamp, [1.45, .095, .41], [cx + s * 1.56, 3.79, cz]);
+  }
+  for (const y of [3.15, 3.68]) rangePart(structures, metal, [6.4, .16, .29], [cx, y, cz]);
+  for (let i = -3; i < 3; i++) {
+    const lo = i % 2 ? 3.68 : 3.15, hi = i % 2 ? 3.15 : 3.68;
+    rangeRod(structures, metal, [cx + i, lo, cz], [cx + i + 1, hi, cz], .13, 'box');
+  }
+}
+
+function flatsBuildChiller(root, ground, structures, { x, z, cx, cz }, metal, lamp, rim, stencil) {
+  // Five exposed cooling fins between squat compressor housings.
+  const casing = rangeArt.mat.black;
+  rangePart(structures, metal, [4.74, .20, 2.0], [cx, .10, cz], 'bevel');
+  rangePart(structures, casing, [3.65, .66, 1.48], [cx, .44, cz], 'bevel');
+  for (const s of [-1, 1]) {
+    rangePart(structures, metal, [1.14, 1.07, 1.62], [cx + s * 1.71, .66, cz], 'bevel');
+    rangePart(structures, casing, [.52, .14, .63], [cx + s * 1.71, 1.24, cz], 'piston');
+  }
+  for (let i = -2; i <= 2; i++) {
+    const dx = cx + i * .47;
+    rangePart(structures, metal, [.30, .27, 1.42], [dx, .84, cz], 'bevel');
+    rangePart(structures, lamp, [.20, .052, 1.12], [dx, 1.0, cz]);
+  }
+  rangeFlat(ground, rim, x, .024, z - .21, 7.5, 1.36);
+  root.add(rangeStencil('STAY NEAR', stencil, 7.3, 1.18, [x, .029, z - .21]));
+}
+
+function flatsBuildRecharge(root, ground, structures, { x, z, cx, cz }, metal, lamp, rim, stencil) {
+  // Two low contacts frame an unobstructed, flush crossing. No boost chevrons.
+  const casing = rangeArt.mat.black;
+  rangePart(structures, metal, [4.88, .09, 1.84], [cx, .048, cz], 'bevel');
+  for (const side of [-1, 1]) {
+    const dx = cx + side * 1.84;
+    rangePart(structures, casing, [.90, .44, 1.62], [dx, .29, cz], 'bevel');
+    for (let i = -1; i <= 1; i++) {
+      rangePart(structures, lamp, [.66, .07, .23], [dx, .53, cz + i * .42], 'bevel');
+    }
+    rangePart(structures, metal, [.12, .07, 1.47], [cx + side * 1.26, .115, cz]);
+  }
+  rangeFlat(ground, rim, x, .024, z - .21, 7.5, 1.36);
+  const ready = rangeStencil('WALK TO REFILL', stencil, 7.3, 1.18, [x, .029, z - .21]);
+  const cooling = rangeStencil('RECHARGING', stencil, 7.3, 1.18, [x, .029, z - .21]);
+  cooling.visible = false;
+  root.add(ready, cooling);
+  return { ready, cooling };
 }
 
 function flatsShieldReadout(tint) {
@@ -1829,9 +1920,19 @@ function rangeDrawFlatsLandmarks() {
   v.mastLamp.color.copy(state && state.mastReady > t ? v.lampOff : amber);
   v.gantryLamp.color.copy(!state ? amber : state.gantryReady > t ? v.lampOff : v.shieldTint);
   v.gantryRails.visible = Boolean(state);
-  v.rack.visible = !state?.drumsSpent;
-  v.dashHint.visible = Boolean(state && !state.drumsSpent);
-  v.spent.visible = Boolean(state?.drumsSpent);
+  v.chillerLamp.color.copy(state && state.chillerReady <= t ? v.frostTint : v.lampOff);
+  const refillReady = Boolean(state && state.rechargeReady <= t);
+  v.rechargeLamp.color.copy(refillReady ? v.refillTint : v.lampOff);
+  for (const { ready, cooling } of v.recharges) {
+    ready.visible = refillReady;
+    cooling.visible = Boolean(state && !refillReady);
+  }
+  for (const entry of v.racks) {
+    const hidden = state?.drumsSpent[entry.rackIndex];
+    entry.rack.visible = !hidden;
+    entry.dashHint.visible = Boolean(state && !hidden);
+    entry.spent.visible = Boolean(hidden);
+  }
   v.shield.visible = Boolean(state && state.shieldUntil > t);
   if (v.shield.visible) v.shield.position.set(sim.p.x, .68, sim.p.z);
 }
@@ -4510,22 +4611,37 @@ const combatEventOrder = Object.keys(combatEvents);
 const combatEnemyLimit = 100;
 const combatAuraRadius = 5;
 const combatBirthTime = .42;
-const flatsLandmarks = [
-  { name: '01 MAST', x: 21, z: -6 },
-  { name: '02 DRUMS', x: -3, z: -23 },
-  { name: '03 GANTRY', x: -24, z: 12 },
-];
-const flatsStructures = {
-  mast: { x: flatsLandmarks[0].x, z: flatsLandmarks[0].z - 2.2, radius: 7 },
-  drums: { x: flatsLandmarks[1].x, z: flatsLandmarks[1].z - 2.3, halfX: 2.75, halfZ: 1.05, radius: 6 },
-  gantry: { x: flatsLandmarks[2].x, z: flatsLandmarks[2].z - 2.4, halfX: 2.85, halfZ: 1.05 },
+const flatsStructureKinds = {
+  mast: { zOffset: 2.2, radius: 7 },
+  drums: { zOffset: 2.3, halfX: 2.75, halfZ: 1.05, radius: 6 },
+  gantry: { zOffset: 2.4, halfX: 2.85, halfZ: 1.05 },
+  chiller: { zOffset: 2.2, radius: 7 },
+  recharge: { zOffset: 2.2, halfX: 1.3, halfZ: 1.05 },
 };
+const flatsLandmarks = [
+  { name: '01 MAST', kind: 'mast', x: 21, z: -6 },
+  { name: '02 DRUMS', kind: 'drums', x: -3, z: -23, rackIndex: 0 },
+  { name: '03 GANTRY', kind: 'gantry', x: -24, z: 12 },
+  { name: '04 CHILLER', kind: 'chiller', x: -40, z: -23 },
+  { name: '05 RECHARGE', kind: 'recharge', x: 7, z: 30 },
+  { name: '06 DRUMS', kind: 'drums', x: 43, z: 22, rackIndex: 1 },
+  { name: '07 GANTRY', kind: 'gantry', x: 38, z: -30 },
+].map(stop => {
+  const { zOffset, ...geometry } = flatsStructureKinds[stop.kind];
+  return { ...stop, cx: stop.x, cz: stop.z - zOffset, ...geometry };
+});
+const flatsRoutes = [[1, 2], [2, 4], [4, 3], [3, 5], [5, 6], [6, 1], [1, 7], [7, 2]]
+  .map(([from, to]) => [flatsLandmarks[from - 1], flatsLandmarks[to - 1]]);
+const flatsMast = flatsLandmarks.find(stop => stop.kind === 'mast');
+const flatsDrumRacks = flatsLandmarks.filter(stop => stop.kind === 'drums');
+const flatsGantries = flatsLandmarks.filter(stop => stop.kind === 'gantry');
+const flatsChiller = flatsLandmarks.find(stop => stop.kind === 'chiller');
+const flatsRecharge = flatsLandmarks.find(stop => stop.kind === 'recharge');
 const combatSites = {
   range: { name: 'Test Range 07', halfX: 16, halfZ: 9 },
   flats: { name: 'Relay Flats', halfX: 60, halfZ: 42, pads: [
     [6, 0, 1, 0],
-    ...flatsLandmarks.map((from, i) => {
-      const to = flatsLandmarks[(i + 1) % flatsLandmarks.length];
+    ...flatsRoutes.map(([from, to]) => {
       const dx = to.x - from.x, dz = to.z - from.z, distance = Math.hypot(dx, dz);
       return [from.x + dx * .35, from.z + dz * .35, dx / distance, dz / distance];
     }),
@@ -4714,8 +4830,10 @@ function combatModStats(id) {
 
 function resetCombat(site = 'range') {
   sim.site = Object.hasOwn(combatSites, site) ? combatSites[site] : combatSites.range;
-  sim.landmarks = sim.site === combatSites.flats
-    ? { mastReady: 0, drumsSpent: false, shieldUntil: 0, gantryReady: 0 } : null;
+  sim.landmarks = sim.site === combatSites.flats ? {
+    mastReady: 0, drumsSpent: flatsDrumRacks.map(() => false), shieldUntil: 0, gantryReady: 0,
+    chillerReady: 0, rechargeReady: 0,
+  } : null;
   sim.pad = sim.boostPad = null;
   sim.boost = 0;
   Object.assign(sim.p, { x: 0, z: 0, vx: 0, vz: 0, hp: fieldHull, inv: 0, dashCD: 0, angle: 0 });
@@ -5418,7 +5536,7 @@ function combatContacts(x, z, limit, contacts, eligible, inclusive = false) {
 
 function combatStepMast() {
   const state = sim.landmarks;
-  const { x, z, radius } = flatsStructures.mast;
+  const { cx: x, cz: z, radius } = flatsMast;
   if (sim.time < state.mastReady || combatDist2(sim.p.x, sim.p.z, x, z) > radius ** 2) return;
   const targets = combatContacts(x, z, radius, 3, e =>
     !e.burrowed && !(e.kind === 'mite' && sim.time < e.bornAt + combatBirthTime), true);
@@ -5430,6 +5548,24 @@ function combatStepMast() {
     combatDamage(e, 1.25);
   }
   sound(440, .11, 'triangle', 620, .065);
+}
+
+function combatStepChiller() {
+  const state = sim.landmarks;
+  const { cx, cz, radius } = flatsChiller;
+  if (sim.time < state.chillerReady || combatDist2(sim.p.x, sim.p.z, cx, cz) > radius ** 2) return;
+  let fired = false;
+  for (const e of sim.enemies) {
+    if (e.hp <= 0 || e.bossId || e.bossAux ||
+        e.kind === 'mite' && sim.time < e.bornAt + combatBirthTime ||
+        combatDist2(e.x, e.z, cx, cz) > radius ** 2) continue;
+    e.cooledUntil = sim.time + 1.5;
+    fired = true;
+  }
+  if (!fired) return;
+  state.chillerReady = sim.time + 3;
+  fx('relay', cx, cz, radius);
+  sound(295, .2, 'triangle', 155, .085);
 }
 
 function combatArc(x, z, contacts = 2, source = null, range = 5, damage = 1.1) {
@@ -5523,7 +5659,7 @@ function combatRunningSpeed(mx, mz, dt, moving) {
   return 1 + gear.bonus * experiments.momentum / gear.ramp;
 }
 
-function combatCrossesStructure(startX, startZ, endX, endZ, { x, z, halfX, halfZ }) {
+function combatCrossesStructure(startX, startZ, endX, endZ, { cx: x, cz: z, halfX, halfZ }) {
   const dx = endX - startX, dz = endZ - startZ;
   if (!dx && !dz) return false;
   let enter = 0, exit = 1;
@@ -5541,26 +5677,43 @@ function combatCrossesStructure(startX, startZ, endX, endZ, { x, z, halfX, halfZ
 }
 
 function combatDashDrums(startX, startZ, endX, endZ) {
-  const state = sim.landmarks;
-  if (!state || state.drumsSpent) return;
-  const rack = flatsStructures.drums;
-  if (!combatCrossesStructure(startX, startZ, endX, endZ, rack)) return;
-  state.drumsSpent = true;
-  combatBlastAt(rack.x, rack.z, rack.radius, 12);
-  fx('unstable', rack.x, rack.z, rack.radius);
-  sound(115, .32, 'triangle', 38, .19);
+  const spent = sim.landmarks.drumsSpent;
+  for (const rack of flatsDrumRacks) {
+    if (spent[rack.rackIndex] || !combatCrossesStructure(startX, startZ, endX, endZ, rack)) continue;
+    spent[rack.rackIndex] = true;
+    combatBlastAt(rack.cx, rack.cz, rack.radius, 12);
+    fx('unstable', rack.cx, rack.cz, rack.radius);
+    sound(115, .32, 'triangle', 38, .19);
+  }
+}
+
+function combatEntersStructure(startX, startZ, p, structure) {
+  if (Math.abs(startX - structure.cx) <= structure.halfX && Math.abs(startZ - structure.cz) <= structure.halfZ)
+    return false;
+  return combatCrossesStructure(startX, startZ, p.x, p.z, structure);
 }
 
 function combatEnterGantry(startX, startZ, p) {
   const state = sim.landmarks;
-  if (!state || sim.time < state.gantryReady) return;
-  const gantry = flatsStructures.gantry;
-  if (Math.abs(startX - gantry.x) <= gantry.halfX && Math.abs(startZ - gantry.z) <= gantry.halfZ) return;
-  if (!combatCrossesStructure(startX, startZ, p.x, p.z, gantry)) return;
-  state.shieldUntil = sim.time + 5;
-  state.gantryReady = sim.time + 15;
-  fx('relay', gantry.x, gantry.z, 2.45);
-  sound(370, .19, 'triangle', 740, .09);
+  if (sim.time < state.gantryReady) return;
+  for (const gantry of flatsGantries) {
+    if (!combatEntersStructure(startX, startZ, p, gantry)) continue;
+    state.shieldUntil = sim.time + 5;
+    state.gantryReady = sim.time + 15;
+    fx('relay', gantry.cx, gantry.cz, 2.45);
+    sound(370, .19, 'triangle', 740, .09);
+    return;
+  }
+}
+
+function combatEnterRecharge(startX, startZ, p) {
+  const state = sim.landmarks;
+  if (p.dashCD <= 0 || sim.time < state.rechargeReady ||
+      !combatEntersStructure(startX, startZ, p, flatsRecharge)) return;
+  p.dashCD = 0;
+  state.rechargeReady = sim.time + 15;
+  fx('relay', flatsRecharge.cx, flatsRecharge.cz, 2.2);
+  sound(450, .19, 'triangle', 900, .085);
 }
 
 function combatMovePlayer(dt, quiet = false) {
@@ -5601,7 +5754,7 @@ function combatMovePlayer(dt, quiet = false) {
       sound(495, 0.15, 'sawtooth', 920, 0.075);
   }
   const dashing = combat.dash > 0;
-  const checkDrums = !quiet && dashing && sim.landmarks && !sim.landmarks.drumsSpent;
+  const checkDrums = !quiet && dashing && sim.landmarks && !sim.landmarks.drumsSpent.every(Boolean);
   let dashEndX = startX, dashEndZ = startZ;
   if (dashing) {
     const dashStep = Math.min(dt, combat.dash);
@@ -5609,8 +5762,8 @@ function combatMovePlayer(dt, quiet = false) {
     const dashSpeed = activeProtocol === 'locomotive' ? 32.5 : 25;
     p.x += Math.sin(combat.dashAngle) * dashSpeed * dashStep;
     p.z += Math.cos(combat.dashAngle) * dashSpeed * dashStep;
-    // Save the dash endpoint before any walking on the final dash tick.
-    if (checkDrums) {
+    // Save the split between the dash and any walking for both landmarks.
+    if (!quiet && sim.landmarks) {
       dashEndX = combatX(p.x);
       dashEndZ = combatZ(p.z);
     }
@@ -5664,7 +5817,10 @@ function combatMovePlayer(dt, quiet = false) {
   if (checkDrums) combatDashDrums(startX, startZ, dashEndX, dashEndZ);
   p.vx = (p.x - startX) / frameTime;
   p.vz = (p.z - startZ) / frameTime;
-  if (!quiet && sim.landmarks) combatEnterGantry(startX, startZ, p);
+  if (!quiet && sim.landmarks) {
+    combatEnterGantry(startX, startZ, p);
+    if (walking) combatEnterRecharge(dashEndX, dashEndZ, p);
+  }
   if (activeProtocol === 'architect' && (walking || dashing)) protocolField.stationarySince = sim.time;
   if (layingWire) combatProtocolWire(walkX, walkZ, p);
   const mines = !quiet && combatModStats('scatter-cache');
@@ -7031,7 +7187,7 @@ function combatMoveEnemies(dt, wave, view) {
       ? 0 : auxSpeed;
     if (entrenched || emerging || eliteHold) speed = 0;
     if (e.snaredUntil > sim.time) speed = 0;
-    if (e.chill > 0) speed *= 0.54;
+    if (e.chill > 0 || e.cooledUntil > sim.time) speed *= 0.54;
     if (speed && !decoy && !e.bending && !e.bossId && !e.bossAux &&
         (e.kind === 'shepherd' || e.kind === 'broodmother' || e.kind === 'splitter' || e.kind === 'mite')) {
       speed = Math.min(speed, combatLocalPursuit(e, p, distance, dt, bodyVisible));
@@ -7663,7 +7819,7 @@ function combatStepClear(dt) {
   ledger.clear = Math.max(0, ledger.clear - dt);
   if (ledger.clear <= 1e-8) {
     ledger.clear = 0;
-    if (sim.landmarks && (combat.wave + 1) % 5 === 0) sim.landmarks.drumsSpent = false;
+    if (sim.landmarks && (combat.wave + 1) % 5 === 0) sim.landmarks.drumsSpent.fill(false);
     combatOffer();
   }
 }
@@ -7718,7 +7874,10 @@ function stepCombat(dt) {
     sim.zones.splice(i, 1);
   }
   combatMovePlayer(dt);
-  if (sim.landmarks) combatStepMast();
+  if (sim.landmarks) {
+    combatStepMast();
+    combatStepChiller();
+  }
   combatWeapons(dt);
   combatProtocolStep();
   if (fieldMods.length || experiments.decoys.length) combatExperimentStep();
