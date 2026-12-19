@@ -2,7 +2,7 @@
 title: "Excessive Measures: design decisions and user corrections"
 date: 2026-12-18
 status: completed
-tags: [game-design, ai-collaboration, playtesting, progression, weapons, enemies, bosses, pacing, pathfinding]
+tags: [game-design, ai-collaboration, finding-the-fun, playtesting, progression, weapons, enemies, bosses, pacing, pathfinding]
 modules: [combat, fields, progression]
 related: [.lore/work/brainstorm/wave-pacing.md, .lore/work/brainstorm/canyon-field.md]
 ---
@@ -10,6 +10,24 @@ related: [.lore/work/brainstorm/wave-pacing.md, .lore/work/brainstorm/canyon-fie
 # Excessive Measures: design decisions and user corrections
 
 December 16–18, 2026 · From the three-wave prototype through The Narrows
+
+## What are you asking the AI to generate?
+
+The first question behind this retrospective was how often the AI got the design right without correction. The user challenged that measure: game development is about finding the fun, and getting something wrong can be what leads a designer to ask the right question. **Was the AI asking those questions?**
+
+When asked that, the AI readily produced questions it had rarely asked during development. The user put the distinction this way:
+
+> What are you asking it to generate? If its a game then you get design. If its a retrospective on the right questions then you get the questions.
+
+The user hadn't supplied new playtest evidence between those two answers. What changed was the work the AI was being asked to do. During development, “What's next?” usually produced another feature. During reflection, the same history prompted questions like “When you died, did you immediately want another attempt?” and “Did you change your strategy because of an enemy, or simply because there were more enemies?”
+
+**Being able to ask a good question when prompted is different from recognizing the moment to ask it.** Consider the first playtest. The player died on Wave 3 and was delighted. The AI sensibly preserved that difficulty. It could also have asked, *What did you want to try differently on the next run?* The answer might have told us whether the player was eager to build a different weapon, practice a dodge, or simply beat Wave 3. We moved on without finding out.
+
+That gap ran through the whole process. We built a routine for checking whether the game worked: reproduce failures, run simulations, inspect the visuals, and have another reviewer challenge the implementation. We had no comparable routine for discovering which moments made the game worth playing. The player had to notice those moments and bring them back into the conversation.
+
+The user described this as part of the art of working with AI more generally: **deciding what kind of thinking the work needs next.** Sometimes that meant giving the AI room to invent. Sometimes it meant interrupting a productive stretch of building to ask what we were trying to discover. The retrospective itself followed that pattern. Asked to account for corrections, the AI catalogued them. It took the user questioning the premise of that exercise to turn the conversation toward finding the fun.
+
+## The first playtest and the next three days
 
 The AI got the first playable build surprisingly close. The player died on Wave 3 and called it “the perfect balance point to continue to layer on functionality.” Two days later, the same player was describing how to tune the last 20% of a raid boss on Wave 60. Much of the design work between those points came from discovering what stopped working as the game grew.
 
@@ -147,7 +165,19 @@ The record supports a more specific answer than a percentage of features accepte
 
 The user did not need to design every weapon, encounter, or interaction. The user did repeatedly have to play the game and explain the gap between what the system contained and what a run delivered. The most consequential feedback was often a sentence about a specific moment in play.
 
+## A different question after the next playtest
+
+The change we discussed was small. Keep the AI's freedom to propose what comes next, but before it pitches another feature, ask the player:
+
+> What happened during that run that surprised you, delighted you, or made you lose interest?
+
+Then follow the particular moment. If an enemy stood out, ask what it made the player do differently. If a weapon combination was a delight, ask when the player first realized what it could do. If a fight dragged, ask when it had felt finished. On Wave 5, the answer was thirty seconds before the timer expired.
+
+We did not try this as a regular practice during these three days. It came out of the conversation afterward. Its purpose is to give a successful playtest as much attention as a failed one, while the player can still remember what made it work.
+
 ## Evidence and limits
+
+The opening reflection and proposed playtest practice come from the follow-up conversation about this retrospective, outside the numbered development turns.
 
 This revision uses the original OpenCode session **Game design brief implementation**, the attached exploratory brief, the two linked design notes, and repository history through `27a3401`. References `U01`–`U56` count user messages in chronological order, starting with the brief attachment. They exclude assistant, system, and automation messages. The marketing clip discussion at U38–U40 is outside this retrospective.
 
