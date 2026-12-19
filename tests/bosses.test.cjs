@@ -681,6 +681,101 @@ function bossWarning(game, boss) {
   return shots;
 }
 
+const regularBossWarningRange = 8.2;
+
+function shearPursuit(site) {
+  const { game, boss } = isolateBoss(5, { site });
+  // The north wash is clear of Narrows ridges and Flats landmarks. Use
+  // the same lane in both scrolling sites, and the center lane in the Range.
+  const z = site === 'range' ? 0 : -38;
+  Object.assign(game.player, { x: 0, z, inv: 0 });
+  Object.assign(boss, { x: -9.5, z });
+  const gap = () => Math.hypot(game.player.x - boss.x, game.player.z - boss.z);
+  game.setView((x, z) => Math.hypot(x - game.player.x, z - game.player.z) < 22);
+  return { game, boss, gap };
+}
+
+function retreatFromShear(site, dash = false) {
+  const { game, boss, gap } = shearPursuit(site);
+  const start = { rig: game.player.x, boss: boss.x, gap: gap() };
+  const hull = game.player.hp;
+  game.hold('right');
+  for (let frame = 0; frame < 2 / dt; frame++) {
+    game.step(dt, dash && frame === 0 ? 'action' : undefined);
+    assert.ok(gap() > regularBossWarningRange, 'The moving rig keeps a lead outside warning range');
+    assert.equal(game.strikes().length, 0, 'No warning while the rig stays out of range');
+    assert.ok(Math.abs(boss.z + 38) < .01 && Math.abs(game.player.z + 38) < .01,
+      'Neither body detours or clips out of the open lane');
+  }
+  game.hold(undefined);
+  assert.equal(game.player.hp, hull);
+  assert.equal(game.run('sim.boost'), 0, 'This retreat does not use a speed pad');
+  return { game, boss, gap, start };
+}
+
+for (const site of ['flats', 'narrows']) {
+  test(`${site}: the Shear nearly matches an unbuffed walking retreat in the open`, () => {
+    const { game, boss, gap, start } = retreatFromShear(site);
+    const rigTravel = game.player.x - start.rig, bossTravel = boss.x - start.boss;
+    assert.ok(rigTravel >= 13 && rigTravel <= 15, 'The rig actually walks at its base pace for two seconds');
+    assert.ok(bossTravel >= rigTravel * .9 && gap() >= start.gap - .25,
+      `Walking should keep a small lead, not open a large gap (rig ${rigTravel.toFixed(2)}, ` +
+      `boss ${bossTravel.toFixed(2)}, gap ${start.gap.toFixed(2)} → ${gap().toFixed(2)})`);
+  });
+
+  test(`${site}: stopping gives the Shear a warning opportunity, while dashing buys time`, () => {
+    function timeToWarning(dash) {
+      const { game, boss, gap } = retreatFromShear(site, dash);
+      const stoppedAt = game.run('sim.time'), hull = game.player.hp;
+      const stoppedGap = gap();
+      const warning = until(game, 6, () => game.strikes().find(s => s.owner === boss && s.kind === 'shear'),
+        'Stopping in the open must let the real boss scheduler issue a warning');
+      assert.ok(gap() <= regularBossWarningRange && gap() >= regularBossWarningRange - .2,
+        'The visible boss starts warning when it enters its normal attack range');
+      assert.ok(warning.length > 5 && warning.r > 1,
+        'The open lane keeps a substantial warning strip');
+      assert.ok(warning.at - warning.start >= 1.5, 'Movement pressure does not shorten the windup');
+      assert.equal(game.player.hp, hull, 'Approach and warning do not cause immediate damage');
+      const warnedX = boss.x;
+      for (let frame = 0; frame < .25 / dt; frame++) game.step();
+      assert.ok(game.strikes().includes(warning));
+      assert.equal(boss.x, warnedX, 'The boss holds position during the visible warning');
+      assert.equal(game.player.hp, hull);
+      return { delay: warning.start - stoppedAt, gap: stoppedGap };
+    }
+
+    const walk = timeToWarning(false), dash = timeToWarning(true);
+    assert.ok(dash.gap - walk.gap >= 3,
+      `Dashing the same retreat should buy real extra space (${walk.gap.toFixed(2)} → ${dash.gap.toFixed(2)})`);
+    assert.ok(dash.delay - walk.delay >= .45,
+      `Dashing should buy a usable pause before the next tell (${walk.delay.toFixed(2)}s → ${dash.delay.toFixed(2)}s)`);
+    assert.ok(walk.delay <= 1, `A short stop should suffice to trigger pressure without a dash (waited ${walk.delay.toFixed(2)}s)`);
+  });
+}
+
+test('range: bounded Shear approach retains its existing pace', () => {
+  const { game, boss } = shearPursuit('range');
+  const start = boss.x;
+  game.hold('right');
+  for (let frame = 0; frame < 1 / dt; frame++) game.step();
+  assert.ok(Math.abs(boss.x - start - 3.15) < .01, 'Scrolling pursuit tuning does not speed up the Range');
+  assert.equal(game.strikes().length, 0);
+});
+
+test('flats: frost still slows the Shear outside warning range', () => {
+  function approach(chilled) {
+    const { game, boss } = shearPursuit('flats');
+    if (chilled) game.run('boss => combatMark(boss, true, 1)')(boss);
+    const start = boss.x;
+    game.hold('right');
+    for (let frame = 0; frame < .5 / dt; frame++) game.step();
+    assert.equal(game.strikes().length, 0);
+    return boss.x - start;
+  }
+  const chilled = approach(true), normal = approach(false);
+  assert.ok(chilled > 0 && chilled < normal * .75, 'A slowed boss still pursues, at a substantially reduced pace');
+});
+
 // These cases use the first Narrows ridge, independently of the game's collision helpers.
 const narrowsWest = { x: 6, z: 0 };
 const narrowsEast = { x: 14, z: 0 };

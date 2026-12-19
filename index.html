@@ -9318,7 +9318,7 @@ function combatMoveEnemies(dt, wave, view) {
     const emerging = e.kind === 'mite' && sim.time < e.bornAt + combatBirthTime;
     const pace = combatKinds[e.kind]?.pace ?? (e.charger ? .86 : 1);
     let speed = e.phase === 'charge' ? 13.7 : e.phase === 'pursue' ? wave.speed * e.stride * pace : 0;
-    if (e.bossId) speed = bossHold ? 0 : 3.15;
+    if (e.bossId) speed = bossHold ? 0 : (combatScrolling() ? 6.6 : 3.15);
     if (auxSpeed !== null) speed = e.bossAux === 'repair' && combatDist2(e.x, e.z, e.bossOwner.x, e.bossOwner.z) < 2.2 ** 2
       ? 0 : auxSpeed;
     if (entrenched || emerging || eliteHold) speed = 0;
