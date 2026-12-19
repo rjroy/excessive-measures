@@ -617,6 +617,240 @@
     .readout small { font-size: 0.5rem; }
     .health-slots { gap: 2px; }
   }
+  :is(#garage-open, #debrief-garage-open, #garage-close) kbd { color: var(--accent); }
+  #garage {
+    --garage-bed: color-mix(in srgb, var(--background) 92%, var(--foreground));
+    --garage-ink: color-mix(in srgb, var(--accent) 58%, var(--foreground));
+    --garage-quiet: color-mix(in srgb, var(--foreground) 93%, var(--background));
+    --garage-gutter: clamp(0.72rem, 2vw, 1.45rem);
+    width: min(64rem, calc(100% - 1rem)); height: min(42rem, calc(100dvh - 1rem));
+    max-width: none; max-height: none; padding: 0; overflow: hidden;
+    border: 1px solid var(--rule); border-top: 3px solid var(--accent);
+    background: var(--panel); color: var(--foreground); color-scheme: var(--mode);
+  }
+  #garage::backdrop { background: color-mix(in srgb, var(--background) 80%, transparent); }
+  #garage::selection, #garage ::selection { background: var(--accent); color: var(--background); }
+  @media (prefers-reduced-motion: no-preference) {
+    #garage[open] { animation: bench-arrival 180ms cubic-bezier(0.16, 1, 0.3, 1) both; }
+  }
+  .garage-sheet { display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; height: 100%; }
+  .garage-head {
+    display: flex; justify-content: space-between; align-items: start; gap: 0.45rem 1rem;
+    padding: var(--garage-gutter) var(--garage-gutter) 0.62rem;
+  }
+  #garage-heading {
+    margin: 0; font: 950 2.7rem/0.96 var(--display); letter-spacing: -0.035em; text-transform: uppercase;
+  }
+  #garage-heading:focus { outline: none; }
+  .garage-head p, .garage-foot p { margin: 0; color: var(--garage-quiet); font: 0.8rem/1.35 system-ui, sans-serif; }
+  .garage-head p { margin-top: 0.32rem; }
+  #garage-close { flex: none; }
+  .garage-tabs {
+    display: flex; gap: 0.2rem; padding-inline: var(--garage-gutter);
+    border-bottom: 1px solid var(--rule);
+  }
+  .garage-tabs button {
+    min-height: 2.35rem; padding: 0.45rem 0.85rem;
+    border: 0; border-bottom: 2px solid transparent; background: none;
+  }
+  .garage-tabs button[aria-selected="true"] { border-color: var(--accent); color: var(--garage-ink); }
+  .garage-tabs button:is(:hover, :focus-visible) { background: var(--garage-bed); }
+  #garage button:focus-visible { outline-offset: -3px; }
+  #garage button:disabled { cursor: default; color: var(--garage-quiet); background: var(--panel); border-color: var(--rule); }
+  .garage-foot {
+    padding: 0.46rem var(--garage-gutter);
+    border-top: 1px solid var(--rule); background: var(--garage-bed);
+  }
+  #garage-save-error:not(:empty) { margin-top: 0.3rem; color: var(--foreground); }
+  #garage-fitting {
+    display: grid; grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr); gap: var(--garage-gutter);
+    min-height: 0; padding: 0.75rem var(--garage-gutter);
+  }
+  .garage-rack { display: grid; grid-template-rows: auto auto minmax(0, 1fr); min-width: 0; min-height: 0; }
+  .garage-rack h3, .garage-trial-bar h3, .garage-run h3 {
+    margin: 0; font: 850 1.15rem/1.12 var(--display);
+  }
+  .garage-rack-head { display: flex; align-items: baseline; justify-content: space-between; gap: 0.4rem; margin-bottom: 0.5rem; }
+  #garage-item-count { color: var(--garage-quiet); font-size: 0.71rem; text-align: end; }
+  .garage-filters, .garage-sites { display: flex; flex-wrap: wrap; gap: 0.28rem; }
+  .garage-filters { margin-bottom: 0.65rem; }
+  :is(.garage-filters, .garage-sites) button {
+    min-height: 2.05rem; padding: 0.25rem 0.5rem; font: 700 0.77rem/1.2 system-ui, sans-serif;
+  }
+  :is(.garage-filters, .garage-sites) button[aria-pressed="true"] {
+    border-color: var(--garage-ink); background: color-mix(in srgb, var(--garage-ink) 12%, var(--panel));
+  }
+  :is(.garage-list, .garage-dispatches, .garage-inspect, .garage-item-readout) {
+    min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 0.25rem;
+    scrollbar-width: thin; scrollbar-color: var(--garage-quiet) transparent;
+  }
+  .garage-list { border-block: 1px solid var(--rule); }
+  .garage-batch { padding: 0.5rem 0.15rem; border-bottom: 1px solid var(--rule); }
+  .garage-batch:last-child { border-bottom: 0; }
+  .garage-batch header {
+    display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.1rem 0.5rem;
+    padding-inline: 0.18rem; margin-bottom: 0.28rem;
+  }
+  .garage-batch h4 { margin: 0; font: 850 1.02rem/1.1 var(--display); }
+  .garage-batch header span { color: var(--garage-quiet); font: 0.72rem/1.3 system-ui, sans-serif; }
+  .garage-variants { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.25rem; }
+  .garage-variant {
+    display: grid; align-content: center; gap: 0.14rem;
+    min-height: 2.6rem; padding: 0.24rem 0.3rem; text-align: start;
+    background: var(--garage-bed); font: 720 0.78rem/1.15 system-ui, sans-serif;
+  }
+  .garage-variant small { color: var(--garage-quiet); font: 0.66rem/1.05 ui-monospace, monospace; }
+  .garage-variant[data-state="equipped"] small { color: var(--garage-ink); }
+  .garage-variant[aria-pressed="true"] {
+    border-color: var(--garage-ink); background: color-mix(in srgb, var(--garage-ink) 13%, var(--garage-bed));
+  }
+  .garage-variant[aria-pressed="true"] small { color: var(--foreground); }
+  .garage-inspect {
+    display: grid; grid-template-rows: minmax(8rem, 1fr) auto;
+    border: 1px solid var(--rule); background: var(--garage-bed);
+  }
+  .garage-rig {
+    position: relative; display: grid; min-height: 0; overflow: hidden; border-bottom: 1px solid var(--rule);
+    background: radial-gradient(ellipse at 50% 60%, color-mix(in srgb, var(--garage-ink) 16%, var(--background)), var(--background) 75%);
+  }
+  #garage-preview { width: 100%; height: 100%; position: absolute; inset: 0; }
+  .garage-preview-label {
+    position: absolute; inset: 0.55rem auto auto 0.65rem; z-index: 1; padding: 0.24rem 0.36rem;
+    color: var(--foreground); background: var(--background); pointer-events: none;
+  }
+  .garage-rotation { position: absolute; z-index: 1; inset: auto 0.45rem 0.45rem auto; display: flex; gap: 0.2rem; }
+  .garage-rotation button { min-height: 2rem; padding: 0.25rem 0.45rem; font-size: 0.71rem; }
+  .garage-rotation button[aria-pressed="true"] { border-color: var(--garage-ink); }
+  .garage-item {
+    display: grid; grid-template-rows: minmax(0, 1fr); grid-auto-rows: auto;
+    min-height: 0; gap: 0.28rem; padding: 0.7rem;
+  }
+  .garage-item-readout { display: grid; align-content: start; gap: 0.28rem; }
+  :is(.garage-item-readout, .garage-dispatches):focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
+  #garage-item-name { margin: 0; font: 900 1.65rem/1.02 var(--display); letter-spacing: -0.025em; }
+  #garage-item-meta { color: var(--garage-ink); }
+  #garage-item-condition, #garage-item-equipped { margin: 0; font: 0.8rem/1.35 system-ui, sans-serif; }
+  #garage-item-equipped, #garage-detail-cue { color: var(--garage-quiet); }
+  #garage-detail-cue { justify-self: start; }
+  .garage-item .actions { margin-top: 0.24rem; }
+  .garage-item .actions button { min-height: 2.25rem; padding: 0.35rem 0.55rem; }
+  #garage-trials { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; padding: 0.75rem var(--garage-gutter); }
+  .garage-trial-bar { padding-bottom: 0.65rem; }
+  .garage-trial-bar h3 { margin-bottom: 0.32rem; }
+  .garage-trial-bar-title { display: flex; align-items: baseline; justify-content: space-between; gap: 0.3rem; }
+  .garage-trial-bar-title .scroll-cue { display: none; color: var(--garage-quiet); }
+  .garage-sites button { min-height: 2.2rem; }
+  .garage-dispatches { border-block: 1px solid var(--rule); }
+  .garage-mastery {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.32rem 0.8rem;
+    align-items: center; background: color-mix(in srgb, var(--yellow) 10%, var(--garage-bed)); padding: 0.7rem;
+  }
+  .garage-mastery h4, .garage-dispatch h4 { margin: 0; font: 850 1.22rem/1.05 var(--display); }
+  .garage-mastery p, .garage-dispatch p { margin: 0.22rem 0 0; font: 0.82rem/1.36 system-ui, sans-serif; }
+  .garage-mastery strong { color: var(--gold-text); font-size: 0.76rem; }
+  .garage-mastery button { justify-self: end; }
+  .garage-dispatch {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start;
+    gap: 0.45rem 1.1rem; padding: 0.78rem 0.6rem; border-top: 1px solid var(--rule);
+  }
+  .garage-dispatch .label { display: block; margin-top: 0.4rem; color: var(--garage-ink); }
+  .garage-goals { display: grid; gap: 0.18rem; margin: 0; }
+  .garage-goals div { display: grid; grid-template-columns: 4.4rem minmax(0, 1fr); align-items: baseline; gap: 0.35rem; }
+  .garage-goals dt, .garage-goals dd { margin: 0; font: 0.82rem/1.3 system-ui, sans-serif; }
+  .garage-goals dt { color: var(--garage-quiet); font-weight: 750; }
+  .garage-goals [data-earned="true"] dt { color: var(--garage-ink); }
+  .garage-run {
+    margin-block: 0.72rem; padding: 0.52rem 0.65rem;
+    border-block: 1px solid var(--rule); text-align: start;
+    background: color-mix(in srgb, var(--accent) 6%, var(--panel));
+  }
+  .garage-run-list { margin: 0.28rem 0 0; padding: 0; list-style: none; font: 0.78rem/1.35 system-ui, sans-serif; }
+  .garage-run-list li { padding: 0.3rem 0; }
+  .garage-run-list li + li { border-top: 1px solid var(--rule); }
+  .garage-run-list strong { color: var(--foreground); }
+  .garage-run-list span { display: block; color: color-mix(in srgb, var(--foreground) 93%, var(--background)); }
+  #paused-trial-zones { display: flex; flex-wrap: wrap; gap: 0.2rem; margin: 0.4rem 0 0; padding: 0; list-style: none; }
+  #paused-trial-zones li { padding: 0.2rem 0.32rem; border: 1px solid var(--rule); font-size: 0.69rem; }
+  #paused-trial-zones [data-visited="true"] { border-color: var(--accent); color: var(--foreground); }
+  .garage-trial-map {
+    position: relative; height: clamp(5.4rem, 16dvh, 7.65rem); margin-top: 0.45rem;
+    border: 1px solid var(--rule); background: color-mix(in srgb, var(--background) 92%, var(--foreground));
+  }
+  .garage-trial-map span {
+    position: absolute; display: grid; place-items: center; translate: -50% -50%;
+    padding: 0.16rem 0.22rem; border: 1px solid var(--rule); background: var(--background); font-size: 0.66rem;
+  }
+  .garage-trial-map [data-visited="true"] { border-color: var(--accent); }
+  .garage-trial-map .trial-rig-marker {
+    border-color: var(--accent); color: var(--background); background: var(--accent); font-weight: 850;
+  }
+  .screen .garage-run p { margin: 0.26rem 0 0; font-size: 0.77rem; }
+  #hud-trial-notice {
+    position: absolute; inset: calc(100% + 0.35rem) 0.4rem auto auto;
+    max-width: min(24rem, calc(100vw - 0.8rem)); margin: 0; padding: 0.3rem 0.45rem;
+    border-inline-start: 1px solid var(--accent);
+    background: var(--panel); color: var(--foreground); font: 700 0.75rem/1.25 system-ui, sans-serif;
+  }
+  #hud-trial-notice:empty { clip-path: inset(50%); width: 1px; height: 1px; padding: 0; border: 0; }
+  :is(#garage-fitting, #garage-trials)[hidden] { display: none; }
+  @media (max-width: 650px) {
+    #title .lab-action-row .actions { column-gap: 0.32rem; }
+    #title .lab-action-row button { padding-inline: 0.43rem; }
+    #over .debrief-footer .actions { column-gap: 0.35rem; }
+    #over .debrief-footer .actions button { padding-inline: 0.42rem; font-size: 0.75rem; }
+    #garage-heading { font-size: 2rem; }
+    #garage-intro { display: none; }
+    #garage-fitting {
+      grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.48fr) minmax(0, 1fr);
+    }
+    .garage-inspect { grid-template-rows: minmax(6.5rem, 1fr) minmax(0, auto); overflow: hidden; }
+    .garage-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .garage-filters button { padding-inline: 0.22rem; font-size: 0.74rem; }
+    .garage-list { scroll-padding-block: 0.2rem; }
+    .garage-trial-bar-title .scroll-cue { display: inline; }
+    .garage-dispatch { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-height: 480px) {
+    #garage-heading { font-size: 1.75rem; }
+    .garage-head { padding-top: 0.44rem; }
+    .garage-head p { display: none; }
+  }
+  @media (min-width: 500px) and (max-width: 650px) and (max-height: 590px) {
+    .garage-sheet { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr) auto; }
+    .garage-head { display: contents; }
+    .garage-head > div { grid-area: 1 / 1; align-self: center; padding-inline-start: var(--garage-gutter); }
+    #garage-heading { font-size: 1.65rem; }
+    #garage-close { grid-area: 1 / 3; margin: 0.45rem var(--garage-gutter) 0.45rem 0; }
+    .garage-tabs {
+      grid-area: 1 / 2; align-self: end; justify-content: center; padding-inline: 0.25rem; border: 0;
+    }
+    :is(#garage-fitting, #garage-trials) { grid-area: 2 / 1 / 3 / -1; border-top: 1px solid var(--rule); }
+    .garage-foot { grid-area: 3 / 1 / 4 / -1; }
+    #garage-fitting {
+      grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr);
+      gap: 0.55rem; padding-block: 0.5rem;
+    }
+    .garage-inspect { grid-template-rows: minmax(5rem, 1fr) minmax(0, auto); }
+    .garage-item { padding: 0.46rem; gap: 0.18rem; }
+    .garage-item-readout { gap: 0.18rem; }
+    #garage-item-name { font-size: 1.24rem; }
+    #garage-item-condition, #garage-item-equipped { font-size: 0.76rem; }
+    .garage-preview-label { inset: 0.24rem auto auto 0.26rem; padding: 0.14rem 0.23rem; font-size: 0.52rem; }
+    .garage-rotation { inset: auto 0.25rem 0.23rem auto; }
+    .garage-rotation button { min-height: 1.65rem; padding: 0.22rem 0.31rem; font-size: 0.68rem; }
+    #garage-auto-rotate span { display: none; }
+    .garage-item .actions button { min-height: 1.95rem; padding-inline: 0.48rem; }
+    .garage-dispatch { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  }
+  @media (max-width: 499px) and (max-height: 590px), (max-height: 310px) {
+    #garage-fitting {
+      grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content max-content;
+      align-content: start; overflow: auto; overscroll-behavior: contain;
+    }
+    .garage-inspect { grid-template-rows: 8rem max-content; overflow: visible; }
+    .garage-rack { display: block; }
+    .garage-list, .garage-item-readout { overflow: visible; }
+  }
 </style>
 <!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
      three.min.js beside the games, since a page opened from a file can load a
@@ -632,7 +866,7 @@
   <div class="readout"><span class="label">Wave</span><strong id="hud-wave">1</strong></div>
   <div class="readout"><span class="label">Deployed</span><strong id="hud-deployed">0%</strong><small id="hud-hostiles">0 hostiles</small></div>
   <div class="readout"><span class="label">Chains</span><strong id="hud-chains">0</strong></div>
-  <div class="readout"><span class="label">Dash</span><strong id="hud-dash">Ready</strong></div>
+  <div class="readout"><span class="label">Dash</span><strong id="hud-dash">Ready</strong><small>P · Trials</small></div>
   <div id="hud-threats">
     <div id="hud-bosses" hidden>
       <span class="boss-readout" id="hud-boss" hidden><b class="boss-name" id="hud-boss-name" role="status"></b>
@@ -652,6 +886,7 @@
       <span id="hud-boss-warning" hidden><b role="status" id="hud-boss-tell"></b> <span id="hud-boss-clock" aria-hidden="true"></span></span>
     </div>
   </div>
+  <p id="hud-trial-notice" role="status" aria-atomic="true"></p>
 </div>
 
 <div id="title" class="screen show"><div class="lab">
@@ -691,6 +926,7 @@
       <div class="actions">
         <button type="button" class="primary" id="deploy">Deploy <kbd>[Space]</kbd></button>
         <button type="button" id="engineer" aria-haspopup="dialog" aria-controls="engineering-bench" aria-keyshortcuts="E">Engineer <kbd>[E]</kbd></button>
+        <button type="button" id="garage-open" aria-haspopup="dialog" aria-controls="garage" aria-keyshortcuts="G">Garage <kbd>[G]</kbd></button>
       </div>
       <span class="scroll-cue" id="lab-work-cue" hidden>Scroll for brief</span>
     </div>
@@ -732,6 +968,12 @@
   <p class="mod-record">Targeting · <strong id="paused-targeting">Proximity</strong></p>
   <p class="mod-record" id="paused-mods-label">Field experiments</p>
   <ul class="mod-list" id="paused-mods" aria-labelledby="paused-mods-label"></ul>
+  <section class="garage-run" aria-labelledby="paused-trial-heading">
+    <h3 id="paused-trial-heading">Field Trials</h3>
+    <p id="paused-trial-status"></p>
+    <div class="garage-trial-map" id="paused-trial-map" aria-hidden="true" hidden></div>
+    <ul id="paused-trial-zones" aria-label="Stops or regions logged this deployment"></ul>
+  </section>
   <section class="protocol-strip" aria-label="Research Dept">
     <p class="protocol-equipped">Active protocol · <strong id="paused-protocol">None</strong></p>
     <div class="protocol-metrics" id="paused-disciplines" aria-label="Research progress"></div>
@@ -754,6 +996,12 @@
         <div><dt class="label" title="Kills caused directly by a marked enemy's defeat reaction">Chain kills</dt><dd id="result-chains">0</dd></div>
       </dl>
       <p id="over-detail"></p>
+      <section class="garage-run" aria-labelledby="over-trial-heading">
+        <h3 id="over-trial-heading">Field Trials</h3>
+        <p id="over-trial-status"></p>
+        <ul class="garage-run-list" id="over-trial-list"></ul>
+        <p id="over-trial-save-error" class="protocol-warning" role="status" hidden></p>
+      </section>
       <p id="over-kit" class="dim">Tested: <strong id="over-kit-name" dir="auto"></strong><span id="over-recipe"></span></p>
       <p class="mod-record" id="over-mods-label">Field experiments</p>
       <ul class="mod-list" id="over-mods" aria-labelledby="over-mods-label"></ul>
@@ -787,6 +1035,7 @@
       <button type="button" class="primary" id="retry" aria-keyshortcuts="Enter">Retry <kbd>[Enter]</kbd></button>
       <button type="button" id="return-lab">Return to lab <kbd>[L]</kbd></button>
       <button type="button" id="debrief-research-button" aria-haspopup="dialog" aria-controls="research-dept" aria-keyshortcuts="B"><span>Research Dept</span> <kbd>[B]</kbd></button>
+      <button type="button" id="debrief-garage-open" aria-haspopup="dialog" aria-controls="garage" aria-keyshortcuts="G">Garage <kbd>[G]</kbd></button>
     </div>
     <p class="controls dim"><span class="key">A / D</span> or <span class="key">← / →</span> selects the next kit.</p>
   </footer>
@@ -805,12 +1054,13 @@
     <tr><td class="key">A D / ← →</td><td>Select kit in the lab or debrief</td></tr>
     <tr><td class="key">E</td><td>Open the engineering bench and Parts catalog in the lab</td></tr>
     <tr><td class="key">B</td><td>Open Research Dept in the lab or debrief</td></tr>
+    <tr><td class="key">G</td><td>Open the Garage and Field Trials in the lab or debrief</td></tr>
     <tr><td class="key">Space</td><td>Deploy to the selected field site or dash (3s cooldown)</td></tr>
     <tr><td class="key">Enter</td><td>Retry the same site from the debrief</td></tr>
     <tr><td class="key">1 / 2 / 3</td><td>Authorize a field mod when offered</td></tr>
     <tr><td class="key">C / X</td><td>Continue without a new mod / extract when available</td></tr>
     <tr><td class="key">L</td><td>Return to the lab from the debrief</td></tr>
-    <tr><td class="key">Esc / P</td><td>Pause or resume; leave from lab or debrief. Esc closes either lab window first.</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause to check Field Trials, or resume. Esc closes lab windows before leaving.</td></tr>
     <tr><td class="key">Q</td><td>Leave a paused test for Game Vibes</td></tr>
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">?</td><td>This help</td></tr>
@@ -1016,6 +1266,64 @@
         <button type="button" id="research-clear" hidden>Equip None</button>
         <button type="button" class="primary" id="research-equip" hidden>Equip protocol</button>
       </div>
+    </footer>
+  </div>
+</dialog>
+
+<dialog id="garage" aria-labelledby="garage-heading" aria-describedby="garage-intro">
+  <div class="garage-sheet">
+    <header class="garage-head">
+      <div>
+        <h2 id="garage-heading" tabindex="-1" autofocus>Garage</h2>
+        <p id="garage-intro">Fit your rig with cosmetic rewards earned in the field.</p>
+      </div>
+      <button type="button" id="garage-close" aria-keyshortcuts="Escape">Close <kbd>[Esc]</kbd></button>
+    </header>
+    <div class="garage-tabs" role="tablist" aria-label="Garage sections">
+      <button type="button" id="garage-fitting-tab" role="tab" aria-selected="true" aria-controls="garage-fitting">Fitting Bay</button>
+      <button type="button" id="garage-trials-tab" role="tab" tabindex="-1" aria-selected="false" aria-controls="garage-trials">Field Trials</button>
+    </div>
+    <div id="garage-fitting" role="tabpanel" aria-labelledby="garage-fitting-tab">
+      <section class="garage-inspect" aria-labelledby="garage-item-name">
+        <div class="garage-rig">
+          <span class="garage-preview-label label" id="garage-preview-label">Rig preview</span>
+          <canvas id="garage-preview" role="img" aria-labelledby="garage-preview-label"></canvas>
+          <div class="garage-rotation" role="group" aria-label="Preview rotation">
+            <button type="button" id="garage-turn-left" aria-label="Rotate left">←</button>
+            <button type="button" id="garage-turn-right" aria-label="Rotate right">→</button>
+            <button type="button" id="garage-auto-rotate" aria-pressed="true" aria-label="Auto-rotate preview">Auto<span>-rotate</span></button>
+          </div>
+        </div>
+        <div class="garage-item">
+          <div class="garage-item-readout" id="garage-item-readout" role="region" aria-labelledby="garage-item-name">
+            <h3 id="garage-item-name" tabindex="-1"></h3>
+            <div id="garage-item-meta" class="label"></div>
+            <p id="garage-item-condition"></p>
+            <p id="garage-item-equipped" role="status"></p>
+          </div>
+          <span class="scroll-cue" id="garage-detail-cue" hidden>Scroll for item details</span>
+          <div class="actions">
+            <button type="button" class="primary" id="garage-equip">Equip</button>
+            <button type="button" id="garage-stock">Restore stock</button>
+          </div>
+        </div>
+      </section>
+      <section class="garage-rack" aria-labelledby="garage-rack-heading">
+        <header class="garage-rack-head"><h3 id="garage-rack-heading">Reward catalog</h3><span id="garage-item-count"></span></header>
+        <div class="garage-filters" id="garage-filters" role="group" aria-label="Filter rewards by slot"></div>
+        <div class="garage-list" id="garage-list" role="region" aria-label="Rewards"></div>
+      </section>
+    </div>
+    <div id="garage-trials" role="tabpanel" aria-labelledby="garage-trials-tab" hidden>
+      <header class="garage-trial-bar">
+        <div class="garage-trial-bar-title"><h3>Field records</h3><span class="scroll-cue">Scroll for all five trials</span></div>
+        <div class="garage-sites" id="garage-sites" role="group" aria-label="Choose a field"></div>
+      </header>
+      <div class="garage-dispatches" id="garage-dispatches" tabindex="0" role="region" aria-label="Trial requirements"></div>
+    </div>
+    <footer class="garage-foot">
+      <p id="garage-note">Trials track automatically. Destruction keeps your progress. Rewards do not change combat stats.</p>
+      <p id="garage-save-error" role="status"></p>
     </footer>
   </div>
 </dialog>
@@ -2748,6 +3056,806 @@ function rangeMech(demo) {
   return { root, core, legs, gun, barrel, cell, fittings, plating };
 }
 
+// Trial fittings are dress-up only. Fit the stock framing before mounting any of them.
+const RANGE_TRIAL_COLORS = {
+  precision: ['#a6bbc8', '#354958', '#a2c9dc'],
+  stand: ['#b5a575', '#293c42', '#d9c987'],
+  minimal: ['#3275b5', '#202e57', '#72c7ff'],
+  chain: ['#a876b7', '#321f49', '#e8a9ef'],
+  endurance: ['#a06539', '#35242d', '#ff9b55'],
+  drums: ['#dbab32', '#2b2928', '#ffe178'],
+  circuit: ['#298c79', '#192f37', '#91edcb'],
+  pads: ['#3f8789', '#203541', '#b6eff0'],
+  shield: ['#42817d', '#243d44', '#c9ede1'],
+  cold: ['#85afb6', '#243b4f', '#dff5ff'],
+  crash: ['#a36b51', '#452e37', '#edbc9c'],
+  indirect: ['#617e48', '#283e35', '#cde797'],
+  choke: ['#b98461', '#412b38', '#efbe91'],
+  evade: ['#8c7867', '#433345', '#dfbd99'],
+  survey: ['#9b7562', '#3d3746', '#f7c79a'],
+  'range-master': ['#f7fdff', '#527295', '#69baff'],
+  'flats-master': ['#f8bf24', '#373322', '#fff38c'],
+  'narrows-master': ['#212127', '#48353a', '#ff8a39'],
+};
+const RANGE_TRIAL_SLOTS = {
+  finish: ['precision', 'drums', 'range-master', 'flats-master', 'narrows-master'],
+  armor: ['stand', 'shield', 'crash'],
+  equipment: ['endurance', 'circuit', 'indirect', 'survey'],
+  dash: ['minimal', 'pads', 'evade'],
+  destruction: ['chain', 'cold', 'choke'],
+};
+const RANGE_TRIAL_SIDES = [-1, 1];
+
+function rangeTrialItem(id, slot) {
+  if (typeof id !== 'string') return null;
+  const match = /^([a-z]+)-([1-3])$/.exec(id);
+  const family = match?.[1] ?? id;
+  if (!RANGE_TRIAL_SLOTS[slot].includes(family) || !Object.hasOwn(RANGE_TRIAL_COLORS, family)) return null;
+  if (!match && !family.endsWith('-master')) return null;
+  return { id, family, rank: match ? Number(match[2]) : 3 };
+}
+
+function rangeTrialMaterials() { return { coatings: new Map(), support: rangeSolid('#263747', .34, .52) }; }
+
+function rangeTrialCoating({ coatings }, { id, family, rank }) {
+  if (!coatings.has(id)) {
+    const [body, frame, light] = RANGE_TRIAL_COLORS[family];
+    const primary = new THREE.Color(body);
+    if (family === 'precision') primary.lerp(new THREE.Color('#edfaff'), (rank - 1) * .36);
+    const dark = new THREE.Color(frame), pigment = new THREE.Color(light);
+    coatings.set(id, {
+      body: rangeSolid(primary, family === 'precision' ? .38 + rank * .075 : .30, [.52, .36, .25][rank - 1]),
+      frame: rangeSolid(dark, .32, .60),
+      edge: rangeSolid(primary.clone().lerp(pigment, rank === 3 ? .52 : .24), .30, .37),
+      light: rangeEmber(pigment, rank === 3 ? .83 : .42),
+    });
+  }
+  return coatings.get(id);
+}
+
+function rangeTrialModel(rig, library, item) {
+  const { family, rank } = item, silver = rank >= 2, gold = rank === 3;
+  const { body, frame, edge, light } = rangeTrialCoating(library, item), steel = library.support;
+  const sections = [], motions = [];
+  const section = (pivot, pos = [0, 0, 0], tick) => {
+    const group = new THREE.Group();
+    group.position.set(...pos);
+    sections.push({ pivot, group });
+    if (tick) motions.push(t => tick(group, t));
+    return group;
+  };
+  const part = (p, c, size, xyz, shape = 'bevel', rot) => rangePart(p, c, size, xyz, shape, rot);
+  const rod = (p, c, from, to, w, shape) => rangeRod(p, c, from, to, w, shape);
+  const washer = (p, c, diameter, thick, x, y, z) =>
+    part(p, c, [diameter, thick, diameter], [x, y, z], 'piston', [Math.PI / 2, 0, 0]);
+  const pulse = (speed, swell = .13) => (p, t) => p.scale.setScalar(1 - swell + swell * Math.sin(t * speed));
+  switch (family) {
+    case 'precision': {
+      const p = section(rig.core);
+      for (const s of RANGE_TRIAL_SIDES) {
+        part(p, body, [.62, .105, .41], [s * .81, 2.19, .13], 'bevel', [0, 0, s * .13]);
+        part(p, edge, [.087, .35, .057], [s * .516, 1.85, .514], 'bevel', [-.12, 0, s * -.10]);
+        if (silver) for (let i = 0; i < 3; i++)
+          part(p, i % 2 ? frame : edge, [.105, .043, .31], [s * (.63 + i * .16), 2.249 + i * .019, .14]);
+        if (silver) for (const y of [1.71, 1.95])
+          part(p, gold ? light : edge, [.11, .055, .037], [s * .51, y, .554 - (y - 1.71) * .12]);
+      }
+      if (gold) {
+        const face = section(rig.core, [0, 2.60, .08]);
+        part(face, frame, [.43, .074, .29], [0, 0, 0]);
+        const scan = section(rig.core, [0, 2.646, .08], (g, t) => { g.position.z = .08 + Math.sin(t * 3.1) * .10; });
+        part(scan, light, [.37, .016, .036], [0, 0, 0]);
+      }
+      break;
+    }
+    case 'drums': {
+      const p = section(rig.core);
+      for (const s of RANGE_TRIAL_SIDES) {
+        part(p, frame, [.58, .105, .48], [s * .77, 2.18, .02]);
+        for (let i = 0; i < (silver ? 4 : 3); i++)
+          part(p, i % 2 ? edge : body, [.066, .02, .37], [s * .77 + (i - (silver ? 1.5 : 1)) * .115, 2.24, .04],
+            'box', [0, -.57, 0]);
+        // A painted panel still reads as a hazard stripe from the game camera.
+        part(p, frame, [.257, .11, .27], [s * .41, 2.095, .35], 'bevel', [.09, 0, s * .07]);
+        for (let i = 0; i < 3; i++)
+          part(p, silver && i === 1 ? edge : body, [.043, .018, .19], [s * .41 + (i - 1) * .069, 2.157, .35],
+            'box', [.09, -.53, s * .07]);
+        if (silver) for (const z of [-.20, .26]) part(p, steel, [.081, .06, .059], [s * .80, 2.24, z]);
+        if (gold) {
+          const beacon = section(rig.core, [s * .85, 2.29, -.04], (g, t) => { g.rotation.y = t * 2.3 * s; });
+          part(beacon, frame, [.26, .085, .19], [0, 0, 0], 'piston');
+          part(beacon, light, [.105, .066, .21], [0, .059, 0]);
+        }
+      }
+      break;
+    }
+    case 'range-master': {
+      const bed = section(rig.core);
+      for (const s of RANGE_TRIAL_SIDES) {
+        part(bed, body, [.26, .22, .61], [s * .34, 2.59, .32], 'bevel', [.33, 0, s * -.35]);
+        rod(bed, edge, [s * .45, 2.54, .27], [s * .24, 2.85, .35], .085);
+      }
+      const float = section(rig.core, [0, 2.99, .38], (g, t) => {
+        g.rotation.set(t * .7, t * 1.7, .40);
+        g.position.y = 2.99 + .09 * Math.sin(t * 2.7);
+      });
+      part(float, light, [.39, .49, .39], [0, 0, 0], 'gem');
+      for (const s of RANGE_TRIAL_SIDES) {
+        part(float, body, [.52, .078, .52], [0, s * .145, 0], 'piston');
+        part(float, light, [.22, .076, .22], [0, s * .21, 0], 'piston');
+      }
+      break;
+    }
+    case 'flats-master': {
+      const p = section(rig.core);
+      for (const s of RANGE_TRIAL_SIDES) {
+        part(p, frame, [.31, .22, .39], [s * .55, 2.38, .11], 'bevel', [0, 0, s * .25]);
+        part(p, body, [.16, .48, .16], [s * .55, 2.66, .11], 'piston', [0, 0, s * -.15]);
+        for (let i = 0; i < 4; i++)
+          part(p, i === 3 ? light : edge, [.26 - i * .024, .051, .26 - i * .024],
+            [s * (.54 + i * .015), 2.51 + i * .101, .11], 'piston', [0, 0, s * -.15]);
+      }
+      part(p, frame, [.21, .39, .20], [0, 2.80, .26]);
+      const beacon = section(rig.core, [0, 3.035, .26], (g, t) => { g.rotation.y = t * 4.2; });
+      part(beacon, body, [.23, .13, .23], [0, 0, 0], 'piston');
+      part(beacon, light, [.34, .081, .116], [0, .033, 0]);
+      for (let i = 0; i < 3; i++) {
+        const arc = section(rig.core, [0, 2.80, .11], (g, t) => {
+          const cycle = (t * 2.2 + i / 3) % 1;
+          g.visible = cycle < .30;
+          g.rotation.x = .27 * Math.sin(t * 21 + i);
+          g.position.y = 2.80 + Math.sin(t * 25 + i) * .047;
+        });
+        const points = [[-.56, -.015, .01], [-.28, .13 + .08 * i, -.04], [-.10, -.05, .03],
+          [.08, .15 + .05 * i, -.03], [.31, .01, .05], [.57, -.02, -.03]];
+        for (let j = 1; j < points.length; j++) rod(arc, light, points[j - 1], points[j], .023);
+      }
+      break;
+    }
+    case 'narrows-master': {
+      const p = section(rig.core);
+      for (const s of RANGE_TRIAL_SIDES) {
+        part(p, body, [.64, .26, .61], [s * .76, 2.18, .085], 'gem', [.55, s * .2, s * -.29]);
+        const points = [[s * .46, 2.21, .35], [s * .62, 2.31, .29], [s * .72, 2.27, .26],
+          [s * .78, 2.29, .05], [s * .97, 2.19, -.16]];
+        for (let i = 1; i < points.length; i++) rod(p, light, points[i - 1], points[i], .031);
+      }
+      rod(p, light, [-.27, 2.557, .16], [.25, 2.557, .26], .033);
+      for (let i = 0; i < 7; i++) {
+        const spark = section(rig.core, [0, 0, 0], (g, t) => {
+          const life = (t * .81 + i * .618) % 1, s = i % 2 ? 1 : -1;
+          g.scale.setScalar(Math.sin(life * Math.PI) * (1 - .5 * life));
+          g.position.set(s * (.58 + i % 3 * .13) + Math.sin(t * 3 + i) * life * .17,
+            2.17 + life * (.54 + i % 3 * .14), .17 - life * .50);
+          g.rotation.z = life * 6 + i;
+        });
+        part(spark, light, [.055, .074, .049], [0, 0, 0], 'gem');
+      }
+      break;
+    }
+    case 'stand': {
+      for (const [i, s] of RANGE_TRIAL_SIDES.entries()) {
+        const shin = section(rig.legs[i]);
+        const foot = gold ? section(rig.legs[i], [0, 0, 0], (g, t) => {
+          g.position.y = Math.sin(t * 3.5 + i) * .025;
+          g.rotation.z = s * (.07 + .06 * Math.sin(t * 3.5));
+        }) : shin;
+        rod(shin, steel, [s * .13, -.27, -.09], [s * .43, -.70, -.18], .15);
+        part(foot, body, [.35, .13, .62], [s * .43, -.77, -.13], 'bevel', [0, s * .42, 0]);
+        part(foot, frame, [.32, .12, .38], [s * .48, -.84, -.13]);
+        if (silver) for (const z of [-.27, .07]) {
+          rod(shin, edge, [s * .24, -.48, z], [s * .49, -.73, z], .068);
+          part(foot, light, [.12, .043, .12], [s * .53, -.713, z]);
+        }
+        if (gold) for (const z of [-.39, .16]) {
+          part(foot, edge, [.27, .072, .15], [s * .48, -.71, z], 'bevel', [0, s * .35, 0]);
+          part(foot, frame, [.19, .12, .17], [s * .60, -.78, z], 'gem');
+        }
+      }
+      break;
+    }
+    case 'shield': {
+      const p = section(rig.core);
+      const uprights = s => [[s * .65, 1.38, .31], [s * 1.00, 1.94, .43],
+        [s * .73, 2.51, .37], [s * .44, 2.66, .12]];
+      for (const s of RANGE_TRIAL_SIDES) {
+        const cage = uprights(s);
+        for (let i = 1; i < cage.length; i++) rod(p, body, cage[i - 1], cage[i], i === 2 ? .134 : .105);
+        part(p, frame, [.25, .19, .22], cage[1]);
+        if (silver) {
+          rod(p, edge, cage[2], [s * .63, 2.23, -.34], .11);
+          rod(p, body, [s * .63, 2.23, -.34], [s * .86, 1.98, -.43], .12);
+        }
+      }
+      rod(p, silver ? edge : body, [-.44, 2.66, .12], [.44, 2.66, .12], .097);
+      if (gold) {
+        rod(p, edge, [-.73, 2.51, .37], [.73, 2.51, .37], .094);
+        for (const s of RANGE_TRIAL_SIDES) {
+          const marker = section(rig.core, [s * .89, 2.11, .42], pulse(4.3, .21));
+          part(marker, light, [.094, .28, .079], [0, .014, .035], 'bevel', [0, 0, s * -.44]);
+        }
+      }
+      break;
+    }
+    case 'crash': {
+      const p = section(rig.core);
+      for (const s of RANGE_TRIAL_SIDES) {
+        part(p, frame, [.50, .46, .59], [s * .83, 1.95, .20], 'bevel', [-.21, s * .22, s * .32]);
+        part(p, body, [.53, .32, .51], [s * .89, 2.04, .31], 'bevel', [-.21, s * .22, s * .32]);
+        if (silver) for (let i = 0; i < 3; i++)
+          part(p, i % 2 ? body : edge, [.095, .24, .46], [s * (.76 + i * .12), 2.11, .38], 'gem', [-.25, s * .24, s * .25]);
+        if (gold) {
+          part(p, edge, [.44, .23, .48], [s * .96, 2.14, .37], 'gem', [-.30, s * .40, s * .31]);
+          part(p, light, [.24, .071, .097], [s * .99, 2.11, .59], 'bevel', [0, s * .28, s * .27]);
+        }
+      }
+      if (silver) for (const [i, s] of RANGE_TRIAL_SIDES.entries()) {
+        const knee = section(rig.legs[i]);
+        part(knee, body, [.40, .28, .24], [s * .02, -.24, .36], 'gem', [.16, 0, 0]);
+        if (gold) part(knee, edge, [.30, .11, .075], [s * .02, -.21, .475], 'bevel');
+      }
+      break;
+    }
+    case 'endurance': {
+      const p = section(rig.core);
+      part(p, steel, [.64, .67, .31], [0, 1.64, -.83]);
+      washer(p, body, .67, .30, 0, 1.64, -.99);
+      washer(p, frame, .57, .13, 0, 1.64, -1.14);
+      washer(p, light, .38, .11, 0, 1.64, -1.21);
+      if (silver) for (const s of RANGE_TRIAL_SIDES) {
+        rod(p, edge, [s * .30, 1.41, -.84], [s * .30, 1.92, -.88], .13);
+        part(p, frame, [.15, .083, .33], [s * .23, 1.42, -1.15]);
+      }
+      if (gold) {
+        const flywheel = section(rig.core, [0, 1.64, -1.295], (g, t) => { g.rotation.z = -t * 2.4; });
+        for (let i = 0; i < 6; i++) {
+          const a = i * RANGE_TAU / 6;
+          part(flywheel, i % 3 ? body : edge, [.099, .225, .057],
+            [Math.sin(a) * .22, Math.cos(a) * .22, 0], 'bevel', [0, 0, -a]);
+        }
+        part(flywheel, light, [.18, .18, .12], [0, 0, -.01], 'gem');
+      }
+      break;
+    }
+    case 'circuit': {
+      const p = section(rig.core);
+      for (const s of RANGE_TRIAL_SIDES) {
+        part(p, frame, [.19, .47, .52], [s * 1.00, 1.68, -.19], 'bevel', [0, 0, s * .23]);
+        part(p, body, [.14, .37, .45], [s * 1.09, 1.70, -.18], 'bevel', [0, 0, s * .23]);
+        for (let i = 0; i < (silver ? 4 : 2); i++) {
+          part(p, edge, [.055, .022, .28 - .027 * i], [s * (1.18 - i * .018), 1.61 + i * .072, -.21]);
+          part(p, light, [.085, .046, .066], [s * (1.18 - i * .018), 1.61 + i * .072, -.04 - i % 2 * .07]);
+        }
+        if (silver) rod(p, edge, [s * 1.03, 1.81, -.35], [s * .72, 2.10, -.36], .063);
+        if (gold) {
+          const cursor = section(rig.core, [s * 1.18, 1.72, -.20], (g, t) => { g.position.z = -.20 + Math.sin(t * 5 + s) * .135; });
+          part(cursor, light, [.087, .26, .056], [0, 0, 0], 'bevel', [0, 0, s * .20]);
+        }
+      }
+      break;
+    }
+    case 'indirect': {
+      const p = section(rig.core);
+      part(p, frame, [.42, .23, .39], [.25, 2.14, -.68]);
+      rod(p, body, [.25, 2.18, -.69], [.26, 2.61, -.76], .143);
+      const yaw = section(rig.core, [.26, 2.65, -.76], gold
+        ? (g, t) => { g.rotation.y = t * 1.2; }
+        : (g, t) => { g.rotation.y = Math.sin(t * 1.4) * (silver ? 1 : .43); });
+      part(yaw, body, [silver ? .65 : .51, .11, .46], [0, 0, 0], 'piston', [.52, 0, 0]);
+      part(yaw, frame, [.31, .092, .28], [0, .061, .034], 'piston', [.52, 0, 0]);
+      rod(yaw, edge, [0, .07, .03], [0, .26, .21], .057);
+      part(yaw, light, [.13, .13, .13], [0, .25, .20], 'gem');
+      if (silver) for (const s of RANGE_TRIAL_SIDES) rod(yaw, edge, [s * .26, .02, .08], [0, .25, .20], .045);
+      if (gold) for (const s of RANGE_TRIAL_SIDES) {
+        part(yaw, edge, [.19, .085, .19], [s * .34, .017, .12], 'piston', [.53, 0, 0]);
+        part(yaw, light, [.11, .055, .11], [s * .36, .069, .143], 'piston', [.53, 0, 0]);
+      }
+      break;
+    }
+    case 'survey': {
+      const p = section(rig.core);
+      for (const s of RANGE_TRIAL_SIDES) {
+        rod(p, frame, [s * .37, 1.98, -.39], [s * .44, 1.92, -1.13], .105);
+        part(p, edge, [.18, .12, .69], [s * .44, 1.99, -.86]);
+      }
+      part(p, frame, [.89, .15, .38], [0, 1.94, -.99]);
+      part(p, body, [.71, .27, .56], [0, 2.10, -.99]);
+      for (const s of RANGE_TRIAL_SIDES) {
+        part(p, edge, [.095, .29, .58], [s * .22, 2.115, -.99]);
+        if (silver) {
+          part(p, body, [.22, .43, .24], [s * .49, 2.15, -.90], 'piston', [.18, 0, s * .18]);
+          part(p, light, [.14, .080, .14], [s * .46, 2.40, -.84], 'piston');
+        }
+      }
+      if (gold) {
+        rod(p, edge, [-.32, 2.23, -1.13], [-.41, 2.81, -1.16], .058);
+        const pennant = section(rig.core, [-.41, 2.70, -1.16], (g, t) => { g.rotation.y = .24 + Math.sin(t * 4.7) * .44; });
+        part(pennant, edge, [.40, .20, .065], [.17, .01, 0], 'gem');
+        part(pennant, light, [.16, .055, .039], [.13, .01, -.046]);
+      }
+      break;
+    }
+    case 'minimal':
+    case 'pads':
+    case 'evade': {
+      for (const [i, s] of RANGE_TRIAL_SIDES.entries()) {
+        const p = section(rig.legs[i]);
+        const x = s * .23;
+        part(p, frame, [.22, .26, .32], [x, -.45, -.24]);
+        if (family === 'minimal') {
+          washer(p, body, .28, .27, x, -.44, -.35);
+          washer(p, light, .19, .11, x, -.44, -.49);
+          if (silver) washer(p, edge, .29, .055, x, -.44, -.47);
+          if (gold) for (const k of RANGE_TRIAL_SIDES)
+            part(p, edge, [.091, .28, .24], [x + k * .118, -.46, -.46], 'gem', [.37, 0, k * .24]);
+        } else if (family === 'pads') {
+          part(p, body, [.29, .28, .20], [x, -.45, -.40]);
+          for (const k of RANGE_TRIAL_SIDES) {
+            rod(p, light, [x + k * .091, -.36, -.38], [x + k * .125, -.39, -.55], silver ? .063 : .046);
+            if (silver) part(p, edge, [.062, .11, .08], [x + k * .13, -.39, -.56], 'piston');
+          }
+          if (gold) part(p, light, [.21, .073, .11], [x, -.53, -.50], 'gem');
+        } else {
+          part(p, body, [.32, .16, .28], [x, -.46, -.38], 'bevel', [.31, s * -.22, 0]);
+          part(p, frame, [.23, .065, .081], [x, -.47, -.54]);
+          if (silver) for (let j = 0; j < 3; j++)
+            part(p, edge, [.24, .031, .052], [x, -.354 - j * .032, -.37 - j * .061], 'box', [0, s * -.22, 0]);
+          if (gold) part(p, light, [.25, .053, .16], [x, -.49, -.55], 'gem', [.18, s * -.22, 0]);
+        }
+      }
+      break;
+    }
+    case 'chain':
+    case 'cold':
+    case 'choke': {
+      // Waist cartridges, below the fitting and armor rails.
+      const p = section(rig.core);
+      for (const s of RANGE_TRIAL_SIDES) {
+        const x = s * .47, y = 1.14, z = -.41;
+        if (family === 'chain') {
+          part(p, frame, [.29, .34, .24], [x, y, z], 'bevel', [0, s * .24, s * .24]);
+          part(p, body, [.25, .25, .18], [x, y + .03, z - .13], 'box', [0, s * .24, s * .24]);
+          if (silver) for (let j = 0; j < 3; j++)
+            part(p, light, [.062, .062, .049], [x + s * (j - 1) * .072, y + (j - 1) * .07, z - .226]);
+          if (gold) part(p, edge, [.20, .073, .18], [x, y + .23, z - .11], 'box', [0, s * .24, s * .24]);
+        } else if (family === 'cold') {
+          part(p, frame, [.28, .28, .27], [x, y, z]);
+          part(p, body, [.24, .39, .24], [x, y + .09, z - .13], 'piston', [0, 0, s * -.31]);
+          part(p, light, [.164, .23, .11], [x, y + .08, z - .26], 'bevel', [0, 0, s * -.31]);
+          if (silver) part(p, edge, [.28, .068, .28], [x, y + .21, z - .13], 'piston', [0, 0, s * -.31]);
+          if (gold) part(p, light, [.13, .11, .13], [x + s * .071, y + .35, z - .13], 'gem');
+        } else {
+          part(p, frame, [.30, .31, .18], [x, y, z]);
+          part(p, body, [.34, .35, .33], [x, y + .039, z - .13], 'gem', [.41, s * .32, s * -.27]);
+          if (silver) rod(p, edge, [x - .10, y - .05, z - .18], [x + .10, y + .13, z - .17], .066);
+          if (gold) part(p, light, [.17, .14, .16], [x + s * .07, y + .15, z - .21], 'gem');
+        }
+      }
+      break;
+    }
+  }
+  // Static surfaces are batched by material, leaving only the signature pivots live.
+  for (const { group } of sections) rangeBake(group);
+  return { sections, motions, item };
+}
+
+function rangeTrialLoadout() { return typeof trialLoadout === 'undefined' ? null : trialLoadout; }
+
+function rangeTrialDress(rig, protocol, loadout, library, time) {
+  rangeDressMech(rig, protocol);
+  // rangeDressMech uses the stock swatch for the cell, so remap it on the gallery rig.
+  if (rig.previewMaterial) rig.cell.material = rig.previewMaterial(rig.cell.material);
+  const wear = rig.trialWear ??= { active: {}, models: new Map() };
+  for (const slot of Object.keys(RANGE_TRIAL_SLOTS)) {
+    const id = loadout?.[slot] ?? null;
+    if (wear.active[slot]?.id !== id || !wear.active[slot]) {
+      for (const { group } of wear.active[slot]?.model?.sections ?? []) group.removeFromParent();
+      let model = wear.models.get(id);
+      if (!model) {
+        const item = rangeTrialItem(id, slot);
+        if (item) {
+          model = rangeTrialModel(rig, library, item);
+          wear.models.set(id, model);
+        }
+      }
+      // Never mount a cached model in a different slot even if malformed input repeats the ID.
+      if (model && RANGE_TRIAL_SLOTS[slot].includes(model.item.family)) {
+        for (const { pivot, group } of model.sections) pivot.add(group);
+      } else model = null;
+      wear.active[slot] = { id, model };
+    }
+    for (const tick of wear.active[slot].model?.motions ?? []) tick(time);
+  }
+  const finish = wear.active.finish.model?.item;
+  if (wear.finish !== finish || wear.executive !== executivePlating) {
+    wear.finish = finish;
+    wear.executive = executivePlating;
+    const coat = finish && rangeTrialCoating(library, finish);
+    for (const [mesh, standard, executive, role] of rig.plating)
+      mesh.material = coat ? coat[role ?? rangeTrialPlateRole(standard)] : executivePlating ? executive : standard;
+  }
+}
+
+function rangeTrialPlateRole(material) {
+  const { plate, hem, bright } = rangeArt.mat;
+  return material === plate ? 'body' : material === hem ? 'frame' : material === bright ? 'light' : 'edge';
+}
+
+const RANGE_TRIAL_FX_COLORS = {
+  minimal: ['#4da0ff', '#97ddff', '#e4f7ff'],
+  pads: ['#72c2bd', '#b2f8df', '#f1fff0'],
+  evade: ['#ac826a', '#e7bc9a', '#fae4ca'],
+  chain: ['#ab6cca', '#edb2f2', '#fce0ff'],
+  cold: ['#93c3d6', '#cbeaff', '#f2fbff'],
+  choke: ['#9b614f', '#c08963', '#f2c594'],
+};
+
+function rangeTrialEffects(parent) {
+  const capacity = 192;
+  const batch = geometry => {
+    const material = new THREE.MeshBasicMaterial({ transparent: true, opacity: .85, depthWrite: false });
+    const mesh = new THREE.InstancedMesh(geometry, material, capacity);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.count = 0;
+    // Initialize instance colors once, before the mesh can be rendered.
+    mesh.setColorAt(0, new THREE.Color('#ffffff'));
+    mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 2;
+    parent.add(mesh);
+    return mesh;
+  };
+  return {
+    block: batch(rangeArt.geo.box), shard: batch(rangeArt.geo.gem),
+    dust: rangeParticlePool(capacity, true, parent), dustCount: 0,
+    stamp: new THREE.Object3D(),
+    colors: Object.fromEntries(Object.entries(RANGE_TRIAL_FX_COLORS)
+      .map(([family, colors]) => [family, colors.map(hex => new THREE.Color(hex))])),
+    events: Array.from({ length: 10 }, () => ({ left: 0 })),
+    next: 0, dash: null, atDash: -Infinity,
+  };
+}
+
+function rangeTrialEmit(pool, item, x, z, { yaw = 0, dx = 0, dz = 0, dash = false } = {}) {
+  if (!item) return null;
+  const event = pool.events[pool.next++ % pool.events.length];
+  if (pool.dash === event) pool.dash = null;
+  event.item = item;
+  event.x = x;
+  event.z = z;
+  event.yaw = yaw;
+  event.dx = dx;
+  event.dz = dz;
+  event.t = 0;
+  event.seed = pool.next % 113 * 1.889;
+  event.left = event.duration = dash ? .52 :
+    item.family === 'cold' ? .86 : item.family === 'choke' ? .69 : .53;
+  return event;
+}
+
+function rangeTrialResetEffects(pool) {
+  if (!pool) return;
+  pool.dash = null;
+  pool.atDash = -Infinity;
+  for (const e of pool.events) e.left = 0;
+}
+
+function rangeTrialFleck(pool, x, y, z, size, color, alpha, flake = 0) {
+  if (alpha > 0 && pool.dustCount < pool.dust.capacity)
+    rangeWriteFleck(pool.dust.arrays, pool.dustCount++, x, y, z, size, color, alpha, flake);
+}
+
+function rangeTrialStamp(pool, mesh, color, x, y, z, w, h, depth, rx = 0, ry = 0, rz = 0) {
+  if (mesh.count >= mesh.instanceMatrix.count || w <= 0 || h <= 0 || depth <= 0) return;
+  const { stamp } = pool;
+  stamp.position.set(x, y, z);
+  stamp.rotation.set(rx, ry, rz);
+  stamp.scale.set(w, h, depth);
+  stamp.updateMatrix();
+  mesh.setMatrixAt(mesh.count, stamp.matrix);
+  mesh.setColorAt(mesh.count++, color);
+}
+
+function rangeTrialDrawFx(pool, dt, px) {
+  if (!pool) return;
+  const { block, shard, colors } = pool;
+  block.count = shard.count = pool.dustCount = 0;
+  for (const e of pool.events) {
+    if (e.left <= 0) continue;
+    // Display the birth frame before advancing, even after a slow render.
+    const p = e.t / e.duration, life = 1 - p, shrink = Math.min(1, life * 2);
+    e.t += dt;
+    e.left -= dt;
+    const { family, rank } = e.item, tint = colors[family], gold = rank === 3;
+    if (family === 'minimal' || family === 'pads' || family === 'evade') {
+      const sin = Math.sin(e.yaw), cos = Math.cos(e.yaw), count = 4 + rank * 2;
+      const electric = family === 'pads', dusty = family === 'evade';
+      for (let i = 0; i < count; i++) {
+        const u = i / (count - 1), side = i % 2 ? 1 : -1, wobble = Math.sin(e.seed + i * 2.39996);
+        const spread = (dusty ? .29 + p * .50 : .220 + .13 * p) * side + wobble * (dusty ? .29 : .069);
+        const behind = -.28 - p * (dusty ? .97 : .58) - u * .39;
+        const x = e.x + e.dx * u + cos * spread + sin * behind;
+        const z = e.z + e.dz * u - sin * spread + cos * behind;
+        const y = .28 + Math.sin(Math.PI * p) * (dusty ? .29 + .21 * u : .12) + u * .18;
+        if (dusty) {
+          rangeTrialFleck(pool, x, y, z, (.68 + p * 1.05) * (gold ? 1.08 : .84), tint[i % 2],
+            .40 * life * (1 - u * .33));
+          if (rank >= 2) rangeTrialFleck(pool, x + wobble * .15, y + u * .25, z, .10 + .09 * u, tint[2], .70 * life, 1);
+          if (gold) {
+            const curl = Math.sin(u * 8 - p * 5 + e.seed) * .35 * p;
+            rangeTrialFleck(pool, x + cos * curl, y + .18, z - sin * curl, .36 + p * .34, tint[2], .32 * life);
+          }
+        } else if (electric) {
+          const flicker = Math.sin(p * 34 + i * 4.7);
+          const width = (.046 + .018 * (i % 3)) * shrink;
+          rangeTrialStamp(pool, block, tint[rank >= 2 && i % 2 === 0 ? 2 : 0], x, y + flicker * .14, z,
+            width, width, (.29 + u * .27) * shrink, flicker * .64, e.yaw + wobble * .60, 0);
+          if (rank >= 2) rangeTrialStamp(pool, block, tint[1], x + cos * side * .13, y, z - sin * side * .13,
+            width * .71, width * .63, .32 * shrink, -.32 - flicker * .64, e.yaw - side * .94, 0);
+          if (gold) rangeTrialFleck(pool, x, y + .13, z, .24, tint[2], (.39 + .26 * flicker) * life, 1);
+        } else {
+          const width = (.095 + rank * .021) * shrink, length = (.44 + rank * .16 + u * .16) * shrink;
+          rangeTrialStamp(pool, shard, tint[rank >= 2 && i % 3 === 0 ? 1 : 0], x, y, z,
+            width, width, length, .16 + wobble * .11, e.yaw, 0);
+          rangeTrialFleck(pool, x, y, z, .33 + u * .14, tint[0], .42 * life);
+          if (gold) rangeTrialStamp(pool, shard, tint[2], x, y + .055, z,
+            width * .42, width * .34, length * .78, .17, e.yaw, 0);
+        }
+      }
+      continue;
+    }
+    const count = (family === 'cold' ? 6 : 5) + rank * 2;
+    for (let i = 0; i < count; i++) {
+      const spin = e.seed + i * 2.39996, toss = .38 + ((i * 13) % 11) * .062;
+      const ring = (.13 + p * (family === 'chain' ? .60 : 1.27)) * toss;
+      const x = e.x + Math.sin(spin) * ring, z = e.z + Math.cos(spin) * ring;
+      if (family === 'chain') {
+        const y = .19 + p * (1.18 + toss * .46);
+        const size = (.095 + toss * .095 + rank * .018) * shrink;
+        rangeTrialStamp(pool, block, tint[i % rank], x, y, z, size, size, size, 0, i + p * 2.1, 0);
+        if (rank >= 2) rangeTrialStamp(pool, block, tint[1], x - .13, y - .11, z + .091,
+          size * .44, size * .44, size * .44, 0, i, 0);
+        if (gold) rangeTrialStamp(pool, block, tint[2], x + .046, y + .16 * life, z,
+          size * .24, size * (1.1 + toss), size * .24, 0, i, 0);
+      } else if (family === 'cold') {
+        const y = .15 + p * (.54 + rank * .11) * toss + .27 * (1 - toss);
+        rangeTrialFleck(pool, x, y, z, .54 + p * (1.15 + rank * .09), tint[i % 2], life * .36);
+        if (rank >= 2) {
+          const ice = (.09 + .09 * toss) * shrink;
+          rangeTrialStamp(pool, shard, tint[2], x, y + .32 * toss, z, ice, ice * 2.6, ice, i, p * 8, p * 4);
+        }
+        if (gold) rangeTrialFleck(pool, x + .09, y + .35 + p * .32, z, .29, tint[2], .67 * life, 1);
+      } else {
+        const y = .12 + Math.sin(p * Math.PI) * (.51 + .26 * rank) * toss;
+        const size = (.17 + .21 * toss + .03 * rank) * shrink;
+        rangeTrialStamp(pool, shard, tint[i % rank], x, y, z,
+          size * 1.25, size * .76, size, p * (4 + toss) + i, i * 3, p * 5);
+        if (rank >= 2) rangeTrialFleck(pool, x, .18 + y * .36, z, .52 + p * .50, tint[1], .32 * life);
+        if (gold) rangeTrialStamp(pool, shard, tint[2], x + Math.cos(spin) * .32 * p, y * .67, z - Math.sin(spin) * .32 * p,
+          size * .54, size * .42, size * .62, p * -7, spin, 0);
+      }
+    }
+  }
+  for (const mesh of [block, shard]) {
+    if (!mesh.count) continue;
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.instanceColor.needsUpdate = true;
+  }
+  pool.dust.points.material.uniforms.px.value = px;
+  rangeFlushParticles(pool.dust, pool.dustCount);
+}
+
+function rangeTrialShowcase(view, rig, parent, dt, px, preview) {
+  const active = rig.trialWear.active;
+  const dash = active.dash.model?.item, destruction = active.destruction.model?.item;
+  if (view.dash !== dash || view.destruction !== destruction) {
+    view.dash = dash;
+    view.destruction = destruction;
+    view.phase = 0;
+    rangeTrialResetEffects(view.fx);
+  }
+  if (!dash && !destruction && !view.fx) return 0;
+  const phase = view.phase ?? 0, total = 3.65, next = phase + dt;
+  const dashAt = .13, destructionAt = dash ? 1.69 : .13;
+  const pool = view.fx ??= rangeTrialEffects(parent);
+  if (dash && phase < dashAt && next >= dashAt)
+    rangeTrialEmit(pool, dash, 0, -.73, { dz: preview ? 1.45 : .62, dash: true });
+  if (destruction && phase < destructionAt && next >= destructionAt)
+    rangeTrialEmit(pool, destruction, preview ? -1.18 : -.87, preview ? .88 : .71);
+  view.phase = next % total;
+  rangeTrialDrawFx(pool, dt, px);
+  if (!dash || !preview || next < dashAt || next > dashAt + 1) return 0;
+  return .69 * Math.sin(Math.PI * Math.min(1, (next - dashAt) ** .62));
+}
+
+// Garage owns a single reusable light rig and WebGL surface. The supplied canvas
+// is only a 2D destination, so resizing/replacing it cannot accumulate GL contexts.
+let rangeGarage;
+
+function rangeBuildGarage() {
+  const canvas = document.createElement('canvas');
+  const screen = new THREE.WebGLRenderer({ antialias: true, canvas });
+  screen.outputColorSpace = THREE.SRGBColorSpace;
+  const studio = new THREE.Scene(), lens = new THREE.PerspectiveCamera(38, 1, .1, 50);
+  studio.background = new THREE.Color('#111d29');
+  const sky = new THREE.HemisphereLight('#d9f4ff', '#647481', 1.85);
+  studio.add(sky);
+  for (const [color, energy, pos] of [['#ffe3ba', 2.35, [4, 7, 6]], ['#6aafff', 2.45, [-3, 3, -5]]]) {
+    const lamp = new THREE.DirectionalLight(color, energy);
+    lamp.position.set(...pos);
+    studio.add(lamp);
+  }
+  const mat = {
+    base: rangeSolid('#172636', .22, .58), table: rangeSolid('#283d50', .32, .49),
+    groove: rangeInk('#4a6678'), edge: rangeInk('#778c97'), strike: rangeInk('#8cc3da'),
+  };
+  const stand = new THREE.Group();
+  studio.add(stand);
+  rangePart(stand, mat.base, [5.55, .22, 5.55], [0, -.245, 0], 'disc');
+  rangePart(stand, mat.table, [5.32, .18, 5.32], [0, -.104, 0], 'disc');
+  rangeFlat(stand, mat.groove, 0, -.012, 0, 4.84, 4.84, 'ring');
+  rangeFlat(stand, mat.table, 0, -.009, 0, 4.75, 4.75, 'ring');
+  for (let i = 0; i < 40; i++) {
+    const a = i * RANGE_TAU / 40, r = i % 5 === 0 ? 2.36 : 2.40;
+    rangePart(stand, i % 5 === 0 ? mat.strike : mat.edge, [.037, .012, i % 5 === 0 ? .30 : .12],
+      [Math.sin(a) * r, .002, Math.cos(a) * r], 'box', [0, a, 0]);
+  }
+  rangeBake(stand);
+  rangeSoft(studio, new THREE.Color('#020810'), 0, .009, 0, 2.75, 2.45, .55);
+  const carousel = new THREE.Group(), rig = rangeMech(true), swatches = new Map();
+  const previewMaterial = source => {
+    if (!swatches.has(source)) swatches.set(source, source.clone());
+    return swatches.get(source);
+  };
+  rig.root.traverse(mesh => { if (mesh.isMesh) mesh.material = previewMaterial(mesh.material); });
+  rig.plating = rig.plating.map(([mesh, standard, executive]) =>
+    [mesh, previewMaterial(standard), previewMaterial(executive), rangeTrialPlateRole(standard)]);
+  rig.previewMaterial = previewMaterial;
+  studio.add(carousel);
+  carousel.add(rig.root);
+  return { screen, canvas, studio, lens, carousel, rig, library: rangeTrialMaterials(), time: 0 };
+}
+
+function drawGaragePreview(canvas, loadout, dt, spin) {
+  if (!rangeArt.built || !canvas || rangeGarage === false) return;
+  const { width, height } = canvas.getBoundingClientRect();
+  if (width <= 0 || height <= 0) return;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  if (!rangeGarage) {
+    try { rangeGarage = rangeBuildGarage(); }
+    catch (error) {
+      rangeGarage = false;
+      console.warn('Garage preview could not start', error);
+      return;
+    }
+  }
+  const view = rangeGarage, { screen, studio, lens, carousel, rig, library } = view;
+  const density = Math.min(devicePixelRatio || 1, 1.5, 1080 / Math.max(width, height));
+  const w = Math.max(1, Math.round(width * density)), h = Math.max(1, Math.round(height * density));
+  if (view.width !== w || view.height !== h) {
+    view.width = canvas.width = w;
+    view.height = canvas.height = h;
+    screen.setSize(w, h, false);
+    lens.aspect = w / h;
+    const radius = Math.max(6.1, 5.75 / lens.aspect);
+    lens.position.set(.23 * radius, 1.43 + radius * .45, radius);
+    lens.lookAt(0, 1.38, .04);
+    lens.updateProjectionMatrix();
+  } else {
+    if (canvas.width !== w) canvas.width = w;
+    if (canvas.height !== h) canvas.height = h;
+  }
+  const delta = Number.isFinite(dt) ? rangeClamp(dt, 0, .10) : 0;
+  view.time += delta;
+  carousel.rotation.y = Number.isFinite(spin) ? spin : 0;
+  rangeTrialDress(rig, equippedProtocol, loadout, library, view.time);
+  const push = rangeTrialShowcase(view, rig, carousel, delta, h, true);
+  rig.root.position.z = push;
+  rig.core.rotation.x = push * .16 + Math.sin(view.time * 1.66) * .009;
+  rig.gun.rotation.x = -.075 + push * .075;
+  screen.render(studio, lens);
+  context.drawImage(view.canvas, 0, 0);
+}
+
+function rangeTrialZoneArt(parent, type, x, z, radius, name) {
+  const hold = type === 'hold', survey = type === 'survey';
+  const color = new THREE.Color(hold ? (_light ? '#52799b' : '#8db1c6')
+    : survey ? (_light ? '#306d69' : '#8bc0b4') : (_light ? '#884b38' : '#e4ac89'));
+  const plate = new THREE.Color(hold ? '#203147' : survey ? '#263e3f' : '#48332d');
+  const pigment = color.clone().lerp(new THREE.Color('#f4fbf8'), .52);
+  const group = new THREE.Group();
+  group.position.set(x, 0, z);
+  parent.add(group);
+  const ink = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true,
+    opacity: hold ? .61 : .71, depthWrite: false });
+  const doneInk = survey ? ink.clone() : null;
+  if (doneInk) doneInk.opacity = .86;
+  const tape = (material, segments, fraction, width) => {
+    const positions = [];
+    const vert = (theta, rad) => [Math.sin(theta) * rad, .033, Math.cos(theta) * rad];
+    for (let i = 0; i < segments; i++) {
+      const low = (i - fraction / 2) * RANGE_TAU / segments;
+      const high = (i + fraction / 2) * RANGE_TAU / segments;
+      const steps = Math.ceil(fraction * 96 / segments);
+      for (let j = 0; j < steps; j++) {
+        const a = low + (high - low) * j / steps, b = low + (high - low) * (j + 1) / steps;
+        const aa = vert(a, radius - width / 2), ab = vert(a, radius + width / 2);
+        const ba = vert(b, radius - width / 2), bb = vert(b, radius + width / 2);
+        positions.push(...aa, ...ab, ...ba, ...ab, ...bb, ...ba);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.renderOrder = 1; // Ground paint, not an attack tell.
+    group.add(mesh);
+    return mesh;
+  };
+  const pending = tape(ink, hold ? 1 : survey ? 36 : 16, hold ? 1 : survey ? .23 : .64, hold ? .086 : .108);
+  const done = survey ? tape(doneInk, 1, 1, .086) : null;
+  if (done) done.visible = false;
+  const details = new THREE.Group();
+  group.add(details);
+  if (!survey && !hold) {
+    for (const s of RANGE_TRIAL_SIDES) for (const wing of RANGE_TRIAL_SIDES) {
+      rangePart(details, ink, [.55, .007, .102], [s * (radius - .37), .034, wing * .19],
+        'box', [0, s * wing * .62, 0]);
+    }
+  } else if (hold) {
+    for (let i = 0; i < 4; i++) {
+      const a = i * RANGE_TAU / 4;
+      rangePart(details, ink, [.14, .008, .44], [Math.sin(a) * radius, .036, Math.cos(a) * radius],
+        'box', [0, a, 0]);
+    }
+  }
+  rangeBake(details);
+  const label = new THREE.Group(), marked = new THREE.Group();
+  // Opposite sides of the circle keep labels separated when a basin and cut overlap.
+  const width = hold ? 2 : 3.65;
+  const offset = hold ? radius - .55 : survey ? -radius * .43 : radius * .43;
+  if (!hold) {
+    const clear = ([dx, dz]) => !narrowsWalls.some(w =>
+      x + dx + width * .5 + .20 > w.x1 && x + dx - width * .5 - (survey ? .94 : .20) < w.x2 &&
+      z + dz + .39 > w.z1 && z + dz - .39 < w.z2);
+    const [lx, lz] = [[0, offset], [.80, offset], [-.80, offset], [0, -offset], [0, 0]].find(clear) ?? [0, offset];
+    label.position.set(lx, 0, lz - offset);
+    marked.position.copy(label.position);
+  }
+  group.add(label, marked);
+  rangeFlat(label, rangeInk(plate), 0, .036, offset, width + .22, .67);
+  label.add(rangeStencil(name.toUpperCase(), pigment, width, .59, [0, .041, offset]));
+  if (survey) {
+    const x = -width * .5 - .54;
+    const hollow = rangeFlat(label, ink, x, .037, offset, .63, .63, 'ring');
+    hollow.renderOrder = 1;
+    rangePart(marked, rangeInk(plate), [.65, .013, .65], [x, .037, offset], 'piston');
+    rangePart(marked, rangeInk(pigment), [.18, .006, .069], [x - .075, .049, offset + .054], 'box', [0, -Math.PI / 4, 0]);
+    rangePart(marked, rangeInk(pigment), [.31, .006, .069], [x + .066, .049, offset - .002], 'box', [0, Math.PI / 4, 0]);
+    marked.visible = false;
+    return { pending, done, marked, hollow };
+  }
+  return { pending };
+}
+
+function rangeDrawTrialZones() {
+  const a = rangeArt, zones = typeof trialZones === 'undefined' ? null : trialZones;
+  if (a.title || a.inFlats || !zones) return;
+  if (!a.scrolling && !a.trialCenter && Number.isFinite(zones.center) && zones.center > 0)
+    a.trialCenter = rangeTrialZoneArt(a.range, 'hold', 0, 0, zones.center, 'Hold');
+  if (!a.inNarrows) return;
+  if (!a.trialSurvey) {
+    a.trialSurvey = zones.survey.map(({ x, z, r, name }) => rangeTrialZoneArt(a.narrows, 'survey', x, z, r, name));
+    for (const { x, z, r, name } of zones.choke) rangeTrialZoneArt(a.narrows, 'cut', x, z, r, name);
+  }
+  const visited = typeof trialRun === 'undefined' ? null : trialRun?.visited;
+  for (let i = 0; i < a.trialSurvey.length; i++) {
+    const { pending, done, marked, hollow } = a.trialSurvey[i], seen = visited?.has(i) ?? false;
+    pending.visible = hollow.visible = !seen;
+    done.visible = marked.visible = seen;
+  }
+}
+
 function rangeStage() {
   const a = rangeArt, m = a.mat, root = new THREE.Group(), hard = new THREE.Group();
   root.add(hard);
@@ -3470,7 +4578,7 @@ function rangeEffect(parent, mode, color) {
   return mesh;
 }
 
-function rangeParticlePool(capacity, enemy = false) {
+function rangeParticlePool(capacity, enemy = false, parent = scene) {
   const geo = new THREE.BufferGeometry();
   const arrays = { position: new Float32Array(capacity * 3), pigment: new Float32Array(capacity * 3),
     width: new Float32Array(capacity), alpha: new Float32Array(capacity), flake: new Float32Array(capacity) };
@@ -3507,7 +4615,7 @@ function rangeParticlePool(capacity, enemy = false) {
   }));
   points.frustumCulled = false;
   points.renderOrder = enemy ? 2 : 6;
-  scene.add(points);
+  parent.add(points);
   return { points, arrays, capacity };
 }
 
@@ -3770,6 +4878,10 @@ function buildWorld() {
   a.rig = rangeMech(false);
   a.hero = rangeMech(true);
   a.fieldFrame = rangeFieldFrame(a.rig);
+  a.trialLibrary = rangeTrialMaterials();
+  a.trialTitle = new THREE.Group();
+  a.trialShowcase = {};
+  a.stage.add(a.trialTitle);
   a.locator = rangeEffect(a.arena, 2, a.tint.cold);
   a.locator.scale.setScalar(RANGE_LOCATOR_SIZE);
   a.lock = rangeEffect(a.arena, 9, a.tint.cold);
@@ -3971,6 +5083,20 @@ const RANGE_SPLINTER_TINT = rangeTone('magenta', .65, .72);
 function fx(kind, x, z, r, x2, z2) {
   const a = rangeArt;
   if (!a.built) return;
+  if (kind === 'burst' && r !== 3.1) {
+    const item = rangeTrialItem(rangeTrialLoadout()?.destruction, 'destruction');
+    if (item) rangeTrialEmit(a.trialLiveFx ??= rangeTrialEffects(a.arena), item, x, z);
+  } else if (kind === 'dash' && combat.dash === .23 && x === sim.p.x && z === sim.p.z) {
+    const item = rangeTrialItem(rangeTrialLoadout()?.dash, 'dash');
+    if (item) {
+      const pool = a.trialLiveFx ??= rangeTrialEffects(a.arena);
+      // Gravity may add a second base pulse to the same dash. Do not duplicate the trail.
+      if (pool.atDash !== sim.time) {
+        pool.atDash = sim.time;
+        pool.dash = rangeTrialEmit(pool, item, x, z, { yaw: combat.dashAngle, dash: true });
+      }
+    }
+  }
   // Enemy-only pulses pass a facing angle instead of a ray endpoint.
   if (Object.hasOwn(RANGE_ENEMY_PULSE_TIME, kind)) {
     rangeEnemyPulse(kind, x, z, x2 ?? 0);
@@ -4678,6 +5804,7 @@ function drawWorld(dt) {
   const a = rangeArt;
   if (a.title !== (state === 'title') || a.site !== sim.site) resizeWorld();
   rangeDrawFlatsLandmarks();
+  rangeDrawTrialZones();
   a.time += dt;
   a.sparks = 0;
   const ability = a.enemyAbility;
@@ -4692,7 +5819,9 @@ function drawWorld(dt) {
     hero.root.rotation.y = -.18 + Math.sin(t * .53) * .12;
     hero.core.position.y = Math.sin(t * 1.65) * .018;
     hero.gun.rotation.x = -.08 + Math.sin(t * 1.51) * .037;
-    rangeDressMech(hero, equippedProtocol);
+    rangeTrialDress(hero, equippedProtocol, rangeTrialLoadout(), a.trialLibrary, t);
+    a.trialTitle.rotation.y = hero.root.rotation.y;
+    rangeTrialShowcase(a.trialShowcase, hero, a.trialTitle, dt, innerHeight * renderer.getPixelRatio(), false);
     for (let i = 0; i < 42; i++) {
       const spin = i * 2.39996 + t * .1, cycle = (t * .15 + i * .619) % 1, r = 1.72 + i % 6 * .26;
       rangeSpark(Math.cos(spin) * r, -.44 + 3.85 * cycle, Math.sin(spin) * r - .7,
@@ -4710,6 +5839,7 @@ function drawWorld(dt) {
       for (const e of a.effects) e.mesh.visible = false;
       a.aimLeft = 0;
     }
+    if (reset) rangeTrialResetEffects(a.trialLiveFx);
     a.lastSimTime = sim.time;
     const move = reset ? 0 : Math.hypot(p.x - rig.root.position.x, p.z - rig.root.position.z);
     a.stepPhase = (a.stepPhase ?? 0) + Math.min(move, .42) * 5.4;
@@ -4726,7 +5856,17 @@ function drawWorld(dt) {
     rig.gun.position.x = .88 * Math.cos(turn) + .30 * Math.sin(turn);
     rig.gun.position.z = .30 * Math.cos(turn) - .88 * Math.sin(turn);
     rig.root.visible = !p.inv || Math.sin(sim.time * 38) > -.56;
-    rangeDressMech(rig, activeProtocol);
+    rangeTrialDress(rig, activeProtocol, rangeTrialLoadout(), a.trialLibrary, a.time);
+    if (p.hp <= 0 && a.trialPWasAlive) {
+      const item = rig.trialWear.active.destruction.model?.item;
+      if (item) rangeTrialEmit(a.trialLiveFx ??= rangeTrialEffects(a.arena), item, p.x, p.z);
+    }
+    a.trialPWasAlive = p.hp > 0;
+    const trialFx = a.trialLiveFx;
+    if (trialFx?.dash && sim.time - trialFx.atDash <= .28) {
+      trialFx.dash.dx = p.x - trialFx.dash.x;
+      trialFx.dash.dz = p.z - trialFx.dash.z;
+    }
     a.shadow.position.set(p.x + .14, .025, p.z - .09);
     a.locator.position.set(p.x, .068, p.z);
     a.locator.rotation.z = Math.PI + p.angle;
@@ -4736,6 +5876,7 @@ function drawWorld(dt) {
     if (!abilityQuiet) rangeDrawEnemyPulses();
     rangeDrawEnemies(abilityQuiet);
     rangeDrawEffects(state === 'paused' ? 0 : dt);
+    rangeTrialDrawFx(trialFx, state === 'paused' ? 0 : dt, innerHeight * renderer.getPixelRatio());
   }
   rangeDrawLock();
   for (let i = ability.used; i < ability.planes.length; i++) ability.planes[i].visible = false;
@@ -5223,6 +6364,284 @@ function combatModStats(id) {
   return mod && (mod.stats ?? mod.profile(mod.rank));
 }
 
+const trialCatalog = [
+  ['precision', 'range', 'Precision Engineering', 'finish', 'Polished titanium', [1, 5, 3],
+    'Defeat bosses without losing hull while each boss is alive. Gold requires three consecutive flawless bosses in one deployment.'],
+  ['stand', 'range', 'Stand Your Ground', 'armor', 'Stabilizer legs', [1, 5, 15],
+    'Clear waves without leaving the marked center circle.'],
+  ['minimal', 'range', 'Minimal Intervention', 'dash', 'Blue ion exhaust', [3, 15, 50],
+    'Clear waves without dashing.'],
+  ['chain', 'range', 'Controlled Demolition', 'destruction', 'Digital fragmentation', [25, 250, 1000],
+    'Kill enemies with chain reactions.'],
+  ['endurance', 'range', 'Endurance Certification', 'equipment', 'Reactor assembly', [10, 25, 50],
+    'Reach the target wave in a single deployment.'],
+  ['drums', 'flats', 'Unsafe Working Conditions', 'finish', 'Hazard stripes', [5, 25, 100],
+    'Kill enemies with exploding drums.'],
+  ['circuit', 'flats', 'Full Circuit', 'equipment', 'Circuit panels', [1, 3, 10],
+    'Activate all seven stops in the same deployment. Each gantry and drum rack counts separately.'],
+  ['pads', 'flats', 'Overclocked', 'dash', 'Electrical trail', [10, 75, 300],
+    'Activate speed pads.'],
+  ['shield', 'flats', 'Safety Compliance', 'armor', 'Roll cage', [3, 20, 75],
+    'Block incoming damage with a gantry shield.'],
+  ['cold', 'flats', 'Cold Storage', 'destruction', 'Cryogenic vapor', [15, 100, 500],
+    'Kill enemies while they are slowed by a chiller.'],
+  ['crash', 'narrows', 'Hard Stop', 'armor', 'Impact plating', [1, 10, 40],
+    'Make Chargers crash into rock mid-charge.'],
+  ['indirect', 'narrows', 'Death From Above', 'equipment', 'Radar', [10, 75, 300],
+    'Land a lethal indirect hit while rock blocks sight between the rig and the target.'],
+  ['choke', 'narrows', 'Chokepoint', 'destruction', 'Sandstone fragments', [25, 150, 750],
+    'Kill enemies inside any of the five marked passage cuts.'],
+  ['evade', 'narrows', 'Disappearing Act', 'dash', 'Sandstorm trail', [1, 10, 30],
+    'Start a direct boss warning in sight, then put rock between the rig and the boss before impact. Lofted attacks do not count.'],
+  ['survey', 'narrows', 'Canyon Surveyor', 'equipment', 'Expedition rack', [1, 3, 10],
+    'Visit all seven numbered basins in the same deployment.'],
+].map(([id, site, name, slot, reward, goals, description]) => ({ id, site, name, slot, reward, goals, description }));
+const trialById = new Map(trialCatalog.map(trial => [trial.id, trial]));
+const trialMasteries = Object.entries({ range: 'Project Zero', flats: 'High Voltage', narrows: 'Obsidian' })
+  .map(([site, name]) => ({ id: `${site}-master`, slot: 'finish', name, rank: 4, site, trialId: null }));
+const trialRewards = [
+  ...trialCatalog.flatMap(({ id, slot, reward: name, site, goals }) => goals.map((_, i) => ({
+    id: `${id}-${i + 1}`, slot, name, rank: i + 1, site, trialId: id,
+  }))),
+  ...trialMasteries,
+];
+const trialItemById = new Map(trialRewards.map(item => [item.id, item]));
+const trialLoadout = { finish: null, armor: null, equipment: null, dash: null, destruction: null };
+const trialSlots = Object.keys(trialLoadout);
+const trialSandbox = typeof FIXED_SEED !== 'undefined' && FIXED_SEED;
+const trialSaveKey = `omarchy-game:${typeof NAME === 'undefined' ? 'excessive-measures' : NAME}:field-trials-v1`;
+const trialPending = [];
+const trialEquipPending = new Set();
+let trialSaveError = '';
+let trialProgressById = {};
+let trialStreakBest = 0;
+let trialPendingBase = null;
+let trialFlushInFlight = null;
+let trialRun;
+
+const trialCount = value => Number.isSafeInteger(value) && value > 0 ? value : 0;
+const trialSum = (current, n) => Math.min(Number.MAX_SAFE_INTEGER, current + n);
+const trialProgress = id => trialById.has(id) ? trialCount(trialProgressById[id]) : 0;
+const trialBestStreak = () => trialStreakBest;
+const trialItems = () => trialRewards.slice();
+function trialRankAt(id, progressById, bestStreak) {
+  const trial = trialById.get(id);
+  if (!trial) return 0;
+  if (id === 'precision' && trialCount(bestStreak) >= trial.goals[2]) return 3;
+  const progress = trialCount(progressById?.[id]);
+  for (let i = id === 'precision' ? 1 : 2; i >= 0; i--) {
+    if (progress >= trial.goals[i]) return i + 1;
+  }
+  return 0;
+}
+const trialRank = id => trialRankAt(id, trialProgressById, trialStreakBest);
+const trialMastered = (site, rank) => trialCatalog.every(trial => trial.site !== site || rank(trial.id) === 3);
+function trialUnlocked(itemId) {
+  const item = trialItemById.get(itemId);
+  if (!item) return false;
+  if (item.trialId !== null) return trialRank(item.trialId) >= item.rank;
+  return trialMastered(item.site, trialRank);
+}
+function trialCollectRanks(rewards, trial, before, after) {
+  for (let rank = before + 1; rank <= after; rank++) {
+    rewards.push(trialItemById.get(`${trial.id}-${rank}`));
+  }
+}
+function trialCreditUnlocks(run, rewards) {
+  for (const item of rewards) {
+    if (run.unlocked.has(item.id)) continue;
+    run.unlocked.add(item.id);
+    if (item.trialId === null) {
+      run.notices.push(`Field Mastery unlocked: ${item.name}`);
+    } else {
+      const tier = ['Bronze', 'Silver', 'Gold'][item.rank - 1];
+      run.notices.push(`${trialById.get(item.trialId).name}: ${tier} unlocked (${item.name})`);
+    }
+  }
+}
+function trialApplyLoadout(loadout) {
+  for (const slot of trialSlots) {
+    const id = loadout?.[slot];
+    trialLoadout[slot] = trialItemById.get(id)?.slot === slot && trialUnlocked(id) ? id : null;
+  }
+}
+function trialReadSave() {
+  const raw = localStorage.getItem(trialSaveKey);
+  try {
+    const record = JSON.parse(raw);
+    return record && typeof record === 'object' && !Array.isArray(record) ? record : null;
+  } catch { return null; }
+}
+function trialLoad() {
+  if (trialSandbox) return;
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const record = trialReadSave();
+    for (const { id } of trialCatalog) trialProgressById[id] = trialCount(record?.progress?.[id]);
+    trialStreakBest = trialCount(record?.bestStreak);
+    trialApplyLoadout(record?.loadout);
+  } catch { trialSaveError = 'Field Trial save could not be loaded.'; }
+}
+const trialDirty = () => trialPending.length > 0 || trialEquipPending.size > 0;
+function trialPendingForRun() {
+  if (!trialPendingBase) trialPendingBase = { progress: { ...trialProgressById }, bestStreak: trialStreakBest };
+  const last = trialPending.at(-1);
+  if (last?.run === trialRun) return last;
+  const batch = { run: trialRun, awards: new Map(), bestStreak: 0 };
+  trialPending.push(batch);
+  return batch;
+}
+function trialMergeSave(record) {
+  const base = trialPendingBase ?? { progress: trialProgressById, bestStreak: trialStreakBest };
+  const progress = Object.fromEntries(trialCatalog.map(({ id }) =>
+    [id, Math.max(trialCount(base.progress[id]), trialCount(record?.progress?.[id]))]));
+  let bestStreak = Math.max(base.bestStreak, trialCount(record?.bestStreak));
+  const mergedRank = id => trialRankAt(id, progress, bestStreak);
+  // Start below pending awards. Optimistic ranks can include later runs
+  // whose progress must not mask a crossing by an older deployment.
+  const replayRanks = new Map(trialCatalog.map(({ id }) => [id, mergedRank(id)]));
+  const replayMasteries = new Set(trialMasteries
+    .filter(({ site }) => trialMastered(site, mergedRank))
+    .map(({ site }) => site));
+  const issued = new Set(trialPending.flatMap(({ run }) => [...run.unlocked]));
+  const creditsByRun = [];
+  for (const { run, awards, bestStreak: batchStreak } of trialPending) {
+    // Replay in deployment order so a merge-created milestone is attributed
+    // to the run whose pending awards crossed it, even after a reset or retry.
+    for (const [id, n] of awards) progress[id] = id === 'endurance' ? Math.max(progress[id], n) : trialSum(progress[id], n);
+    bestStreak = Math.max(bestStreak, batchStreak);
+    const rewards = [];
+    for (const trial of trialCatalog) {
+      const rank = mergedRank(trial.id);
+      const before = replayRanks.get(trial.id);
+      if (rank > before) {
+        trialCollectRanks(rewards, trial, before, rank);
+        replayRanks.set(trial.id, rank);
+      }
+    }
+    for (const mastery of trialMasteries) {
+      if (!replayMasteries.has(mastery.site) && trialMastered(mastery.site, mergedRank)) {
+        rewards.push(mastery);
+        replayMasteries.add(mastery.site);
+      }
+    }
+    const unissued = rewards.filter(item => !issued.has(item.id));
+    if (unissued.length) creditsByRun.push([run, unissued]);
+  }
+  return { progress, bestStreak, creditsByRun };
+}
+function trialRefreshDebrief() {
+  if (typeof paintDebriefTrials === 'function' && typeof state !== 'undefined' &&
+      (state === 'over' || state === 'won')) paintDebriefTrials();
+}
+function trialSaveFailed() {
+  trialSaveError = 'Field Trial progress could not be saved.';
+  // Unsaved awards still count locally. Do not issue any crossing that
+  // depends on another tab's save until a merged write succeeds.
+  const { creditsByRun } = trialMergeSave(null);
+  for (const [run, rewards] of creditsByRun) trialCreditUnlocks(run, rewards);
+  if (creditsByRun.some(([run]) => run === trialRun)) trialRefreshDebrief();
+  return false;
+}
+function trialWriteSave() {
+  let refreshDebrief = false;
+  try {
+    if (typeof localStorage === 'undefined') return trialSaveFailed();
+    // Another open game may have saved since this one loaded. Merge unsaved
+    // awards rather than writing this game's whole career over that progress.
+    const record = trialReadSave();
+    const { progress, bestStreak, creditsByRun } = trialMergeSave(record);
+    const loadout = {};
+    for (const slot of trialSlots) {
+      loadout[slot] = trialEquipPending.has(slot) || !record ? trialLoadout[slot] : record.loadout?.[slot] ?? null;
+    }
+    localStorage.setItem(trialSaveKey, JSON.stringify({ progress, bestStreak, loadout }));
+    trialProgressById = progress;
+    trialStreakBest = bestStreak;
+    trialApplyLoadout(loadout);
+    refreshDebrief = trialPending.some(({ run }) => run === trialRun);
+    trialPending.length = 0;
+    trialPendingBase = null;
+    trialEquipPending.clear();
+    trialSaveError = '';
+    for (const [run, rewards] of creditsByRun) trialCreditUnlocks(run, rewards);
+  } catch {
+    return trialSaveFailed();
+  }
+  if (refreshDebrief) trialRefreshDebrief();
+  return true;
+}
+function trialFlush() {
+  if (trialSandbox || !trialDirty()) return true;
+  if (typeof navigator === 'undefined') return trialWriteSave();
+  if (!trialFlushInFlight) {
+    trialFlushInFlight = Promise.resolve().then(async () => {
+      try {
+        // Only read and merge the shared save once the same-origin lock is
+        // held. Awards made while waiting go into the same synchronous write.
+        while (trialDirty()) {
+          if (!await navigator.locks.request(trialSaveKey, trialWriteSave)) return false;
+        }
+        return true;
+      } catch {
+        return trialSaveFailed();
+      } finally {
+        trialFlushInFlight = null;
+      }
+    });
+  }
+  return trialFlushInFlight;
+}
+function trialEquip(itemId, slot) {
+  if (itemId !== null) {
+    if (!trialUnlocked(itemId)) return false;
+    slot = trialItemById.get(itemId).slot;
+  } else if (!trialSlots.includes(slot)) return false;
+  if (trialLoadout[slot] !== itemId) {
+    trialLoadout[slot] = itemId;
+    if (!trialSandbox) trialEquipPending.add(slot);
+  }
+  trialFlush();
+  return true;
+}
+function trialReset() {
+  trialRun = {
+    earned: new Map(), unlocked: new Set(),
+    notices: [], visited: new Set(), stops: new Set(), streak: 0,
+  };
+}
+function trialAward(id, n = 1) {
+  const trial = trialById.get(id);
+  if (!trial || sim.site !== combatSites[trial.site] || !trialCount(n)) return;
+  const oldRank = trialRank(id);
+  const progress = trialProgress(id);
+  const next = id === 'endurance' ? Math.max(progress, n) : trialSum(progress, n);
+  const betterStreak = id === 'precision' && trialRun.streak > trialStreakBest;
+  const batch = !trialSandbox && (next !== progress || betterStreak) ? trialPendingForRun() : null;
+  if (next !== progress) {
+    trialProgressById[id] = next;
+    trialRun.earned.set(id, trialSum(trialRun.earned.get(id) ?? 0, next - progress));
+    if (batch) batch.awards.set(id, id === 'endurance' ? next : trialSum(batch.awards.get(id) ?? 0, n));
+  }
+  if (betterStreak) {
+    trialStreakBest = trialRun.streak;
+    if (batch) batch.bestStreak = trialStreakBest;
+  }
+  const rank = trialRank(id);
+  if (rank > oldRank && trialPending.length <= 1) {
+    const rewards = [];
+    trialCollectRanks(rewards, trial, oldRank, rank);
+    if (rank === 3) {
+      const mastery = trialMasteries.find(item => item.site === trial.site);
+      if (trialUnlocked(mastery.id)) rewards.push(mastery);
+    }
+    trialCreditUnlocks(trialRun, rewards);
+  }
+  if (rank > oldRank || typeof navigator !== 'undefined') trialFlush();
+}
+trialLoad();
+trialReset();
+
 function resetCombat(site = 'range') {
   sim.site = Object.hasOwn(combatSites, site) ? combatSites[site] : combatSites.range;
   for (const graph of canyonGraphs.values()) graph.flows.delete(sim.p);
@@ -5246,6 +6665,7 @@ function resetCombat(site = 'range') {
     bossFiles: new Set(), bossDefeats: 0, boardVictory: false, boardBonus: 0, eliteReady: 0,
     offerEntropy: 0, nextSalvage: 0, nextHeat: 0, nextDischarge: 0, droneShot: 0 });
   combatDraftBosses();
+  trialReset();
   combatStartWave(0);
   Object.assign(combatTrail, { x: sim.p.x, z: sim.p.z, toNext: 0, footprints: 0 });
 }
@@ -5325,9 +6745,116 @@ function combatDeployment(wave) {
   return { total, remaining: total, available: 0, defeated: 0, elapsed: 0, clear: 0 };
 }
 
+const trialZones = {
+  center: 4.5,
+  survey: [
+    { x: -42, z: 0, r: 4, name: '01 West Basin' },
+    { x: -36, z: -20, r: 3, name: '02 Northwest Pocket' },
+    { x: -45, z: 30, r: 4, name: '03 Southwest Wash' },
+    { x: 0, z: 0, r: 4.5, name: '04 Central Basin' },
+    { x: -11, z: -29, r: 4, name: '05 North Basin' },
+    { x: 48, z: -21, r: 4, name: '06 East Basin' },
+    { x: 47, z: 27, r: 4, name: '07 Southeast Basin' },
+  ],
+  choke: [
+    { x: -32.5, z: -7.5, r: 3, name: '01 West Cut' },
+    { x: -26.5, z: 15, r: 3, name: '02 South Cut' },
+    { x: 9.5, z: -14, r: 3.5, name: '03 North Cut' },
+    { x: 25.5, z: 1, r: 3.5, name: '04 East Cut' },
+    { x: 40, z: -10.5, r: 3, name: '05 Far East Cut' },
+  ],
+};
+
+const trialInCenter = ({ x, z }) => x * x + z * z <= trialZones.center ** 2;
+const trialInCircle = (p, { x, z, r }) => combatDist2(p.x, p.z, x, z) <= r ** 2;
+
+function trialTrackPosition(p, quiet = false) {
+  if (sim.site === combatSites.range && !quiet && !trialInCenter(p)) trialRun.centered = false;
+  if (sim.site !== combatSites.narrows || trialRun.visited.size === trialZones.survey.length) return;
+  for (const [index, zone] of trialZones.survey.entries()) {
+    if (trialInCircle(p, zone)) trialRun.visited.add(index);
+  }
+  if (trialRun.visited.size === trialZones.survey.length) trialAward('survey');
+}
+
+function trialUseStop(stop) {
+  if (trialRun.stops.size === flatsLandmarks.length) return;
+  trialRun.stops.add(flatsLandmarks.indexOf(stop));
+  if (trialRun.stops.size === flatsLandmarks.length) trialAward('circuit');
+}
+
+function trialHullLoss() {
+  if (sim.site !== combatSites.range) return;
+  for (const e of sim.enemies) {
+    if (!e.bossId || e.hp <= 0) continue;
+    e.trialHullLost = true;
+    trialRun.streak = 0;
+  }
+}
+
+function trialBossDefeat(e) {
+  if (sim.site !== combatSites.range) return;
+  if (e.trialHullLost) trialRun.streak = 0;
+  else {
+    trialRun.streak++;
+    trialAward('precision');
+  }
+}
+
+function trialDefeat(e) {
+  if (sim.site === combatSites.flats && e.cooledUntil > sim.time) trialAward('cold');
+  if (sim.site === combatSites.narrows && trialZones.choke.some(zone => trialInCircle(e, zone))) trialAward('choke');
+}
+
+function trialWarningOccluded(strike) {
+  const { p } = sim;
+  if (strike.ride) return canyonHit(strike.owner.x, strike.owner.z, p.x, p.z) < 1;
+  return canyonHit(strike.losX ?? strike.x, strike.losZ ?? strike.z, p.x, p.z) < 1;
+}
+
+function trialWarn(strike) {
+  if (sim.site !== combatSites.narrows || !strike.owner?.bossId) return;
+  const direct = strike.shape === 'strip' || strike.shape === 'sweep' || strike.losX != null ||
+    strike.kind === 'shear' || strike.kind === 'collector' || strike.kind === 'flywheel';
+  if (!direct) return;
+  strike.trialWarning = { exposed: !trialWarningOccluded(strike), attack: { pending: 1 } };
+}
+
+function trialGroupWarnings(first) {
+  const attack = { pending: 0 };
+  for (let i = first; i < sim.strikes.length; i++) {
+    const warning = sim.strikes[i].trialWarning;
+    if (!warning) continue;
+    warning.attack = attack;
+    attack.pending++;
+  }
+}
+
+function trialWarningContact(strike) {
+  const warning = strike.trialWarning;
+  if (warning && warning.occluded === undefined) {
+    // Cover must block the first contact, not a later frame of the same attack.
+    warning.occluded = warning.exposed && trialWarningOccluded(strike);
+  }
+}
+
+function trialResolveWarning(strike, resolved) {
+  const warning = strike.trialWarning;
+  if (!warning) return;
+  const { attack } = warning;
+  strike.trialWarning = null;
+  attack.failed ||= !resolved || strike.hit;
+  attack.occluded ||= resolved && warning.occluded;
+  if (--attack.pending === 0 && !attack.failed && attack.occluded) trialAward('evade');
+}
+
 function combatStartWave(wave) {
   Object.assign(combat, { wave, tuning: combatWaveTuning(wave), deployment: combatDeployment(wave),
     spawn: .15, event: null, bossEntered: false, bossEntries: 0, bossAttackAt: sim.time });
+  trialRun.centered = trialInCenter(sim.p);
+  trialRun.dashed = false;
+  // The title screen initializes wave 1 without actually deploying.
+  if (wave > 0) trialAward('endurance', wave + 1);
 }
 
 function combatBossShuffle(list, seed) {
@@ -5721,7 +7248,10 @@ function combatEnterBoss(profile, view, threat) {
 function combatCancelHostile(owner) {
   for (let i = sim.strikes.length - 1; i >= 0; i--) {
     const strike = sim.strikes[i];
-    if (strike.owner === owner || strike.source === owner || strike.target === owner) sim.strikes.splice(i, 1);
+    if (strike.owner === owner || strike.source === owner || strike.target === owner) {
+      trialResolveWarning(strike, false);
+      sim.strikes.splice(i, 1);
+    }
   }
 }
 
@@ -5808,6 +7338,7 @@ function combatDamage(e, damage, arc = false, continuous = false) {
   if (e.bossId === 'board') combatBoardPhase(e);
   if (e.hp > 0) return false;
   if (!combatDefeatCredit(e)) return true;
+  trialDefeat(e);
   // Attribute the lethal hit before a later shot or death effect changes the wells.
   if (sim.zones.some(zone => zone.kind === 'gravity' && zone.life > 0 &&
     combatDist2(e.x, e.z, zone.x, zone.z) < zone.r ** 2)) observations.gravity++;
@@ -5977,6 +7508,7 @@ function combatStepMast() {
     !e.burrowed && !(e.kind === 'mite' && sim.time < e.bornAt + combatBirthTime), true);
   if (!targets.length) return;
   state.mastReady = sim.time + 2;
+  trialUseStop(flatsMast);
   for (const { e } of targets) {
     if (e.hp <= 0) continue;
     fx('arc', x, z, .36, e.x, e.z);
@@ -5999,6 +7531,7 @@ function combatStepChiller() {
   }
   if (!fired) return;
   state.chillerReady = sim.time + 3;
+  trialUseStop(flatsChiller);
   fx('relay', cx, cz, radius);
   sound(295, .2, 'triangle', 155, .085);
 }
@@ -6035,6 +7568,7 @@ function combatPadSpeed(mx, mz, dt, dashing) {
   if (walking && pad && sim.pad !== pad && mx * pad[2] + mz * pad[3] >= .65 * Math.hypot(mx, mz)) {
     sim.boost = flatsPad.duration;
     sim.boostPad = pad;
+    trialAward('pads');
     fx('relay', p.x, p.z, 1.55);
     sound(340, .18, 'triangle', 710, .11);
   }
@@ -6117,7 +7651,9 @@ function combatDashDrums(startX, startZ, endX, endZ) {
   for (const rack of flatsDrumRacks) {
     if (spent[rack.rackIndex] || !combatCrossesStructure(startX, startZ, endX, endZ, rack)) continue;
     spent[rack.rackIndex] = true;
-    combatBlastAt(rack.cx, rack.cz, rack.radius, 12);
+    trialUseStop(rack);
+    const kills = combatBlastAt(rack.cx, rack.cz, rack.radius, 12);
+    if (kills) trialAward('drums', kills);
     fx('unstable', rack.cx, rack.cz, rack.radius);
     sound(115, .32, 'triangle', 38, .19);
   }
@@ -6136,6 +7672,7 @@ function combatEnterGantry(startX, startZ, p) {
     if (!combatEntersStructure(startX, startZ, p, gantry)) continue;
     state.shieldUntil = sim.time + 5;
     state.gantryReady = sim.time + 15;
+    trialUseStop(gantry);
     fx('relay', gantry.cx, gantry.cz, 2.45);
     sound(370, .19, 'triangle', 740, .09);
     return;
@@ -6148,6 +7685,7 @@ function combatEnterRecharge(startX, startZ, p) {
       !combatEntersStructure(startX, startZ, p, flatsRecharge)) return;
   p.dashCD = 0;
   state.rechargeReady = sim.time + 15;
+  trialUseStop(flatsRecharge);
   fx('relay', flatsRecharge.cx, flatsRecharge.cz, 2.2);
   sound(450, .19, 'triangle', 900, .085);
 }
@@ -6156,12 +7694,14 @@ function combatMovePlayer(dt, quiet = false) {
   const p = sim.p;
   const frameTime = dt;
   const startX = p.x, startZ = p.z;
+  trialTrackPosition(p, quiet);
   const mx = Number(isHeld('right')) - Number(isHeld('left'));
   const mz = Number(isHeld('down')) - Number(isHeld('up'));
   p.inv = Math.max(0, p.inv - dt);
   p.dashCD = p.dashCD - dt > 1e-8 ? p.dashCD - dt : 0;
   if (mx || mz) p.angle = Math.atan2(mx, mz);
   if (!quiet && wasPressed('action') && p.dashCD === 0) {
+    trialRun.dashed = true;
     sim.boost = 0;
     p.dashCD = combatModStats('afterburn')?.cooldown ?? 3;
     if (activeProtocol === 'flywheel') p.dashCD = Math.min(p.dashCD, 2);
@@ -6252,6 +7792,7 @@ function combatMovePlayer(dt, quiet = false) {
     else { p.x = dashEndX = startX; p.z = dashEndZ = startZ; }
   }
   if (checkDrums) combatDashDrums(startX, startZ, dashEndX, dashEndZ);
+  trialTrackPosition(p, quiet);
   p.vx = (p.x - startX) / frameTime;
   p.vz = (p.z - startZ) / frameTime;
   if (!quiet && sim.landmarks) {
@@ -6470,13 +8011,15 @@ function combatScheduleStrike(kind, x, z, delay, r, damage, extra = {}) {
   return strike;
 }
 
-function combatBlastAt(x, z, r, damage, mark = false, pull = false) {
+function combatBlastAt(x, z, r, damage, mark = false, pull = false, indirect = false) {
   let kills = 0;
   for (const e of sim.enemies) {
     if (e.hp <= 0 || combatDist2(x, z, e.x, e.z) > r ** 2) continue;
     if (pull) combatPull(e, x, z, .68);
     if (mark) combatMark(e, usesCryo(), 1.35);
-    if (combatDamage(e, damage) && combatDefeatCredit(e)) kills++;
+    if (!combatDamage(e, damage) || !combatDefeatCredit(e)) continue;
+    kills++;
+    if (indirect && !combatHasShot(sim.p.x, sim.p.z, e.x, e.z)) trialAward('indirect');
   }
   return kills;
 }
@@ -7084,6 +8627,7 @@ function combatArtillery(wave, target, source) {
 
 function combatHostileTell(kind, x, z, r, delay, owner = null, geometry = {}) {
   const strike = { kind, x, z, r, start: sim.time, at: sim.time + delay, owner, hostile: true, ...geometry };
+  trialWarn(strike);
   sim.strikes.push(strike);
   return strike;
 }
@@ -7514,10 +9058,12 @@ function combatBoardFollowup(e) {
 
 function combatBossTell(e) {
   const tier = e.bossProfile.tier, t = combatBossTools(e);
+  const firstWarning = sim.strikes.length;
   if (tier === 1) combatBossTierOne(e, t);
   else if (tier === 2) combatBossTierTwo(e, t);
   else if (tier === 3) combatBossTierThree(e, t);
   else combatBossBoard(e, t);
+  if (sim.site === combatSites.narrows) trialGroupWarnings(firstWarning);
   const revised = e.hp <= e.maxHP * .48;
   const period = tier === 1 ? 6.25 : tier === 2 ? 3.25 : tier === 3 ? (revised ? 3.05 : 3.65)
     : [0, 4.3, 3.95, 3.6, 3.35, 2.65][e.bossPhase];
@@ -7807,6 +9353,7 @@ function combatMoveEnemies(dt, wave, view) {
     if (hitRock && e.phase === 'charge') {
       e.phase = 'rest';
       e.timer = .4;
+      if (e.kind === 'charger' && speed > 0) trialAward('crash');
     }
     e.vx = dt > 0 ? (e.x - x) / dt : 0;
     e.vz = dt > 0 ? (e.z - z) / dt : 0;
@@ -7903,6 +9450,7 @@ function combatInfect(source) {
 function combatChainKills(kills) {
   sim.chains += kills;
   observations.demolition = sim.chains;
+  if (kills) trialAward('chain', kills);
 }
 
 function combatProtocolDefeat(source) {
@@ -7994,14 +9542,19 @@ function combatStepBossHazard(strike, dt) {
     owner.vx = (owner.x - ox) / dt;
     owner.vz = (owner.z - oz) / dt;
     owner.angle = Math.atan2(Math.cos(angle), Math.sin(angle));
-    if (stopped) return true;
+    if (stopped) {
+      trialResolveWarning(strike, false);
+      return true;
+    }
   }
   let inside;
   if (shape === 'strip') {
     const local = combatHazardLocal(strike, p);
     inside = Math.abs(local.along) <= strike.length && Math.abs(local.across) <= r;
     if (rideAlong !== null) {
-      inside &&= Math.abs(local.along - rideAlong) <= 1.15 && canyonHit(owner.x, owner.z, p.x, p.z) === 1;
+      inside &&= Math.abs(local.along - rideAlong) <= 1.15;
+      if (inside && strike.trialWarning) trialWarningContact(strike);
+      inside &&= canyonHit(owner.x, owner.z, p.x, p.z) === 1;
     } else {
       inside &&= canyonHit(strike.losX ?? x, strike.losZ ?? z, p.x, p.z) === 1;
     }
@@ -8010,8 +9563,9 @@ function combatStepBossHazard(strike, dt) {
     for (let i = 0; i < strike.arms; i++) {
       pose.angle = angle + i * 2 * Math.PI / strike.arms;
       const local = combatHazardLocal(pose, p);
-      if (local.along >= .8 && local.along <= strike.length && Math.abs(local.across) <= r &&
-          canyonHit(x, z, p.x, p.z) === 1 &&
+      const overlaps = local.along >= .8 && local.along <= strike.length && Math.abs(local.across) <= r;
+      if (overlaps && strike.trialWarning) trialWarningContact(strike);
+      if (overlaps && canyonHit(x, z, p.x, p.z) === 1 &&
           local.along <= strike.length * canyonHit(x, z,
             x + Math.cos(pose.angle) * strike.length, z + Math.sin(pose.angle) * strike.length)) {
         inside = true;
@@ -8044,8 +9598,15 @@ function combatStepBossHazard(strike, dt) {
 function combatStepHostile(strike, dt) {
   const { p } = sim;
   const { owner, kind, x, z, r, at } = strike;
-  if (owner?.hp <= 0 || strike.source?.hp <= 0 || strike.target?.hp <= 0) return true;
+  if (owner?.hp <= 0 || strike.source?.hp <= 0 || strike.target?.hp <= 0) {
+    trialResolveWarning(strike, false);
+    return true;
+  }
   if (strike.spent) return sim.time >= at + .16;
+  // Stationary warnings resolve at release. Moving attacks sample at their
+  // first overlap with the rig, before rock clips the hit.
+  if (strike.trialWarning && sim.time >= at && !strike.ride &&
+      strike.shape !== 'sweep' && kind !== 'flywheel') trialWarningContact(strike);
   if (strike.shape) return combatStepBossHazard(strike, dt);
   if (kind === 'collector' && sim.time >= strike.pullAt && sim.time < at) {
     const tail = combatBossEnd(strike, -strike.length * .94);
@@ -8070,16 +9631,20 @@ function combatStepHostile(strike, dt) {
   if (kind === 'flywheel') {
     const radius = Math.sqrt(d2), front = combatRingFront(strike, sim.time);
     const { along, across } = combatHazardLocal(strike, p);
-    if (p.inv === 0 && !strike.hit && radius >= Math.max(combatRingInner, front - combatRingWidth)
-        && radius <= Math.min(r, front) && Math.abs(Math.atan2(across, along)) > strike.gap &&
-        canyonHit(x, z, p.x, p.z) === 1) {
+    const overlaps = radius >= Math.max(combatRingInner, front - combatRingWidth) &&
+      radius <= Math.min(r, front) && Math.abs(Math.atan2(across, along)) > strike.gap;
+    if (overlaps && strike.trialWarning) trialWarningContact(strike);
+    if (p.inv === 0 && !strike.hit && overlaps && canyonHit(x, z, p.x, p.z) === 1) {
       strike.hit = true;
       combatImpact(p);
     }
     return sim.time >= at + strike.travel;
   }
   const inside = kind === 'shear' || kind === 'collector' ? combatHazardContains(strike, p) : d2 <= r ** 2;
-  if (p.inv === 0 && inside && canyonHit(x, z, p.x, p.z) === 1) combatImpact(p);
+  if (p.inv === 0 && inside && canyonHit(x, z, p.x, p.z) === 1) {
+    if (strike.trialWarning) strike.hit = true;
+    combatImpact(p);
+  }
   if (kind === 'elite-shock') fx('shock-release', x, z, 0, owner?.angle);
   if (kind === 'elite-vent') fx('vent-release', x, z, 0, owner?.angle);
   if (kind === 'elite-burst') fx('burst-release', x, z, 0);
@@ -8094,6 +9659,7 @@ function combatStepOrdnance(dt = 1 / 120) {
     const strike = sim.strikes[i];
     if (strike.hostile) {
       const spent = combatStepHostile(strike, dt);
+      if (spent || strike.spent) trialResolveWarning(strike, true);
       // An absorbed collision can defeat the owner and unlink its attacks.
       if (sim.strikes[i] !== strike) continue;
       if (spent) sim.strikes.splice(i, 1);
@@ -8130,7 +9696,8 @@ function combatStepOrdnance(dt = 1 / 120) {
       continue;
     }
     const marks = kind === 'unstable' || kind === 'aftershock' || kind === 'rebound';
-    const kills = combatBlastAt(x, z, r, damage, marks, strike.pull);
+    const indirect = sim.site === combatSites.narrows && (kind === 'mortar' || kind === 'orbital');
+    const kills = combatBlastAt(x, z, r, damage, marks, strike.pull, indirect);
     if (kind === 'rebound' || kind === 'second-notice') combatChainKills(kills);
     if (strike.echoAgain) combatScheduleStrike(kind, x, z, .26, r, damage, { pull: strike.pull });
     if (kind === 'unstable') {
@@ -8209,6 +9776,7 @@ function combatDeaths() {
       deaths++;
       fx('burst', e.x, e.z, e.charger ? 1.24 : 0.77);
       if (e.bossId) {
+        trialBossDefeat(e);
         combat.bossFiles.add(e.bossId);
         if (e.bossId === 'board') {
           combat.boardVictory = true;
@@ -8317,6 +9885,7 @@ function combatBreed() {
 function combatImpact(p) {
   if (sim.landmarks?.shieldUntil > sim.time) {
     sim.landmarks.shieldUntil = 0;
+    trialAward('shield');
     p.inv = .45;
     fx('relay', p.x, p.z, 2.45);
     sound(530, .16, 'triangle', 245, .09);
@@ -8355,6 +9924,7 @@ function combatImpact(p) {
   }
   const cooler = combatModStats('intercooler');
   p.hp--;
+  trialHullLoss();
   p.inv = cooler?.inv ?? 1.1;
   if (activeProtocol === 'kinetic') {
     fx('rebate', p.x, p.z, 3.2);
@@ -8422,6 +9992,9 @@ function combatCheckClear() {
   experiments.dashStart = sim.lock = null;
   combat.dash = shake = 0;
   ledger.clear = combatClearPause;
+  if (trialRun.centered) trialAward('stand');
+  if (!trialRun.dashed) trialAward('minimal');
+  trialFlush();
 }
 
 function combatStepClear(dt) {
@@ -8442,6 +10015,7 @@ function stepCombat(dt) {
   if (combat.done || fieldOffer || dt <= 0) return;
   sim.time += dt;
   const ledger = combat.deployment;
+  if (combat.wave === 0 && ledger.elapsed === 0) trialAward('endurance', 1);
   ledger.elapsed += dt;
   if (ledger.clear > 0) {
     combatStepClear(dt);
@@ -8497,7 +10071,10 @@ function stepCombat(dt) {
   if (fieldMods.length || experiments.decoys.length) combatExperimentStep();
   if (experiments.wires.length) combatStepWires();
   combatMoveEnemies(dt, wave, view);
-  if (sim.strikes.length || sim.mines.length || sim.eliteBursts.length) combatStepOrdnance(dt);
+  if (sim.strikes.length || sim.mines.length || sim.eliteBursts.length) {
+    combatStepOrdnance(dt);
+    trialTrackPosition(sim.p);
+  }
   if (activeProtocol === 'thermal') combatSpreadMark();
   combatDeaths();
   combatBreed();
@@ -8708,6 +10285,32 @@ const frameHeld = new Set();
 const labModalHeld = new Set();
 let labModalRequest = null;
 let openLabModal = null;
+const garage = $('garage');
+const garageSlots = { finish: 'Finish', armor: 'Armor', equipment: 'Equipment', dash: 'Dash FX', destruction: 'Destruction FX' };
+const garageRanks = ['', 'Bronze', 'Silver', 'Gold', 'Mastery'];
+const garageUnits = {
+  precision: ['flawless boss', 'flawless bosses'],
+  stand: ['wave held in the center', 'waves held in the center'],
+  minimal: ['wave without dashing', 'waves without dashing'],
+  chain: ['chain reaction kill', 'chain reaction kills'],
+  drums: ['drum kill', 'drum kills'],
+  circuit: ['complete circuit', 'complete circuits'],
+  pads: ['pad activation', 'pad activations'],
+  shield: ['gantry block', 'gantry blocks'],
+  cold: ['kill under chiller slow', 'kills under chiller slow'],
+  crash: ['Charger crash', 'Charger crashes'],
+  indirect: ['indirect kill through cover', 'indirect kills through cover'],
+  choke: ['passage kill', 'passage kills'],
+  evade: ['direct boss warning evaded', 'direct boss warnings evaded'],
+  survey: ['complete survey', 'complete surveys'],
+};
+let garageSlot = 'all';
+let garageSite = 'range';
+let garageItem = null;
+let garagePreviewLoadout = null;
+let garageSpin = 0;
+let garageAutoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+let trialNoticeRun, trialNotice = '', trialNoticeLeft = 0;
 let benchSource = null;
 let benchOriginal = null;
 let benchPending = null;
@@ -9084,6 +10687,7 @@ function showLabDialog(request) {
     labModalHeld.add(code);
   }
   if (dialog === bench) paintBench();
+  else if (dialog === garage) paintGarage(from);
   else {
     if (!FIXED_SEED) syncDisciplines();
     paintLabResearchSummaries();
@@ -9095,8 +10699,13 @@ function showLabDialog(request) {
   // Keep the screen visible behind the modal without advertising an active title.
   request.trigger.closest('.screen').classList.replace('show', 'lab-modal-backdrop');
   dialog.showModal();
-  dialog.querySelector('.bench-work, .research-work').scrollTop = 0;
-  if (dialog !== bench) {
+  if (dialog === garage) {
+    $('garage-fitting').scrollTop = $('garage-item-readout').scrollTop = 0;
+    scrollToGarageItem();
+  } else {
+    dialog.querySelector('.bench-work, .research-work').scrollTop = 0;
+  }
+  if (dialog === $('research-dept')) {
     $('research-file-detail').scrollTop = 0;
     const selected = researchLedger.querySelector('[aria-pressed="true"]');
     if (selected) researchLedger.scrollTop = Math.max(0, selected.offsetTop - 24);
@@ -9109,7 +10718,9 @@ function closeLabDialog() {
   trigger.closest('.screen').classList.replace('lab-modal-backdrop', 'show');
   dialog.close();
   openLabModal = null;
-  trigger.focus({ preventScroll: true });
+  // Retry is the next action in a debrief; restoring focus there keeps Enter
+  // from reopening the Garage. On the title, return to the original trigger.
+  (dialog === garage && isDebrief() ? $('retry') : trigger).focus({ preventScroll: true });
 }
 
 function paintBench() {
@@ -9128,16 +10739,20 @@ function bindLabDialogs() {
   const engineer = $('engineer');
   const labResearch = $('research-button');
   const debriefResearch = $('debrief-research-button');
+  const openGarage = $('garage-open');
+  const debriefGarage = $('debrief-garage-open');
   const researchDept = $('research-dept');
   const hotkeys = {
-    title: { KeyE: engineer, KeyB: labResearch },
-    over: { KeyB: debriefResearch },
-    won: { KeyB: debriefResearch },
+    title: { KeyE: engineer, KeyB: labResearch, KeyG: openGarage },
+    over: { KeyB: debriefResearch, KeyG: debriefGarage },
+    won: { KeyB: debriefResearch, KeyG: debriefGarage },
   };
   for (const [trigger, dialog, dismiss] of [
     [engineer, bench, $('bench-close')],
     [labResearch, researchDept, $('research-close')],
     [debriefResearch, researchDept],
+    [openGarage, garage, $('garage-close')],
+    [debriefGarage, garage],
   ]) {
     trigger.addEventListener('click', () => {
       if (Object.values(hotkeys[state] ?? {}).includes(trigger)) requestLabDialog(dialog, trigger);
@@ -9199,6 +10814,345 @@ function bindLabDialogs() {
     frameHeld.clear();
     labModalHeld.clear();
   });
+}
+
+function garageGoal(trial, rank) {
+  const goal = trial.goals[rank - 1];
+  if (trial.id === 'precision' && rank === 3) return `${goal} consecutive flawless bosses in one deployment`;
+  if (trial.id === 'precision' && rank === 2) return `${goal} flawless bosses, or earn Gold first`;
+  if (trial.id === 'endurance') return `Reach Wave ${goal}`;
+  return `${formatScore(goal)} ${garageUnits[trial.id][Number(goal !== 1)]}`;
+}
+
+function garageProgress(trial) {
+  const count = trialProgress(trial.id);
+  if (trial.id === 'precision') {
+    return `${formatScore(count)} flawless ${count === 1 ? 'boss' : 'bosses'} · best streak ${formatScore(trialBestStreak())} / ${trial.goals[2]}`;
+  }
+  if (trial.id === 'endurance') return count ? `Best: reached Wave ${formatScore(count)}` : 'No wave recorded';
+  return `${formatScore(count)} ${garageUnits[trial.id][Number(count !== 1)]} logged`;
+}
+
+function garageFieldTrials(site) {
+  return trialCatalog.filter(trial => trial.site === site);
+}
+
+function garageGoldCount(site, rank = trialRank) {
+  return garageFieldTrials(site).filter(trial => rank(trial.id) === 3).length;
+}
+
+function garageControl(text, className = '') {
+  const button = fieldText('button', text, className);
+  button.type = 'button';
+  return button;
+}
+
+function updateGarageItemButtons() {
+  const items = new Map(trialItems().map(item => [item.id, item]));
+  for (const button of $('garage-list').querySelectorAll('[data-item]')) {
+    const item = items.get(button.dataset.item);
+    const status = item.id === trialLoadout[item.slot] ? 'Equipped'
+      : trialUnlocked(item.id) ? 'Unlocked' : 'Locked';
+    button.dataset.state = status.toLowerCase();
+    button.setAttribute('aria-pressed', String(item.id === garageItem.id));
+    button.setAttribute('aria-label', `${item.name}: ${garageRanks[item.rank]}, ${status.toLowerCase()}`);
+    button.lastElementChild.textContent = status;
+  }
+}
+
+function updateGarageDetailCue() {
+  const detail = $('garage-item-readout');
+  const cue = $('garage-detail-cue');
+  // Count the cue's own space back in, so showing it can't create the need for it.
+  const reserve = cue.hidden ? 0 : cue.offsetHeight + parseFloat(getComputedStyle(cue.parentElement).rowGap);
+  const shouldCue = detail.clientHeight > 0 && detail.scrollHeight - detail.clientHeight > reserve + 1;
+  cue.hidden = !shouldCue;
+  detail.tabIndex = shouldCue ? 0 : -1;
+}
+
+function paintGarageInspect() {
+  const { id, name, rank, site, slot, trialId } = garageItem;
+  const trial = trialCatalog.find(entry => entry.id === trialId);
+  const active = trialItems().find(item => item.id === trialLoadout[slot]);
+  const equipped = active?.id === id;
+  const unlocked = trialUnlocked(id);
+  garagePreviewLoadout = { ...trialLoadout, [slot]: id };
+  readout('garage-item-name', name);
+  readout('garage-item-meta', `${garageRanks[rank]} · ${garageSlots[slot]} · ${equipped ? 'Equipped' : unlocked ? 'Unlocked' : 'Locked'}`);
+  readout('garage-preview-label', `Preview · ${name} / ${garageRanks[rank]}`);
+  readout('garage-item-condition', trial
+    ? `${trial.name}: ${garageGoal(trial, rank)}. ${garageProgress(trial)}.`
+    : `Earn all five Golds at ${combatSites[site].name}. ${garageGoldCount(site)} / 5 Golds earned.`);
+  readout('garage-item-equipped', `Installed ${garageSlots[slot].toLowerCase()}: ${active
+    ? `${active.name} (${garageRanks[active.rank]})` : 'Stock'}`);
+  $('garage-equip').disabled = !unlocked || equipped;
+  readout('garage-equip', equipped ? 'Equipped' : unlocked ? 'Equip' : 'Locked');
+  $('garage-stock').disabled = !active;
+  readout('garage-save-error', trialSaveError);
+  $('garage-item-readout').scrollTop = 0;
+  updateGarageDetailCue();
+}
+
+function paintGarageRack(preferLocal = false) {
+  const items = trialItems();
+  const shown = items.filter(item => garageSlot === 'all' || item.slot === garageSlot);
+  if (!garageItem || !shown.some(item => item.id === garageItem.id)) {
+    garageItem = shown.find(item => item.id === trialLoadout[item.slot])
+      ?? (preferLocal ? shown.find(item => item.site === garageSite) : null) ?? shown[0];
+  }
+  const batches = new Map();
+  for (const item of shown) {
+    const key = item.trialId ?? item.id;
+    if (!batches.has(key)) batches.set(key, []);
+    batches.get(key).push(item);
+  }
+  const groups = [...batches.values()].map(items => {
+    const { name, slot, site } = items[0];
+    const group = fieldText('section', '', 'garage-batch');
+    const head = document.createElement('header');
+    head.append(fieldText('h4', name), fieldText('span', `${combatSites[site].name} · ${garageSlots[slot]}`));
+    const variants = fieldText('div', '', 'garage-variants');
+    for (const item of items) {
+      const button = garageControl(garageRanks[item.rank], 'garage-variant');
+      button.dataset.item = item.id;
+      button.append(fieldText('small', ''));
+      button.addEventListener('click', event => {
+        garageItem = item;
+        updateGarageItemButtons();
+        paintGarageInspect();
+        const fitting = $('garage-fitting');
+        const scrollTogether = getComputedStyle(fitting).overflowY === 'auto';
+        if (event.detail === 0 || scrollTogether) $('garage-item-name').focus({ preventScroll: true });
+        if (scrollTogether) fitting.scrollTop = 0;
+      });
+      variants.append(button);
+    }
+    group.append(head, variants);
+    return group;
+  });
+  $('garage-list').replaceChildren(...groups);
+  $('garage-list').scrollTop = 0;
+  readout('garage-item-count', `${shown.length} ${shown.length === 1 ? 'reward' : 'rewards'}`);
+  for (const button of $('garage-filters').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.slot === garageSlot));
+  }
+  updateGarageItemButtons();
+  paintGarageInspect();
+}
+
+function scrollToGarageItem() {
+  const list = $('garage-list');
+  const button = list.querySelector('[aria-pressed="true"]');
+  if (!button || list.scrollHeight <= list.clientHeight) return;
+  const groupTop = button.closest('.garage-batch').getBoundingClientRect().top;
+  list.scrollTop += groupTop - list.getBoundingClientRect().top;
+}
+
+function paintGarageTrials() {
+  for (const button of $('garage-sites').querySelectorAll('button')) {
+    button.setAttribute('aria-pressed', String(button.dataset.site === garageSite));
+  }
+  const entries = garageFieldTrials(garageSite);
+  const reward = trialItems().find(item => item.site === garageSite && item.rank === 4);
+  const mastery = fieldText('section', '', 'garage-mastery');
+  const copy = document.createElement('div');
+  copy.append(fieldText('h4', `${reward.name} · Mastery finish`),
+    fieldText('p', 'Earn Gold in all five trials at this field. '));
+  copy.lastElementChild.append(fieldText('strong', `${garageGoldCount(garageSite)} / 5 Golds`));
+  const preview = garageControl('Preview finish');
+  preview.addEventListener('click', () => {
+    garageSlot = 'finish';
+    garageItem = reward;
+    showGarageTab('fitting');
+    paintGarageRack();
+    scrollToGarageItem();
+    $('garage-item-name').focus({ preventScroll: true });
+  });
+  mastery.append(copy, preview);
+  const dispatches = entries.map(trial => {
+    const rank = trialRank(trial.id);
+    const dispatch = fieldText('article', '', 'garage-dispatch');
+    const overview = document.createElement('div');
+    overview.append(fieldText('h4', trial.name), fieldText('p', trial.description),
+      fieldText('span', rank ? `${garageRanks[rank]} earned` : 'No medal yet', 'label'),
+      fieldText('p', garageProgress(trial)));
+    const goals = fieldText('dl', '', 'garage-goals');
+    trial.goals.forEach((_, i) => {
+      const tier = i + 1;
+      const row = document.createElement('div');
+      row.dataset.earned = String(tier <= rank);
+      row.append(fieldText('dt', garageRanks[tier]), fieldText('dd', garageGoal(trial, tier)));
+      goals.append(row);
+    });
+    dispatch.append(overview, goals);
+    return dispatch;
+  });
+  $('garage-dispatches').replaceChildren(mastery, ...dispatches);
+  $('garage-dispatches').scrollTop = 0;
+}
+
+function showGarageTab(key) {
+  for (const tab of ['fitting', 'trials']) {
+    const selected = tab === key;
+    const button = $(`garage-${tab}-tab`);
+    button.tabIndex = selected ? 0 : -1;
+    button.setAttribute('aria-selected', String(selected));
+    $(`garage-${tab}`).hidden = !selected;
+  }
+}
+
+function paintGarage(from) {
+  garageSite = from === 'title' ? labSitePicker.value : Object.keys(combatSites).find(site => combatSites[site] === sim.site);
+  if (from !== 'title') garageItem = null;
+  showGarageTab('fitting');
+  paintGarageRack(true);
+  paintGarageTrials();
+  $('garage-auto-rotate').setAttribute('aria-pressed', String(garageAutoRotate));
+  readout('garage-note', FIXED_SEED
+    ? 'Seeded sandbox: starts with stock. Trial progress and fittings are not saved.'
+    : 'Trials track automatically and keep progress after destruction. Fittings are cosmetic.');
+}
+
+function bindGarage() {
+  new ResizeObserver(updateGarageDetailCue).observe($('garage-item-readout'));
+  for (const [slot, name] of [['all', 'All'], ...Object.entries(garageSlots)]) {
+    const button = garageControl(name);
+    button.dataset.slot = slot;
+    button.addEventListener('click', () => {
+      garageSlot = slot;
+      paintGarageRack(true);
+      scrollToGarageItem();
+    });
+    $('garage-filters').append(button);
+  }
+  for (const [site, field] of Object.entries(combatSites)) {
+    const button = garageControl(field.name);
+    button.dataset.site = site;
+    button.addEventListener('click', () => {
+      garageSite = site;
+      paintGarageTrials();
+    });
+    $('garage-sites').append(button);
+  }
+  for (const [tab, other] of [['fitting', 'trials'], ['trials', 'fitting']]) {
+    const button = $(`garage-${tab}-tab`);
+    button.addEventListener('click', () => showGarageTab(tab));
+    button.addEventListener('keydown', event => {
+      const target = { ArrowLeft: other, ArrowRight: other, Home: 'fitting', End: 'trials' }[event.code];
+      if (!target) return;
+      event.preventDefault();
+      showGarageTab(target);
+      $(`garage-${target}-tab`).focus();
+    });
+  }
+  const equip = $('garage-equip'), stock = $('garage-stock');
+  for (const [button, enable] of [[equip, true], [stock, false]]) {
+    button.addEventListener('click', () => {
+      const hadFocus = document.activeElement === button;
+      if (!trialEquip(enable ? garageItem.id : null, garageItem.slot)) return;
+      updateGarageItemButtons();
+      paintGarageInspect();
+      paintGarageTrials();
+      if (hadFocus && button.disabled) $('garage-item-name').focus({ preventScroll: true });
+    });
+  }
+  for (const [id, sign] of [['garage-turn-left', -1], ['garage-turn-right', 1]]) {
+    $(id).addEventListener('click', () => { garageSpin += sign * Math.PI / 8; });
+  }
+  const auto = $('garage-auto-rotate');
+  auto.addEventListener('click', () => {
+    garageAutoRotate = !garageAutoRotate;
+    auto.setAttribute('aria-pressed', String(garageAutoRotate));
+  });
+}
+
+function paintTrialNotice(dt) {
+  if (trialNoticeRun !== trialRun) {
+    trialNoticeRun = trialRun;
+    trialNotice = '';
+    trialNoticeLeft = 0;
+  }
+  if (state !== 'playing' || fieldOffer) {
+    readout('hud-trial-notice', '');
+    return;
+  }
+  trialNoticeLeft -= dt;
+  if (trialNoticeLeft <= 0) {
+    trialNotice = trialRun.notices.shift() ?? '';
+    if (trialNotice) trialNoticeLeft = 2.8;
+  }
+  readout('hud-trial-notice', trialNotice);
+}
+
+function trialBearing(x, z) {
+  const dx = x - sim.p.x, dz = z - sim.p.z;
+  if (Math.hypot(dx, dz) <= 2) return 'nearby';
+  const compass = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest'];
+  return compass[(Math.round(Math.atan2(dx, -dz) / (Math.PI / 4)) + 8) % 8];
+}
+
+function paintPausedTrialMap(stops, visited) {
+  const map = $('paused-trial-map'), list = $('paused-trial-zones');
+  map.hidden = !stops.length;
+  const marks = [], names = [];
+  const marker = (label, x, z, className = '') => {
+    const mark = fieldText('span', label, className);
+    mark.style.left = `${5 + 90 * (x + sim.site.halfX) / (2 * sim.site.halfX)}%`;
+    mark.style.top = `${5 + 90 * (z + sim.site.halfZ) / (2 * sim.site.halfZ)}%`;
+    return mark;
+  };
+  for (const [index, stop] of stops.entries()) {
+    const logged = visited.has(index), name = stop.name;
+    const mark = marker(name.split(' ')[0], stop.x, stop.z);
+    mark.dataset.visited = String(logged);
+    marks.push(mark);
+    const entry = fieldText('li', `${name} · ${logged ? 'logged' : trialBearing(stop.x, stop.z)}`);
+    entry.dataset.visited = String(logged);
+    names.push(entry);
+  }
+  if (marks.length) marks.push(marker('Rig', sim.p.x, sim.p.z, 'trial-rig-marker'));
+  map.replaceChildren(...marks);
+  list.replaceChildren(...names);
+}
+
+function paintPausedTrials() {
+  const site = sim.site;
+  let copy, stops = [], visited = trialRun.stops;
+  if (site === combatSites.flats) {
+    stops = flatsLandmarks;
+    copy = `Full Circuit: ${visited.size} / ${stops.length} stops credited. Use each numbered stop in one deployment. Map: north is up.`;
+  } else if (site === combatSites.narrows) {
+    stops = trialZones.survey;
+    visited = trialRun.visited;
+    copy = `Canyon Surveyor: ${visited.size} / ${stops.length} teal circles visited. Map: north is up. Chokepoint: ${garageProgress(trialCatalog.find(trial => trial.id === 'choke'))} in the dashed CUT zones.`;
+  } else {
+    const where = Math.hypot(sim.p.x, sim.p.z) <= trialZones.center ? 'inside' : 'outside';
+    copy = `Stand Your Ground: ${where} the HOLD circle. Stay inside for a full wave. Flawless boss streak this deployment: ${trialRun.streak}.`;
+  }
+  readout('paused-trial-status', copy);
+  paintPausedTrialMap(stops, visited);
+}
+
+function paintDebriefTrials() {
+  const site = Object.keys(combatSites).find(key => sim.site === combatSites[key]);
+  const earned = garageGoldCount(site);
+  const rows = garageFieldTrials(site).flatMap(trial => {
+    const count = trialRun.earned.get(trial.id) ?? 0;
+    const rank = trial.goals.findLastIndex((_, i) => trialRun.unlocked.has(`${trial.id}-${i + 1}`)) + 1;
+    if (!count && !rank) return [];
+    const row = document.createElement('li');
+    const detail = garageProgress(trial)
+      + (count && trial.id !== 'endurance' ? ` · +${formatScore(count)} this deployment` : '');
+    row.append(fieldText('strong', trial.name + (rank ? ` · ${garageRanks[rank]} unlocked` : '')),
+      fieldText('span', detail));
+    return [row];
+  });
+  const mastery = trialRun.unlocked.has(`${site}-master`)
+    ? `${trialItemById.get(`${site}-master`).name} mastery finish unlocked. `
+    : '';
+  readout('over-trial-status', `${mastery}${rows.length ? '' : 'No new trial progress. '}${earned} / 5 Golds at this field. ${FIXED_SEED
+    ? 'Sandbox only.' : 'Review conditions in Garage [G].'}`);
+  $('over-trial-list').replaceChildren(...rows);
 }
 
 function bindBench() {
@@ -9694,6 +11648,7 @@ function build() {
     button.addEventListener('click', () => shiftKit(Number(button.dataset.kitShift)));
   }
   bindLabDialogs();
+  bindGarage();
   bindBench();
   bindCatalog();
   bindResearchDept();
@@ -10028,8 +11983,19 @@ function draw(dt) {
   const hudVisible = state === 'playing' || state === 'paused';
   $('hud').hidden = !hudVisible;
   if (hudVisible) paintHud();
+  paintTrialNotice(dt);
+  if (debrief) {
+    readout('over-trial-save-error', trialSaveError);
+    $('over-trial-save-error').hidden = !trialSaveError;
+  }
+  if (garage.open) readout('garage-save-error', trialSaveError);
+  if (garage.open && !$('garage-fitting').hidden) {
+    if (garageAutoRotate) garageSpin = (garageSpin + dt * 0.58) % (2 * Math.PI);
+    drawGaragePreview($('garage-preview'), garagePreviewLoadout, dt, garageSpin);
+  }
   if (state === 'paused' && previousDrawState !== 'paused') {
     readout('paused-site', sim.site.name);
+    paintPausedTrials();
     paintFieldModRecord('paused-mods');
     const pending = FIXED_SEED ? null : researchRunProgress(disciplineProgress, researchFieldSample(), false);
     paintProtocolSummary('paused', activeProtocol, pending, true);
@@ -10077,6 +12043,7 @@ async function filePartsReceipt(won) {
 
 function finish(won) {
   if (state !== 'playing') return;
+  if (typeof trialFlush === 'function') trialFlush();
   if (!FIXED_SEED) {
     syncCascadeResearch();
     const previous = research;
@@ -10093,6 +12060,7 @@ function finish(won) {
   const tested = buildAt(selectedBuild);
   $('over-kit-name').textContent = tested.name;
   $('over-site').textContent = sim.site.name;
+  paintDebriefTrials();
   $('over-recipe').textContent = recipeText(tested);
   paintFieldModRecord('over-mods');
   $('result-kills').textContent = formatScore(score);
@@ -10186,6 +12154,10 @@ function frame() {
   camera.position.y -= shakeY;
 }
 
+window.addEventListener('pagehide', () => trialFlush());
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'hidden') trialFlush();
+});
 build();
 if (typeof resized === 'function') resized();
 reset();

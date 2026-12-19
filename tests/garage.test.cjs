@@ -1,0 +1,277 @@
+const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
+const { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs');
+const { join, resolve } = require('node:path');
+const test = require('node:test');
+const { pathToFileURL } = require('node:url');
+
+// Manual browser regression (requires Playwright and Chromium):
+// NODE_PATH=/path/to/node_modules node tests/garage.test.cjs --head
+// Use --worktree for the current index.html; set CHROMIUM_PATH if needed.
+const source = process.argv[2];
+const root = resolve(__dirname, '..');
+
+test('Garage preview, input, and career finishes in Chromium', {
+  skip: !['--head', '--worktree'].includes(source) && 'Run manually with --head or --worktree',
+}, async t => {
+  const run = mkdtempSync('/tmp/opencode/em-garage-');
+  const dirs = ['HOME', 'TMPDIR', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_RUNTIME_DIR'];
+  const originalEnv = Object.fromEntries([...dirs, 'DISPLAY', 'WAYLAND_DISPLAY'].map(key => [key, process.env[key]]));
+  let context;
+  try {
+    delete process.env.DISPLAY;
+    delete process.env.WAYLAND_DISPLAY;
+    for (const key of dirs) {
+      const dir = join(run, key);
+      mkdirSync(dir, { mode: 0o700 });
+      process.env[key] = dir;
+    }
+
+    const html = source === '--head'
+      ? execFileSync('git', ['show', 'HEAD:index.html'], { cwd: root, encoding: 'utf8' })
+      : readFileSync(join(root, 'index.html'), 'utf8');
+    const moduleEnd = /<\/script>(?=\s*<\/body>)/;
+    assert.match(html, moduleEnd);
+    const site = join(run, 'game');
+    mkdirSync(site);
+    const file = join(site, 'index.html');
+    // Keep the production input, award, and storage paths intact. Call the
+    // trial events directly rather than playing through unrelated encounters.
+    writeFileSync(file, html.replace(moduleEnd, `
+      renderer.setAnimationLoop(null);
+      _clock.getDelta = () => STEP;
+      window.garageTest = {
+        frame,
+        lose() { sim.p.hp = 0; frame(); },
+        award(id) { trialAward(id, 1); return trialFlush(); },
+        flushTrials() { return trialFlush(); },
+        finish() { return trialLoadout.finish; },
+      };
+    </script>`));
+    copyFileSync(join(root, '..', 'three.min.js'), join(run, 'three.min.js'));
+    const { chromium } = require('playwright');
+    context = await chromium.launchPersistentContext(join(run, 'profile'), {
+      executablePath: process.env.CHROMIUM_PATH || '/usr/sbin/chromium',
+      headless: true,
+      args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+      viewport: { width: 1280, height: 800 },
+      reducedMotion: 'reduce',
+    });
+
+    const page = await context.newPage();
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.stack ?? error.message));
+    page.setDefaultTimeout(10_000);
+    const gameUrl = pathToFileURL(file).href;
+    const seededUrl = `${gameUrl}?test=seeded#seed=1`;
+    const trigger = page.locator('#title #garage-open');
+    const garage = page.locator('dialog#garage');
+    const close = garage.locator('#garage-close');
+    const preview = garage.locator('canvas#garage-preview');
+    const finishFilter = garage.locator('[data-slot="finish"]');
+    const bronze = garage.locator('[data-item="precision-1"]');
+    const gold = garage.locator('[data-item="precision-3"]');
+    const equip = garage.locator('#garage-equip');
+    const tick = () => page.evaluate(() => window.garageTest.frame());
+    const press = async key => { await page.keyboard.press(key); await tick(); };
+    const finish = () => page.evaluate(() => window.garageTest.finish());
+    const assertGarageOpen = async () => {
+      assert.ok(await garage.evaluate(dialog => dialog.open), 'The Garage dialog must open');
+      assert.ok(await preview.isVisible(), 'The Garage must show a preview canvas');
+    };
+    const openGarage = async () => {
+      assert.ok(await page.locator('#title.show').isVisible(), 'The game must reach the title');
+      assert.ok(await trigger.isVisible(), 'The title must offer a Garage button');
+      await trigger.click();
+      await tick();
+      await assertGarageOpen();
+    };
+    const onTitle = async message => {
+      assert.ok(await page.locator('#title.show').isVisible(), message);
+      assert.ok(!(await page.locator('#hud').isVisible()), 'The Garage must not deploy a round');
+    };
+    const closeGarage = async () => {
+      await close.click();
+      await tick();
+      assert.ok(!(await garage.isVisible()), 'The Close button must dismiss the Garage');
+      await onTitle('Closing the Garage must return to the title');
+    };
+    const clickFinishFilter = async () => { await finishFilter.click(); await tick(); };
+    const clickBronze = async () => { await bronze.click(); await tick(); };
+    const selectGoldByKeyboard = async () => {
+      await gold.focus();
+      assert.ok(await gold.evaluate(item => item === document.activeElement), 'The locked Gold finish can be focused');
+      await press('Enter');
+      assert.equal(await gold.getAttribute('aria-pressed'), 'true', 'Enter must select the locked Gold preview');
+      await assertGarageOpen();
+    };
+    const deploy = async () => {
+      await page.locator('#deploy').click();
+      await tick();
+      assert.ok(await page.locator('#hud').isVisible(), 'Deploy must start a real round');
+    };
+    const award = async id => {
+      const saved = await page.evaluate(trial => window.garageTest.award(trial), id);
+      assert.notEqual(saved, false, `The ${id} trial flush must not fail`);
+    };
+    const awardPrecisionOnField = async () => {
+      await deploy();
+      await award('precision');
+    };
+
+    // Put a different document in history so an Escape leaked to the title
+    // has somewhere to navigate, as when the game is opened from its launcher.
+    await page.goto(`${gameUrl}?test=launcher`);
+    await page.goto(gameUrl);
+    await openGarage();
+    await clickFinishFilter();
+    const unequippedFinish = await finish();
+    await clickBronze();
+    assert.equal(await bronze.getAttribute('aria-pressed'), 'true', 'Clicking Bronze must select its locked preview');
+    assert.ok(await equip.isDisabled(), 'An unearned Bronze finish is previewable but cannot be equipped');
+    await selectGoldByKeyboard();
+    assert.notEqual(await bronze.getAttribute('aria-pressed'), 'true', 'Selecting Gold must deselect Bronze');
+    assert.ok(!(await page.locator('#hud').isVisible()), 'Enter in the Garage must not deploy');
+    assert.ok(await equip.isDisabled(), 'An unearned Gold finish cannot be equipped');
+    assert.equal(await finish(), unequippedFinish, 'Previewing locked finishes must not change the loadout');
+    await press('Escape');
+    assert.ok(!(await garage.isVisible()), 'Escape must dismiss the Garage');
+    assert.equal(page.url(), gameUrl, 'Escape must not navigate back from the title');
+    await onTitle('Escape must return to the title');
+
+    for (const viewport of [{ width: 390, height: 700 }, { width: 560, height: 360 }, { width: 1280, height: 800 }]) {
+      await page.setViewportSize(viewport);
+      await openGarage();
+      await t.test(`fitting controls are unobstructed at ${viewport.width}×${viewport.height}`, async () => {
+        const problems = await garage.evaluate(dialog => {
+          const heading = dialog.querySelector('#garage-item-name').getBoundingClientRect();
+          const filters = [...dialog.querySelectorAll('#garage-filters button')];
+          const overlaps = (a, b) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1
+            && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+          const problems = [];
+          for (const filter of filters) {
+            if (overlaps(filter.getBoundingClientRect(), heading)) {
+              problems.push(`${filter.textContent.trim()} filter overlaps the selected item heading`);
+            }
+          }
+          // Unlike isVisible(), hit testing also detects overflow clipping.
+          // Do not click or focus these buttons first: that can scroll them into view.
+          for (const selector of ['#garage-equip', '#garage-stock']) {
+            const button = dialog.querySelector(selector);
+            if (!button) {
+              problems.push(`${selector} is missing`);
+              continue;
+            }
+            const { left, top, width, height } = button.getBoundingClientRect();
+            const hit = document.elementFromPoint(left + width / 2, top + height / 2);
+            if (!width || !height || !button.contains(hit)) {
+              problems.push(`${selector} is clipped or covered when Garage opens`);
+            }
+          }
+          return problems;
+        });
+        assert.deepEqual(problems, []);
+      });
+      const geometry = await garage.evaluate(dialog => {
+        const { left, right, top, bottom } = dialog.getBoundingClientRect();
+        return { left, right, top, bottom, clientWidth: dialog.clientWidth, scrollWidth: dialog.scrollWidth };
+      });
+      assert.ok(
+        geometry.left >= -1 && geometry.right <= viewport.width + 1
+          && geometry.top >= -1 && geometry.bottom <= viewport.height + 1,
+        `The dialog must fit a ${viewport.width}×${viewport.height} viewport`,
+      );
+      assert.ok(geometry.scrollWidth <= geometry.clientWidth + 1, 'The dialog must not require horizontal scrolling');
+      await clickFinishFilter();
+      await clickBronze();
+      assert.ok(await equip.isDisabled(), 'The locked item stays previewable at this viewport');
+      await closeGarage();
+    }
+
+    await page.goto(seededUrl);
+    await awardPrecisionOnField();
+    await page.goto(gameUrl); // Removing the query loads the normal game in a new document.
+    await openGarage();
+    await clickFinishFilter();
+    await clickBronze();
+    assert.ok(await equip.isDisabled(), 'A fixed-seed award must not unlock a career finish');
+    await closeGarage();
+
+    await awardPrecisionOnField();
+    await page.reload();
+    await openGarage();
+    await clickFinishFilter();
+    await clickBronze();
+    assert.ok(await equip.isEnabled(), 'The earned Bronze finish must be equippable after reloading');
+    await selectGoldByKeyboard();
+    assert.ok(await equip.isDisabled(), 'Enter must switch the preview from earned Bronze to locked Gold');
+    await clickBronze();
+    assert.ok(await equip.isEnabled(), 'Clicking Bronze must switch the preview back to the earned finish');
+    await equip.click();
+    await tick();
+    assert.equal(await finish(), 'precision-1', 'Equipping must update the finish slot');
+    assert.notEqual(await page.evaluate(() => window.garageTest.flushTrials()), false, 'Saving the finish must not fail');
+    await page.reload();
+    assert.equal(await finish(), 'precision-1', 'The equipped finish must persist across reloads');
+
+    await page.goto(seededUrl);
+    assert.equal(await finish(), unequippedFinish, 'A fixed-seed run must not load the career finish');
+    await page.goto(gameUrl);
+    assert.equal(await finish(), 'precision-1', 'A fixed-seed run must not overwrite the saved finish');
+
+    await deploy();
+    await page.evaluate(() => window.garageTest.lose());
+    const debrief = page.locator('#over.show');
+    assert.ok(await debrief.isVisible(), 'Hull loss must reach the debrief');
+    await press('g');
+    await assertGarageOpen();
+    await clickFinishFilter();
+    await selectGoldByKeyboard();
+    assert.ok(!(await page.locator('#hud').isVisible()), 'Enter in the debrief Garage must not retry');
+    await press('Escape');
+    assert.ok(!(await garage.isVisible()), 'Escape must close the debrief Garage');
+    assert.ok(await debrief.isVisible(), 'Escape must return to the debrief');
+    assert.equal(page.url(), gameUrl, 'Escape must not navigate back from the debrief');
+    const retry = page.locator('#retry');
+    await retry.focus();
+    assert.ok(await retry.evaluate(button => button === document.activeElement), 'Retry must be focusable again');
+    await press('Enter');
+    assert.ok(await page.locator('#hud').isVisible(), 'A fresh Enter on Retry must still deploy');
+
+    await t.test('Stand Your Ground announces Bronze, appears in debrief, and survives reload', async () => {
+      await page.reload();
+      await page.locator('#site-picker').selectOption('range');
+      await deploy();
+      await award('stand');
+      await tick();
+      const notice = page.locator('#hud-trial-notice');
+      assert.ok(await notice.isVisible(), 'The trial milestone must be visible while playing');
+      assert.match(await notice.textContent(), /Stand Your Ground.*Bronze unlocked.*Stabilizer legs/i);
+
+      await page.evaluate(() => window.garageTest.lose());
+      assert.ok(await debrief.isVisible(), 'Hull loss after the milestone must show the debrief');
+      const earned = debrief.locator('#over-trial-list li').filter({ hasText: 'Stand Your Ground' });
+      assert.ok(await earned.isVisible(), 'The debrief must list the trial earned in this deployment');
+      assert.match(await earned.textContent(), /Bronze unlocked/i);
+
+      await page.reload();
+      await openGarage();
+      await garage.locator('[data-slot="armor"]').click();
+      await garage.locator('[data-item="stand-1"]').click();
+      await tick();
+      assert.match(await garage.locator('#garage-item-name').textContent(), /Stabilizer legs/i);
+      assert.ok(await equip.isEnabled(), 'The Bronze armor reward must remain unlocked after reload');
+    });
+    assert.deepEqual(errors, []);
+  } finally {
+    try {
+      await context?.close();
+    } finally {
+      for (const [key, value] of Object.entries(originalEnv)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      rmSync(run, { recursive: true, force: true });
+    }
+  }
+});

@@ -69,6 +69,7 @@ function harness({ site = 'range', store = new Map(), fixedSeed = false, seed = 
     noise() {},
     paintCatalog() {},
     paintFieldModRecord() {},
+    paintDebriefTrials() {},
     recipeText() {},
     formatScore: String,
     fieldClock: String,
