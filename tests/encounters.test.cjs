@@ -886,6 +886,256 @@ for (const x of [58.5, 59.5, 60]) {
   });
 }
 
+const mastCenter = { x: 21, z: -8.2 };
+const drumCenter = { x: -3, z: -25.3 };
+const gantryCenter = { x: -24, z: 9.6 };
+
+function landmarkFixture(site = 'flats') {
+  let dash = false;
+  const game = harness(site, 37, { wasPressed: action => dash && action === 'action' });
+  const rig = game.run('sim.p');
+  const add = game.run('(x, z) => combatAddEnemy(combat.tuning, "normal", x, z)');
+  return {
+    ...game, rig, add,
+    wait(seconds) {
+      for (let i = 0; i < Math.ceil(seconds / dt); i++) game.step();
+    },
+    walk(direction, reached) {
+      game.hold(direction);
+      try {
+        assert.ok(stepUntil(game, 2 / dt, reached), 'Walk to the landmark test position');
+      } finally {
+        game.hold(undefined);
+      }
+    },
+    dashRight() {
+      game.hold('right');
+      dash = true;
+      try {
+        game.step();
+      } finally {
+        dash = false;
+        game.hold(undefined);
+      }
+    },
+    target(x, z, hp = 20) {
+      return Object.assign(add(x, z), { phase: 'rest', timer: Infinity, hp, maxHP: hp });
+    },
+    emptyDeployment() {
+      game.run('combat.deployment.remaining = combat.deployment.available = 0;');
+    },
+  };
+}
+
+test('the Relay Flats mast pulses only when both the rig and the target are within seven units', () => {
+  const { x, z } = mastCenter;
+  const game = landmarkFixture();
+  game.stopSpawns();
+  const local = game.target(x, z - 6.7);
+  const outside = game.target(x, z + 7.3);
+  Object.assign(game.rig, { x: x - 7.3, z });
+  game.wait(12);
+  assert.equal(local.hp, local.maxHP, 'A target by the mast is safe while the rig is out of reach');
+
+  Object.assign(game.rig, { x: x - 6.7, z });
+  assert.ok(stepUntil(game, 12 / dt, () => local.hp < local.maxHP), 'The live mast damages the local target');
+  const afterFirst = local.hp;
+  assert.ok(stepUntil(game, 12 / dt, () => local.hp < afterFirst), 'The damage recurs without another entry');
+  assert.equal(outside.hp, outside.maxHP, 'A target outside the mast radius is not hit');
+  assert.equal(game.rig.hp, game.run('fieldHull'), 'The mast does not damage the rig');
+  const beforeLeaving = local.hp;
+  Object.assign(game.rig, { x: x - 7.3, z });
+  game.wait(12);
+  assert.equal(local.hp, beforeLeaving, 'Leaving the mast stops further damage');
+
+  const range = landmarkFixture('range');
+  range.stopSpawns();
+  Object.assign(range.rig, { x: 15.5, z });
+  const offsite = range.target(15.5, z + 2);
+  range.wait(12);
+  assert.equal(offsite.hp, offsite.maxHP, 'There is no mast effect on Test Range');
+});
+
+test('the Relay Flats drums ignore walking and enemies but a deliberate dash blasts only nearby foes', () => {
+  const { x, z } = drumCenter;
+  const game = landmarkFixture();
+  game.stopSpawns();
+  Object.assign(game.rig, { x: x - 10, z });
+  const local = game.target(x, z - 5.7);
+  const outside = game.target(x, z + 6.3);
+  const passer = game.add(x + 3, z);
+  assert.ok(stepUntil(game, 4 / dt, () => passer.x < x - 1), 'An enemy crosses the rack first');
+  assert.equal(passer.hp, passer.maxHP);
+  assert.equal(local.hp, local.maxHP, 'Enemy passage cannot detonate the rack');
+  game.replace([local, outside]);
+
+  Object.assign(game.rig, { x: x - 2.75, z });
+  game.walk('right', () => game.rig.x > x + 2.75);
+  assert.equal(local.hp, local.maxHP, 'Walking the rig through the rack does not detonate it');
+  const victim = game.target(x, z + 3, .05);
+  const score = game.run('score');
+  const defeated = ledger(game).defeated;
+  const hull = game.rig.hp;
+  Object.assign(game.rig, { x: x - 2.75, z });
+  game.dashRight();
+  game.wait(2);
+  assert.ok(game.rig.x > x, 'The real dash crosses the rack');
+  assert.ok(local.hp < local.maxHP, 'The blast reaches a foe just inside six units');
+  assert.equal(outside.hp, outside.maxHP, 'The blast leaves a foe beyond six units unharmed');
+  assert.equal(game.rig.hp, hull, 'The blast is enemy-only');
+  assert.ok(!game.enemies().includes(victim));
+  assert.equal(game.run('score'), score + 1, 'The environment kill counts as a defeat');
+  assert.equal(ledger(game).defeated, defeated + victim.threat, 'A paid foe also returns defeat credit');
+});
+
+test('an Architect barricade blocks a dash into the Relay Flats drum rack without spending it', () => {
+  const { x, z } = drumCenter;
+  const game = landmarkFixture();
+  game.stopSpawns();
+  Object.assign(game.rig, { x: -8.35, z });
+  const wall = game.run(`combatBossAux({ bossId: 'architect', hp: 100 }, 'barricade', { x: -4.35, z: -24.8 })`);
+  assert.ok(wall && wall.hp === 13 && wall.blockRadius === 1.4, 'Use a real Architect barricade');
+  const witness = game.target(x, z + 3);
+
+  game.dashRight();
+  assert.ok(game.rig.x < x - 2.75);
+  for (let tick = 1; tick < 15; tick++) {
+    game.step();
+    assert.ok(game.rig.x < x - 2.75, 'The resolved dash never enters the rack');
+  }
+  assertNear(game.rig.x, -5.85, 'The barricade stops the rig just short of the rack');
+  assert.equal(witness.hp, witness.maxHP, 'Rejected dash movement cannot detonate the rack');
+  assert.equal(wall.hp, wall.maxHP);
+
+  game.replace([witness]);
+  game.wait(3);
+  Object.assign(game.rig, { x: -8.35, z });
+  game.dashRight();
+  game.wait(1);
+  assert.ok(game.rig.x > x, 'The same dash crosses the rack with the barricade removed');
+  assert.ok(witness.hp < witness.maxHP, 'The rejected crossing left the rack available');
+});
+
+test('walking into the Relay Flats drum rack on the final dash tick does not detonate it', () => {
+  const { x, z } = drumCenter;
+  const edge = x - 2.75;
+  for (const keepWalking of [false, true]) {
+    const game = landmarkFixture();
+    game.stopSpawns();
+    Object.assign(game.rig, { x: edge - 5.77, z });
+    const witness = game.target(x, z + 3);
+    game.dashRight();
+    if (keepWalking) game.hold('right');
+    for (let tick = 1; tick < 14; tick++) game.step(); // Dash ends partway through tick 14.
+    game.hold(undefined);
+    assert.equal(game.rig.x > edge, keepWalking, 'Only the walking tail reaches the rack');
+    assert.equal(witness.hp, witness.maxHP, 'The walking tail is not a dash crossing');
+  }
+});
+
+test('the Relay Flats drum rack rearms after the Wave 5 and Wave 10 clears and on a new run', () => {
+  const { x, z } = drumCenter;
+  const game = landmarkFixture();
+  game.stopSpawns();
+  const tryRack = (ready, label) => {
+    assert.equal(game.rig.dashCD, 0, 'This crossing can start a real dash');
+    Object.assign(game.rig, { x: x - 2.75, z });
+    const witness = game.target(x, z + 3);
+    game.dashRight();
+    game.wait(4); // Allow the rig's ordinary dash cooldown, not a rack recharge.
+    assert.ok(game.rig.x > x, `${label}: the dash crossed the rack`);
+    assert.equal(witness.hp < witness.maxHP, ready, `${label}: rack availability`);
+    game.replace([]);
+  };
+  for (let wave = 1; wave <= 11; wave++) {
+    assert.equal(game.run('combat.wave') + 1, wave);
+    tryRack([1, 6, 11].includes(wave), `Wave ${wave}`);
+    if ([1, 6, 11].includes(wave)) tryRack(false, `second crossing in Wave ${wave}`);
+    if (wave === 11) break;
+
+    // Isolate the transition from wave composition, but earn the real clear and offer.
+    game.emptyDeployment();
+    game.step();
+    assert.ok(ledger(game).clear > 0 && game.offer() === null, 'The quiet clear precedes the offer');
+    const offer = stepUntil(game, 5 / dt, () => game.offer());
+    assert.equal(offer?.wave, wave);
+    assert.equal(game.skip(), true);
+    game.stopSpawns();
+  }
+  game.reset();
+  game.stopSpawns();
+  assert.equal(game.run('combat.wave') + 1, 1);
+  tryRack(true, 'new run');
+});
+
+function gantryFixture() {
+  const { x, z } = gantryCenter;
+  const game = landmarkFixture();
+  game.stopSpawns();
+  // Approach the crossbar from the side opposite its painted label.
+  Object.assign(game.rig, { x, z: z - 3 });
+  return {
+    ...game,
+    enter() { game.walk('down', () => game.rig.z >= z); },
+    leave() { game.walk('up', () => game.rig.z <= z - 3); },
+    contact() {
+      assert.equal(game.rig.inv, 0, 'Ordinary hit immunity must have expired');
+      const { x, z } = game.rig;
+      const hull = game.rig.hp;
+      game.target(x, z);
+      game.step();
+      game.replace([]);
+      return hull - game.rig.hp;
+    },
+  };
+}
+
+test('walking under the Relay Flats gantry grants one hit of cover before ordinary defensive equipment', () => {
+  const game = gantryFixture();
+  game.run(`fieldMods.push({ ...fieldModCatalog.universal.find(mod => mod.id === 'barrier'), rank: 1 });`);
+  const warrantyReady = game.run('experiments.barrier');
+  game.enter();
+  game.wait(4);
+  assert.equal(game.contact(), 0, 'Gantry cover is still available late in its window');
+  assert.equal(game.run('experiments.barrier'), warrantyReady, 'The gantry blocks before Single-Use Warranty');
+  game.wait(1.25);
+  assert.equal(game.contact(), 0, 'The next contact consumes the still-ready Warranty');
+  assert.ok(game.run('experiments.barrier') > game.run('sim.time'));
+  game.wait(1.25);
+  assert.equal(game.contact(), 1, 'Neither one-hit defense blocks a third contact');
+});
+
+test('Relay Flats gantry cover expires and only a fresh entry after cooldown restores it', () => {
+  const game = gantryFixture();
+  game.enter();
+  game.wait(5.5);
+  assert.equal(game.contact(), 1, 'Unused cover expires after five seconds without a hit');
+  game.wait(5);
+  game.leave();
+  game.enter();
+  assert.equal(game.contact(), 1, 'Leaving and reentering before the fifteen-second cooldown is too early');
+  game.wait(5);
+  assert.equal(game.contact(), 1, 'Camping through the cooldown does not regrant cover');
+  game.wait(1.25);
+  game.leave();
+  game.enter();
+  assert.equal(game.contact(), 0, 'Walking out and back in after cooldown restores the one-hit shield');
+});
+
+test('walking under the Relay Flats gantry during a quiet clear does not bank cover', () => {
+  const game = gantryFixture();
+  game.emptyDeployment();
+  game.step();
+  assert.ok(ledger(game).clear > 0);
+  game.enter();
+  game.leave();
+  const offer = stepUntil(game, 5 / dt, () => game.offer());
+  assert.equal(offer?.wave, 1);
+  assert.equal(game.skip(), true);
+  game.stopSpawns();
+  assert.equal(game.contact(), 1, 'A quiet-clear crossing leaves no shield to spend in the next wave');
+});
+
 test('Range artillery escorts use more than one perimeter lane across seeds', () => {
   const lanes = new Set();
   let mixedPacks = 0;
