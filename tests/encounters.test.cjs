@@ -691,6 +691,201 @@ test('a broodmother at the live cap cannot breed by displacing existing enemies'
   assert.ok(game.enemies().every(e => kindOf(e) !== 'mite'));
 });
 
+const distanceBetween = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+function movementFixture(site) {
+  const game = harness(site, 37, { isOnscreen: () => true });
+  game.stopSpawns();
+  const rig = game.run('sim.p');
+  rig.inv = Infinity;
+  return {
+    ...game, rig,
+    add: game.run('(kind, x, z = 0, traits = []) => combatAddEnemy(combat.tuning, kind, x, z, false, 0, 0, traits)'),
+    assertNoRangedAttack() {
+      assert.equal(game.run('sim.strikes.length'), 0, 'Ordinary pursuit roles do not add ranged attacks');
+    },
+  };
+}
+
+for (const site of sites) {
+  test(`${site}: a normal advances directly into contact`, () => {
+    const game = movementFixture(site);
+    const normal = game.add('normal', 7);
+    for (let i = 0; i < 1 / dt; i++) {
+      const before = normal.x;
+      game.step();
+      assert.ok(normal.x < before && Math.abs(normal.z) < .1, 'An isolated normal does not detour');
+    }
+    assert.ok(stepUntil(game, 4 / dt, () => distanceBetween(normal, game.rig) < .8));
+  });
+
+  test(`${site}: a Shepherd follows behind the line and shields a moving ally`, () => {
+    const game = movementFixture(site);
+    const ally = game.add('normal', 5);
+    const shepherd = game.add('shepherd', 5.2, 2);
+    const start = { x: shepherd.x, z: shepherd.z };
+    assert.ok(stepUntil(game, 2 / dt, () => {
+      game.assertNoRangedAttack();
+      return ally.x < 2.5;
+    }), 'The frontline ally keeps advancing');
+    assert.ok(distanceBetween(shepherd, start) > .3, 'The Shepherd moves with the line');
+    assert.ok(shepherd.x > ally.x + .25, 'The Shepherd escorts from behind the forward ally');
+    assert.ok(distanceBetween(shepherd, ally) <= 5, 'The escort stays within shielding range');
+    const hp = ally.hp;
+    assert.equal(game.damage(ally, .25), false);
+    assert.ok(ally.hp < hp && hp - ally.hp < .25, 'The advancing ally actually takes reduced damage');
+
+    for (let i = 0; i < 1.4 / dt; i++) {
+      game.step();
+      game.assertNoRangedAttack();
+      assert.ok(distanceBetween(shepherd, ally) <= 5 && distanceBetween(shepherd, game.rig) > 1,
+        'Keep protecting the line rather than following it straight into the rig');
+    }
+  });
+
+  test(`${site}: a Broodmother moves laterally at short standoff until its last brood, then closes`, () => {
+    const game = movementFixture(site);
+    const mother = game.add('broodmother', 6);
+    let broods = 0, lateral = 0;
+    assert.ok(stepUntil(game, 4 / dt, () => {
+      game.assertNoRangedAttack();
+      const distance = distanceBetween(mother, game.rig);
+      assert.ok(distance > 2 && distance < 10, 'Stay near the rig without making contact while breeding');
+      lateral = Math.max(lateral, Math.abs(mother.z));
+      if (game.enemies().length > 1) {
+        broods++;
+        game.replace([mother]); // Keep the movement probe independent of Mite separation.
+      }
+      return broods === 2;
+    }), 'Observe both ordinary broods');
+    assert.ok(lateral > .4, 'Standoff includes sideways movement, not just stopping');
+    assert.ok(stepUntil(game, 6 / dt, () => distanceBetween(mother, game.rig) < .8),
+      'Once the broods are spent, the mother closes even with deployment threat remaining');
+  });
+
+  test(`${site}: a Splitter flanks briefly, then commits to contact`, () => {
+    const game = movementFixture(site);
+    const splitter = game.add('splitter', 7);
+    let flanked = false;
+    assert.ok(stepUntil(game, 6 / dt, () => {
+      game.assertNoRangedAttack();
+      const distance = distanceBetween(splitter, game.rig);
+      assert.ok(distance < 10, 'Flanking stays local');
+      if (distance > 1.5 && Math.abs(splitter.z) > .4) flanked = true;
+      return distance < .8;
+    }), 'The flank ends in contact, not an orbit');
+    assert.ok(flanked, 'The approach visibly leaves the direct pursuit line before contact');
+  });
+
+  test(`${site}: both Mites fork beyond their birth offsets and then converge`, () => {
+    const game = movementFixture(site);
+    const splitter = game.add('splitter', 6);
+    game.damage(splitter, 1000);
+    game.deaths();
+    const [left, right] = [...game.enemies()].sort((a, b) => a.z - b.z);
+    assert.ok(left?.kind === 'mite' && right?.kind === 'mite');
+    const [leftStart, rightStart] = [left.z, right.z];
+    assert.ok(stepUntil(game, 2 / dt, () => left.z < leftStart - .2 && right.z > rightStart + .2),
+      'Both Mites move outward on opposite sides after emerging, not merely spawn apart');
+    const reached = new Set();
+    assert.ok(stepUntil(game, 5 / dt, () => {
+      game.assertNoRangedAttack();
+      for (const mite of [left, right]) {
+        assert.ok(distanceBetween(mite, game.rig) < 10, 'The fork stays close to the rig');
+        if (distanceBetween(mite, game.rig) < .55) reached.add(mite);
+      }
+      return reached.size === 2;
+    }), 'Both paths converge all the way to contact');
+  });
+
+  test(`${site}: distant specialists give chase and sole specialists close during cleanup`, () => {
+    for (const kind of ['shepherd', 'broodmother', 'splitter', 'mite']) {
+      const game = movementFixture(site);
+      const { halfX, halfZ } = game.run('sim.site');
+      Object.assign(game.rig, { x: halfX - .5, z: 5 });
+      const start = { x: site === 'flats' ? halfX + 2 : halfX - .5, z: -halfZ + 1 };
+      const enemy = game.add(kind, start.x, start.z);
+      const initialDistance = distanceBetween(enemy, game.rig);
+      assert.ok(stepUntil(game, 4 / dt, () => {
+        if (game.enemies().length > 1) game.replace([enemy]);
+        return distanceBetween(enemy, game.rig) < initialDistance - 3;
+      }), `A distant ${kind} starts gaining ground rather than waiting at the edge`);
+      assert.ok(stepUntil(game, 26 / dt, () => {
+        assert.ok(Math.abs(enemy.x) <= Math.max(halfX, start.x) + 2 && Math.abs(enemy.z) <= halfZ + 2,
+          `${kind} should return from the edge rather than head farther out`);
+        if (game.enemies().length > 1) game.replace([enemy]);
+        return distanceBetween(enemy, game.rig) < 9;
+      }), `A distant ${kind} returns to the rig's neighborhood while deployment is active`);
+
+      // A fresh survivor lets cleanup override standoff even with broods left.
+      game.replace([]);
+      const survivor = game.add(kind, game.rig.x - 4.5, game.rig.z);
+      game.run('combat.deployment.remaining = combat.deployment.available = 0;');
+      let broods = 0;
+      assert.ok(stepUntil(game, 7 / dt, () => {
+        if (game.enemies().length > 1) {
+          broods++;
+          game.replace([survivor]);
+          assert.ok(broods < 2, 'Cleanup must not wait for the mother to spend both broods');
+        }
+        return distanceBetween(survivor, game.rig) < (kind === 'mite' ? .55 : .8);
+      }), `The last ${kind} closes to contact instead of hanging back or circling`);
+    }
+  });
+
+  test(`${site}: chill still slows a flanking Splitter and a blink warning still holds it in place`, () => {
+    const warm = movementFixture(site);
+    const cold = movementFixture(site);
+    const normal = warm.add('splitter', 7);
+    const chilled = cold.add('splitter', 7);
+    cold.run('e => combatMark(e, true, 1)')(chilled);
+    const start = { x: 7, z: 0 };
+    for (let i = 0; i < .5 / dt; i++) {
+      warm.step();
+      cold.step();
+    }
+    const chilledTravel = distanceBetween(chilled, start);
+    assert.ok(chilledTravel > 0 && chilledTravel < .8 * distanceBetween(normal, start),
+      'Chill slows the approach without freezing it');
+
+    const warning = movementFixture(site);
+    const elite = warning.add('splitter', 7, 0, ['teleporting']);
+    warning.step();
+    const tell = warning.run("sim.strikes.find(s => s.kind === 'elite-blink')");
+    assert.ok(tell && tell.at > warning.run('sim.time'));
+    assert.ok(distanceBetween(elite, start) < .01, 'The warning holds the Splitter on its first tick');
+    while (warning.run('sim.time') + dt < tell.at - 1e-8) {
+      warning.step();
+      assert.ok(distanceBetween(elite, start) < .01, 'The Splitter does not flank during its warning');
+    }
+  });
+}
+
+for (const x of [58.5, 59.5, 60]) {
+  test(`Flats: a Shepherd escorts an exterior arrival without touching the rig at x=${x}`, () => {
+    const game = movementFixture('flats');
+    Object.assign(game.rig, { x, z: 0 });
+    const ally = game.add('normal', 68, 0);
+    const shepherd = game.add('shepherd', 69, 0);
+    assert.ok(ledger(game).remaining > 0, 'Exercise escort behavior before cleanup');
+
+    let contactTicks = 0;
+    for (let tick = 0; tick < 480; tick++) {
+      game.step();
+      if (distanceBetween(shepherd, game.rig) < .81) contactTicks++;
+    }
+    assert.equal(contactTicks, 0, 'The Shepherd must stay outside body-contact range');
+    const { halfX, halfZ } = game.run('sim.site');
+    assert.ok(Math.abs(shepherd.x) <= halfX && Math.abs(shepherd.z) <= halfZ,
+      'Once the escort settles, the Shepherd is inside the field rather than parked outside');
+    assert.ok(distanceBetween(ally, game.rig) < 1.5, 'The frontline ally has reached the rig');
+    assert.ok(distanceBetween(shepherd, ally) <= 5, 'The Shepherd stays within aura range of the ally');
+    const hp = ally.hp;
+    assert.equal(game.damage(ally, .25), false);
+    assert.ok(ally.hp < hp && hp - ally.hp < .25, 'The frontline ally still takes reduced damage');
+  });
+}
+
 test('Range artillery escorts use more than one perimeter lane across seeds', () => {
   const lanes = new Set();
   let mixedPacks = 0;

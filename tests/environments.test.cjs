@@ -499,6 +499,7 @@ function liveFlatsCamera(t) {
       built: true, fov: camera.fov, cameraFar: camera.far, sunHome: sun.position.clone(),
       range: {}, flats: {}, arena: {}, stage: {}, flatsFog: new THREE.Fog(0),
       particles: { points: { material: { uniforms: { px: {} } } } },
+      enemyAbility: { dust: { points: { material: { uniforms: { px: {} } } } } },
       fieldFrame: { local: { corners, centerY: 1.2 } },
     };
   `);
