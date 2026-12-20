@@ -210,6 +210,60 @@ test('debrief input and Field preference in Chromium', {
       await page.reload();
       await assertField('range', range);
     }, '');
+
+    await check('compact Help remains open and scrolls with the keyboard', async ({ page, press }) => {
+      await page.setViewportSize({ width: 600, height: 440 });
+      const help = page.locator('#help');
+      const panel = help.locator(':scope > div');
+      const staysOpen = async key => {
+        assert.ok(await help.isVisible(), `${key} must leave Help open`);
+      };
+
+      await press('Shift+Slash');
+      await staysOpen('?');
+      assert.ok(await panel.evaluate(el => el.scrollHeight > el.clientHeight), 'Help overflows at 600×440');
+      await panel.evaluate(el => {
+        // Wait for each native scroll to settle before testing the next key.
+        el.addEventListener('scrollend', () => { window.helpScrollEnd = el.scrollTop; });
+      });
+      for (const key of ['PageDown', 'ArrowDown']) {
+        const before = await panel.evaluate(el => el.scrollTop);
+        await press(key);
+        await staysOpen(key);
+        await page.waitForFunction(top => window.helpScrollEnd > top, before);
+      }
+
+      await press('Tab');
+      await staysOpen('Tab');
+      await press('End');
+      await staysOpen('End');
+      await page.waitForFunction(() => {
+        const el = document.querySelector('#help > div');
+        return el.scrollHeight - el.clientHeight - el.scrollTop <= 1;
+      });
+
+      const muteKey = 'omarchy-game:excessive-measures:muted';
+      const readMute = () => page.evaluate(key => localStorage.getItem(key), muteKey);
+      const previousMute = await readMute();
+      try {
+        await press('m');
+        assert.equal(await readMute(), JSON.stringify(!JSON.parse(previousMute ?? 'false')), 'M persists the toggled mute preference');
+        await staysOpen('M');
+        await press('m');
+        assert.equal(await readMute(), previousMute ?? 'false', 'Pressing M again restores the mute preference');
+        await staysOpen('M');
+      } finally {
+        await page.evaluate(({ key, previous }) => {
+          if (previous === null) localStorage.removeItem(key);
+          else localStorage.setItem(key, previous);
+        }, { key: muteKey, previous: previousMute });
+      }
+
+      await press('Escape');
+      assert.equal(await help.isVisible(), false, 'Escape closes Help');
+      assert.ok(await page.locator('#title.show').isVisible(), 'Escape restores the title');
+      assert.equal(await page.locator('#hud').isVisible(), false, 'Closing Help must not deploy');
+    });
   } finally {
     try {
       await context?.close();

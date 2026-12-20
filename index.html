@@ -1041,7 +1041,7 @@
   </footer>
 </div></div>
 
-<div id="help" class="screen"><div>
+<div id="help" class="screen"><div id="help-panel" tabindex="0">
   <div class="eyebrow">Operator Reference</div>
   <h2>Controls</h2>
   <section class="protocol-strip" aria-label="Research Dept">
@@ -1081,7 +1081,7 @@
   <p>Cryo Fan replaces ignition with chill, including from Cascade and Contact Combustion. Chilled enemies move slower. Chill alone does not count for Thermal research. Residual Voltage can discharge lightning when an enemy thaws.</p>
   <p class="research" id="help-research" hidden><strong>Cascade:</strong> Earn <span id="help-research-goal"></span> total kills across finished tests, even failed ones. On later runs, your dash starts with a pulse that damages and ignites nearby enemies, or chills them with Cryo Fan.</p>
   <p id="field-help"></p>
-  <p class="dim">Press any key to close</p>
+  <p class="dim">Press Esc or ? to close</p>
 </div></div>
 
 <dialog id="engineering-bench" aria-labelledby="bench-heading" aria-describedby="bench-intro">
@@ -1463,6 +1463,17 @@ let _inStep = false;
 const isHeld = action => ACTIONS[action].some(code => _held.has(code));
 const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
 addEventListener('keydown', event => {
+  if (state === 'help' && !ACTIONS.mute.includes(event.code)) {
+    if (!event.isComposing && (event.key === 'Escape' || event.key === '?')) {
+      event.preventDefault();
+      if (!event.repeat) _pressed.add(event.key);
+    } else {
+      // Help has one focus stop. Let the pane handle scrolling natively.
+      if (event.key === 'Tab') event.preventDefault();
+      $('help-panel').focus({ preventScroll: true });
+    }
+    return;
+  }
   if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
   const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(event.code));
   if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(event.code); _stepPressed.add(event.code); }
@@ -12081,6 +12092,7 @@ $('best').textContent = best === null ? '—' : formatScore(best);
 function show(next) {
   state = next;
   for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
+  if (next === 'help') $('help-panel').focus({ preventScroll: true });
 }
 
 function startRound() {
@@ -12114,7 +12126,7 @@ function frame() {
 
   if (wasPressed('mute')) { _muted = !_muted; saved.set('muted', _muted); }
   if (state === 'help') {
-    if (_pressed.size) show(_helpFrom);
+    if (_pressed.has('Escape') || _pressed.has('?')) show(_helpFrom);
   } else if (wasPressed('help') && state !== 'playing') {
     _helpFrom = state;
     show('help');
