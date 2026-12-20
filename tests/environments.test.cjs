@@ -239,6 +239,23 @@ test('Relay Flats bounds its search and never spawns visibly when every candidat
   assert.equal(game.run('sim.enemies.length'), 0);
 });
 
+test('The Freight Terminal uses offscreen reinforcements without changing the fixed Test Range', () => {
+  const game = harness();
+  game.reset('freight');
+  assert.equal(game.run('sim.site.name'), 'The Freight Terminal');
+  const { x, z } = game.position();
+  const visible = (xx, zz) => Math.hypot(xx - x, zz - z) < 20;
+  game.spawn(visible);
+  const enemies = game.value('sim.enemies');
+  assert.ok(enemies.length > 0, 'Freight should deploy a regular reinforcement pack');
+  assert.ok(enemies.every(enemy => !visible(enemy.x, enemy.z)), 'Freight must not place reinforcements inside the view');
+
+  game.reset();
+  assert.equal(game.run('sim.site.name'), 'Test Range 07');
+  game.spawn(() => true);
+  assert.ok(game.run('sim.enemies.length > 0'), 'The default fixed field retains its visible edge entries');
+});
+
 test('an offscreen Relay Flats enemy moves across the player wall without snapping', () => {
   const game = harness();
   const bounds = flatsBounds(game);

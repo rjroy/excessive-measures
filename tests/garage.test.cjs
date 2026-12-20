@@ -368,7 +368,7 @@ test('Garage preview, input, and career finishes in Chromium', {
       assert.notDeepEqual(locked.slice(2), [0, 0], 'Lock has a ring phase signal independent of the arrow clip');
     });
 
-    await t.test('compact Field Trials lists Ice requirements and opens the locked Aurora preview', async () => {
+    await t.test('compact Field Trials switches between Ice, Narrows, and the empty Freight board', async () => {
       await page.setViewportSize({ width: 390, height: 700 });
       await page.reload();
       await page.getByLabel('Field', { exact: true }).selectOption('ice');
@@ -395,7 +395,17 @@ test('Garage preview, input, and career finishes in Chromium', {
       assert.equal(await trials.count(), 5, 'The Narrows still shows all five trials');
       assert.equal(await board.getByRole('heading', { name: 'Canyon Surveyor' }).count(), 1);
 
+      const freight = panel.getByRole('button', { name: 'The Freight Terminal', exact: true });
+      await freight.click();
+      assert.equal(await freight.getAttribute('aria-pressed'), 'true', 'The Garage can select Freight');
+      assert.ok(await board.getByText('No Field Trials or mastery finish are available at this field.', { exact: true }).isVisible());
+      assert.equal(await trials.count(), 0, 'Freight must not retain trials from The Narrows');
+      assert.equal(await board.getByRole('button', { name: 'Preview finish' }).count(), 0);
+      assert.equal(await cue.isVisible(), false, 'An empty board must not invite scrolling for trials');
+
       await ice.click();
+      assert.equal(await trials.count(), 5, 'Leaving Freight restores the Ice Shelf trial cards');
+      assert.ok(await cue.isVisible(), 'A nonempty board restores the compact scroll cue');
       await board.getByRole('button', { name: 'Preview finish' }).click();
       await tick();
       await assertGarageOpen();
@@ -404,6 +414,8 @@ test('Garage preview, input, and career finishes in Chromium', {
       assert.equal(await garage.locator('#garage-item-name').textContent(), 'Aurora');
       assert.ok(await equip.isDisabled(), 'The mastery preview must not unlock Aurora');
       await closeGarage();
+      assert.equal(await page.getByLabel('Field', { exact: true }).inputValue(), 'ice',
+        'Browsing Freight records in the Garage must not change the deployment Field');
     });
 
     await t.test('all six locked Ice cosmetics visibly change the Fitting Bay preview', async () => {

@@ -13,7 +13,7 @@ function section(start, end) {
 }
 
 // Run actual combat, deploy, equip and debrief logic. Replace only browser
-// services and rendering, and keep unrelated weapons and spawning on cooldown.
+// services, audio, and rendering, and keep unrelated weapons and spawning on cooldown.
 const rules = new vm.Script([
   section('const saved =', '// Seeded randomness'),
   section('const LAB_KITS', '// Test Range 07:'),
@@ -77,6 +77,7 @@ function harness({ store = new Map(), recipe, fixedSeed = false, display = false
     paintHud() {},
     paintTrialNotice() {},
     paintPausedTrials() {},
+    updateFreightAudio() {},
     drawFieldOffer() {},
     drawWorld() {},
     labSitePicker: { value: 'range' },

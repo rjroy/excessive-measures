@@ -45,7 +45,96 @@ test('debrief input and Field preference in Chromium', {
         award(id) { trialAward(id); return trialFlush(); },
         siteName() { return sim.site.name; },
         sceneStatus() {
-          return { scrolling: rangeArt.scrolling, drawCalls: renderer.info.render.calls };
+          return {
+            scrolling: rangeArt.scrolling,
+            rangeVisible: rangeArt.range.visible,
+            drawCalls: renderer.info.render.calls,
+          };
+        },
+        freightDirectWarnings() {
+          const { freight, site } = sim;
+          const line = freight.lines[0];
+          const bank = line.z + line.halfWidth;
+          const near = bank + 1.45, far = line.z - line.halfWidth - .85;
+          sim.enemies.length = sim.strikes.length = 0;
+          const charger = combatAddEnemy(combat.tuning, 'charger', 0, near);
+          Object.assign(charger, { angle: Math.PI, warning: true, phase: 'tell', timer: .3 });
+          const damaged = combatAddEnemy(combat.tuning, 'normal', 0, far);
+          damaged.hp = damaged.maxHP / 2;
+          if (!combatBossAux(damaged, 'repair', { x: 0, z: near })) {
+            throw new Error('Expected a repair unit on the near bank');
+          }
+          const heading = -Math.PI / 2;
+          combatHostileTell('survey-sweep', -2, near, .64, 1, null, {
+            shape: 'sweep', angle: heading, length: 11, arms: 1, turn: .5, travel: 1,
+          });
+          combatHostileTell('nave-beam', 2, near - 6, .6, 1, null, {
+            shape: 'strip', angle: heading, length: 6, losX: 2, losZ: near,
+          });
+          // Legacy attacks use the strip center as their damage origin and have no shape.
+          // Keep the opposite-bank target within the shorter Collector lane.
+          const legacyNear = bank + .2, legacyFar = line.z - line.halfWidth - .2;
+          const legacy = [
+            { mode: 14, strike: combatHostileTell('shear', -1, legacyNear, 1.6, 1, null, {
+              angle: heading, length: 6.1,
+            }) },
+            { mode: 16, strike: combatHostileTell('collector', 1, legacyNear, 3.35, 1, null, {
+              angle: heading, length: 4, pullAt: sim.time + .64,
+            }) },
+          ];
+          const damageAtImpact = strike => {
+            const { x, z, hp, inv } = sim.p;
+            const time = sim.time;
+            try {
+              Object.assign(sim.p, { x: strike.x, z: legacyFar, inv: 0 });
+              sim.time = strike.at;
+              combatStepHostile({ ...strike }, STEP);
+              return hp - sim.p.hp;
+            } finally {
+              Object.assign(sim.p, { x, z, hp, inv });
+              sim.time = time;
+            }
+          };
+
+          // Sample the same committed warnings at three points in the live train's pass.
+          // While drawing, only the rail clock changes. Resolve copies separately for damage.
+          const front = line.first + site.halfX / line.speed;
+          const tail = front + line.length / line.speed;
+          const margin = 3 / line.speed;
+          const tipZ = (mesh, edge) => mesh.position.z -
+            Math.abs(Math.sin(mesh.rotation.z)) * mesh.scale.x * edge / 2;
+          const modeOf = mesh => mesh.material.uniforms.mode.value;
+          const sample = time => {
+            freight.time = time;
+            drawWorld(0);
+            renderer.render(scene, camera);
+            const tells = rangeArt.hostileTells.filter(mesh => mesh.visible);
+            const end = (x, legacyMode) => {
+              const matching = tells.filter(mesh =>
+                (modeOf(mesh) === 22 || modeOf(mesh) === legacyMode) && Math.abs(mesh.position.x - x) < .01);
+              return matching.length
+                ? Math.min(...matching.map(mesh => tipZ(mesh, modeOf(mesh) === 22 ? RANGE_TELL_EDGE : 1)))
+                : null;
+            };
+            const repair = rangeArt.hostileGuides.filter(mesh => mesh.visible && mesh.material.uniforms.mode.value === 24);
+            const arrow = rangeArt.warnings[0];
+            if (!arrow?.visible) throw new Error('Expected a Charger warning');
+            const { x: clip, y: clipped } = arrow.material.uniforms.geometry.value;
+            return {
+              clear: [-2, 0, 2].map(x => combatHasShot(x, near, x, far)),
+              sweep: end(-2), strip: end(2),
+              repair: repair.length ? Math.min(...repair.map(mesh => tipZ(mesh, RANGE_TELL_EDGE))) : null,
+              arrow: arrow.scale.y * (clipped > .5 ? clip : 1) / 2,
+              legacy: Object.fromEntries(legacy.map(({ mode, strike }) => [
+                strike.kind, { tip: end(strike.x, mode), damage: damageAtImpact(strike) },
+              ])),
+            };
+          };
+          const legacyTips = Object.fromEntries(legacy.map(({ strike }) => [strike.kind, strike.z - strike.length]));
+          return {
+            bank, near, far, legacyNear, legacyTips,
+            before: sample(front - margin), blocked: sample((front + tail) / 2), after: sample(tail + margin),
+          };
         },
       };
     </script>`));
@@ -215,6 +304,42 @@ test('debrief input and Field preference in Chromium', {
       await assertField('range', range);
     }, '');
 
+    await check('a passing Freight train clips direct attack warnings until the tail clears', async ({ page, tick, playing }) => {
+      await page.getByLabel('Field', { exact: true }).selectOption('freight');
+      await page.locator('#deploy').click();
+      await tick();
+      await playing('The warning probe needs an active Freight deployment');
+
+      const { bank, near, far, legacyNear, legacyTips, before, blocked, after } =
+        await page.evaluate(() => window.debriefTest.freightDirectWarnings());
+      assert.deepEqual(before.clear, [true, true, true], 'The three sightlines start open');
+      assert.deepEqual(blocked.clear, [false, false, false], 'The live train blocks all three sightlines');
+      assert.deepEqual(after.clear, before.clear, 'The tail clears all three sightlines');
+      const tolerance = .05;
+      for (const [kind, fullTip] of [['sweep', near - 11], ['strip', near - 12]]) {
+        assert.ok(before[kind] !== null && Math.abs(before[kind] - fullTip) <= tolerance, `${kind} starts at full reach`);
+        assert.ok(blocked[kind] !== null && blocked[kind] >= bank - tolerance && blocked[kind] < near,
+          `${kind} must stop at the train while preserving its near-bank warning`);
+        assert.equal(after[kind], before[kind], `${kind} recovers its full reach after the tail`);
+      }
+      assert.ok(before.repair !== null && Math.abs(before.repair - far) <= tolerance, 'The repair guide reaches its target');
+      assert.ok(blocked.repair === null || blocked.repair >= bank - tolerance, 'The repair guide must not cross the train');
+      assert.equal(after.repair, before.repair, 'The repair guide reconnects after the tail');
+      assert.ok(before.arrow > near - bank + tolerance, 'The full Charger arrow reaches into the rail lane');
+      assert.ok(blocked.arrow <= near - bank + tolerance, 'The Charger arrow must not extend into the train');
+      assert.equal(after.arrow, before.arrow, 'The Charger arrow recovers after the tail');
+
+      for (const [kind, fullTip] of Object.entries(legacyTips)) {
+        const open = before.legacy[kind], occupied = blocked.legacy[kind], reopened = after.legacy[kind];
+        assert.deepEqual([open.damage, occupied.damage, reopened.damage], [1, 0, 1],
+          `${kind} only damages the opposite bank when the sightline is open`);
+        assert.ok(open.tip !== null && Math.abs(open.tip - fullTip) <= tolerance, `${kind} starts at full reach`);
+        assert.ok(occupied.tip !== null && occupied.tip >= bank - tolerance && occupied.tip <= legacyNear,
+          `${kind} must stop at the train while preserving its near-bank warning (tip ${occupied.tip}, bank ${bank})`);
+        assert.equal(reopened.tip, open.tip, `${kind} recovers its full reach after the tail`);
+      }
+    });
+
     await check('The Ice Shelf renders, pauses, retries, and persists as the fourth Field', async ({
       page, press, tick, playing, lose, retry,
     }) => {
@@ -242,7 +367,8 @@ test('debrief input and Field preference in Chromium', {
         ['flats', 'Relay Flats'],
         ['narrows', 'The Narrows'],
         ['ice', 'The Ice Shelf'],
-      ], 'The existing Fields stay in order and The Ice Shelf follows The Narrows');
+        ['freight', 'The Freight Terminal'],
+      ], 'The Freight Terminal follows the four existing Fields');
 
       await picker.selectOption('narrows');
       await picker.focus();
@@ -282,6 +408,70 @@ test('debrief input and Field preference in Chromium', {
       assert.equal(await picker.inputValue(), 'ice', 'Reload restores The Ice Shelf');
       await deployIce();
       assert.deepEqual(sceneErrors, [], 'The Ice Shelf should not log browser errors');
+    }, '');
+
+    await check('The Freight Terminal renders, pauses, retries, and persists as the fifth Field', async ({
+      page, press, tick, playing, lose, retry,
+    }) => {
+      const sceneErrors = [];
+      page.on('console', message => {
+        if (message.type() === 'error') sceneErrors.push(message.text());
+      });
+      const picker = page.getByLabel('Field', { exact: true });
+      const savedField = () => page.evaluate(() => localStorage.getItem('omarchy-game:excessive-measures:field'));
+      const assertScene = async (name, expectedScrolling) => {
+        await playing(`${name} must be in play`);
+        assert.equal(await page.evaluate(() => window.debriefTest.siteName()), name);
+        const { scrolling, rangeVisible, drawCalls } = await page.evaluate(() => window.debriefTest.sceneStatus());
+        assert.equal(scrolling, expectedScrolling, `${name} must use the correct camera mode`);
+        assert.equal(rangeVisible, !expectedScrolling, `${name} must not show the wrong arena floor`);
+        assert.ok(drawCalls > 0, `${name} must submit draw calls`);
+      };
+      const deployField = async (name, scrolling) => {
+        await page.locator('#deploy').click();
+        await tick();
+        await assertScene(name, scrolling);
+      };
+
+      const freight = 'The Freight Terminal';
+      const beforeSelection = await savedField();
+      await picker.selectOption('ice');
+      await picker.focus();
+      await press('ArrowDown');
+      assert.equal(await picker.inputValue(), 'freight', 'ArrowDown selects Freight from The Ice Shelf');
+      assert.ok(await page.locator('#title.show').isVisible(), 'Selecting Freight must not deploy');
+      assert.match(await page.locator('#site-detail').textContent(), /\b(?:trains?|tracks?|rail(?:way)?)\b/i);
+      assert.equal(await savedField(), beforeSelection, 'Selection alone must not save the Field');
+
+      await deployField(freight, true);
+      assert.equal(await savedField(), JSON.stringify('freight'), 'Deploying Freight saves its ID');
+      await press('p');
+      assert.ok(await page.locator('#paused.show').isVisible(), 'P must pause Freight');
+      assert.equal(await page.locator('#paused-site').textContent(), freight);
+      assert.match(await page.locator('#paused-trial-status').textContent(), /no field trials/i);
+      assert.equal(await page.locator('#paused-trial-map').isVisible(), false);
+      assert.equal(await page.locator('#paused-trial-zones li').count(), 0);
+      await press('p');
+      assert.equal(await page.locator('#paused.show').isVisible(), false, 'P must resume Freight');
+      await tick(); // Drain the queued pause input before injecting the loss.
+
+      await lose();
+      assert.equal(await page.locator('#over-site').textContent(), freight);
+      assert.match(await page.locator('#over-trial-status').textContent(), /no field trials/i);
+      assert.equal(await page.locator('#over-trial-list li').count(), 0);
+      await retry.click();
+      await tick();
+      await assertScene(freight, true);
+
+      await page.reload();
+      assert.equal(await picker.inputValue(), 'freight', 'Reload restores Freight');
+      await deployField(freight, true);
+      await lose();
+      await page.locator('#return-lab').click();
+      await tick();
+      await picker.selectOption('range');
+      await deployField('Test Range 07', false);
+      assert.deepEqual(sceneErrors, [], 'Switching to and from Freight must not log browser errors');
     }, '');
 
     await check('compact Help remains open and scrolls with the keyboard', async ({ page, press }) => {

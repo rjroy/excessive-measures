@@ -861,6 +861,27 @@
     .garage-rack { display: block; }
     .garage-list, .garage-item-readout { overflow: visible; }
   }
+  #freight-signals { position: fixed; inset: 0; pointer-events: none; }
+  .freight-signal {
+    position: absolute; top: var(--freight-y); transform: translateY(-50%);
+    display: grid; gap: .12rem; box-sizing: border-box; max-width: 46vw;
+    padding: .25rem .52rem .32rem; border: 1px solid #ffd675;
+    background: #181e1c; color: #ffd675; box-shadow: 0 2px 0 #181e1c;
+    font-size: clamp(.72rem, 1.4vw, .86rem); line-height: 1.15;
+    font-weight: 850; font-variant-numeric: tabular-nums;
+  }
+  .freight-signal[hidden] { display: none; }
+  .freight-announcement { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .freight-signal[data-entry="left"] { left: 6px; border-left-width: 4px; }
+  .freight-signal[data-entry="right"] { right: 6px; border-right-width: 4px; }
+  .freight-signal::after { content: ""; position: absolute; width: 11px; height: 7px; background: currentColor; }
+  .freight-signal[data-entry="left"]::after { left: 8px; }
+  .freight-signal[data-entry="right"]::after { right: 8px; }
+  .freight-signal[data-pointer="down"]::after { top: 100%; clip-path: polygon(0 0, 100% 0, 50% 100%); }
+  .freight-signal[data-pointer="up"]::after { bottom: 100%; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+  .freight-signal[data-phase="occupied"] { color: #ff9a75; border-color: #ff9a75; }
+  .freight-signal b { color: #f6f0dd; font-size: .82em; white-space: nowrap; }
+  .freight-signal .freight-direction { color: #f6f0dd; margin-inline-start: .2em; }
 </style>
 <!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
      three.min.js beside the games, since a page opened from a file can load a
@@ -899,6 +920,18 @@
   <p id="hud-trial-notice" role="status" aria-atomic="true"></p>
 </div>
 
+<div id="freight-signals" hidden>
+  <div class="freight-signal" id="freight-signal-1" hidden>
+    <b>TRACK 1 <span class="freight-direction" aria-hidden="true"></span></b>
+    <span><span class="freight-state"></span> <span class="freight-clock" aria-hidden="true"></span></span>
+    <span class="freight-announcement" role="status"></span>
+  </div>
+  <div class="freight-signal" id="freight-signal-2" hidden>
+    <b>TRACK 2 <span class="freight-direction" aria-hidden="true"></span></b>
+    <span><span class="freight-state"></span> <span class="freight-clock" aria-hidden="true"></span></span>
+    <span class="freight-announcement" role="status"></span>
+  </div>
+</div>
 <div id="title" class="screen show"><div class="lab">
   <div class="lab-work" id="lab-work">
     <div>
@@ -930,6 +963,7 @@
         <option value="flats">Relay Flats</option>
         <option value="narrows">The Narrows</option>
         <option value="ice">The Ice Shelf</option>
+        <option value="freight">The Freight Terminal</option>
       </select>
       <span id="site-detail" aria-live="polite">Compact test bay · fixed view</span>
     </div>
@@ -1084,6 +1118,7 @@
   <p><strong>Relay Flats landmarks:</strong> The painted boundary contains your rig, but enemies can cross it. Walk with the chevrons for a brief speed boost; the gold locator confirms it. Reverse travel and dashes do not trigger pads. Stay near the mast to shock enemies or near the chiller to slow them. Dash through either drum rack to blast foes; both racks refill after every fifth wave. Either gantry blocks one hit within five seconds, and both share a 15-second cooldown. Walk through the recharge station to reset a spent dash. To use a gantry or the recharge station again, leave and reenter after its cooldown.</p>
   <p><strong>The Narrows:</strong> Take the winding cuts between sandstone spines and look for another exit when a basin gets crowded. Rock stops movement, and direct fire needs a clear line of sight. Mortars and artillery arc over rock; orbitals strike from above. Move out of marked landing zones even when you’re behind cover. Worn survey markings are for navigation only. There are no pads or field buffs.</p>
   <p><strong>The Ice Shelf:</strong> Steer against a slide to brake. Packed routes are slippery but never break. Your rig and bosses wear down the surrounding plates; dashes and bosses take two passages instead of one. When a plate starts to fail, leave before it collapses. Water slows the rig and damages its hull if you stay in it. Keep steering or dash back onto intact ice. Broken plates refreeze slowly.</p>
+  <p><strong>The Freight Terminal:</strong> Check both tracks before crossing. Look for warning lights and listen for bells and a horn from the approaching train. Get off the track and wait for the last car to clear. Trains can destroy rigs and hostiles, even during a dash. Containers and passing trains block direct fire.</p>
   <p><strong>Encounter warnings:</strong> Stampede sends chargers, Encirclement brings enemies from separate approaches, Breeding Season sends more Splitters and Broodmothers, and Barrage sends more batteries. The HUD warns before each event and shows time remaining.</p>
   <p><strong>Elites from Wave 4:</strong> Regular enemies and specialists can carry mutations. From Wave 8, some pair a defensive mutation with an attack mutation. Visors absorb part of each hit, and green ribs heal a quarter of maximum hull per second, even under fire. Ribbed bellies leave a double-ring blast after defeat. Red cracks warn of a one-time vent at 75% hull or lower; finish the enemy during the warning to cancel it. Horns warn of a shock when you come within five units. Split chevrons warn of a blink from up to twelve units away; the ground mark shows where it will arrive.</p>
   <p><strong>Bosses every fifth wave:</strong> Draws do not repeat within a run through Wave 95. Fight Tier 1 on Waves 5–20, Tier 2 on Waves 25–40, Tier 3 on Waves 45–55, and the Board on Wave 60. The remaining bosses appear on Waves 65–95. From Wave 100, each boss wave draws a distinct pair until all pairs have been seen.</p>
@@ -1517,7 +1552,7 @@ let _audio = null, _muted = saved.get('muted', false);
 function _unlockSound() {
   try { _audio ??= new AudioContext(); _audio.resume(); } catch {}
 }
-function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.15) {
+function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volume = 0.15, pan = 0) {
   if (_muted || _audio?.state !== 'running') return;
   const t = _audio.currentTime, osc = _audio.createOscillator(), gain = _audio.createGain();
   osc.type = type;
@@ -1525,7 +1560,14 @@ function sound(freq = 440, seconds = 0.1, type = 'square', slideTo = freq, volum
   osc.frequency.exponentialRampToValueAtTime(Math.max(1, slideTo), t + seconds);
   gain.gain.setValueAtTime(volume, t);
   gain.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
-  osc.connect(gain).connect(_audio.destination);
+  osc.connect(gain);
+  if (pan) {
+    const panner = _audio.createStereoPanner();
+    panner.pan.value = pan;
+    gain.connect(panner).connect(_audio.destination);
+  } else {
+    gain.connect(_audio.destination);
+  }
   osc.start(t);
   osc.stop(t + seconds);
 }
@@ -5171,10 +5213,11 @@ const rangeFxFrag = `
     }else if(mode<20.5){
       // Legacy hostile tells use normal blending.
       vec2 q=abs(p);
-      float solid=0., hatch=0., fill=0.;
-      if(mode<14.5){
-        solid=smoothstep(.91,.98,max(q.x,q.y));
-        hatch=step(.73,fract((p.x+p.y*.34)*8.));
+       float solid=0., hatch=0., fill=0.;
+       if(mode<14.5){
+         float axial=geometry.w>0. ? geometry.z+p.x*geometry.w : p.x;
+         solid=smoothstep(.91,.98,max(q.x,q.y));
+         hatch=step(.73,fract((axial+p.y*.34)*8.));
         fill=.27;
       }else if(mode<15.5){
         float gap=step(geometry.x,abs(a));
@@ -5190,11 +5233,12 @@ const rangeFxFrag = `
           fill=fill*.36+wave*.73;
           solid=max(solid,band(r,front,.018)*wave);
         }
-      }else if(mode<16.5){
-        float edgeWidth=.625+.375*p.x;
-        float inside=step(q.y,edgeWidth);
-        solid=max(smoothstep(.92,.98,q.x),smoothstep(edgeWidth-.065,edgeWidth-.018,q.y))*inside;
-        hatch=step(.83,fract((p.x-q.y*.71)*6.+t*1.8))*inside;
+       }else if(mode<16.5){
+         float axial=geometry.w>0. ? geometry.z+p.x*geometry.w : p.x;
+         float edgeWidth=.625+.375*axial;
+         float inside=step(q.y,edgeWidth);
+         solid=max(smoothstep(.92,.98,q.x),smoothstep(edgeWidth-.065,edgeWidth-.018,q.y))*inside;
+         hatch=step(.83,fract((axial-q.y*.71)*6.+t*1.8))*inside;
         fill=inside*(.21+.21*geometry.x);
       }else if(mode<17.5){
         solid=band(r,.98,.031);
@@ -5683,6 +5727,277 @@ function buildWorld() {
   resizeWorld();
 }
 
+// Freight Terminal: color and silhouette are separate from the physical rail and wall data.
+const FREIGHT_YARD_X = 60, FREIGHT_YARD_Z = 42, FREIGHT_RAIL_END = 124;
+
+function rangeFreightMaterials() {
+  const steel = rangeSolid(_light ? '#414b4a' : '#323d3c', .26, .74);
+  const alloy = rangeSolid('#9faaa2', .25, .56);
+  const concrete = rangeSolid(_light ? '#a8b0a4' : '#52615c', .04, .93);
+  return {
+    steel, alloy, concrete, patch: rangeSolid(_light ? '#959e93' : '#495954', .05, .96),
+    loadingDeck: rangeSolid(_light ? '#726351' : '#9a8464', .12, .82),
+    ballast: rangeSolid(_light ? '#676d65' : '#343b36', .08, .99),
+    sleeper: rangeSolid(_light ? '#4c5149' : '#262f2b', .10, .94),
+    seam: rangeInk(_light ? '#777f75' : '#3b4944'), paint: rangeInk(_light ? '#e5ddbc' : '#b8b79b'),
+    pale: rangeSolid('#d8ccac', .16, .57), ochre: rangeSolid('#b68a43', .20, .58),
+    oxide: rangeSolid('#8b5040', .18, .76), enamel: rangeSolid('#3f676b', .19, .59),
+    glass: rangeSolid('#172f34', .14, .37), lamp: rangeInk('#ffe7a8'), tail: rangeInk('#e89076'),
+  };
+}
+
+function rangeFreightRail(group, m, z, halfWidth) {
+  const length = FREIGHT_RAIL_END * 2;
+  rangeFlat(group, m.ballast, 0, .013, z, length, 2 * halfWidth + .45);
+  for (let x = -FREIGHT_RAIL_END + .9; x < FREIGHT_RAIL_END; x += 1.36) {
+    rangePart(group, m.sleeper, [.32, .07, 2 * halfWidth - .26], [x, .052, z]);
+  }
+  for (const side of [-1, 1]) {
+    rangePart(group, m.steel, [length, .16, .19], [0, .09, z + side * 1.02]);
+    rangePart(group, m.alloy, [length, .055, .105], [0, .176, z + side * 1.02]);
+    for (const x of [-30, 0, 30]) {
+      for (const delta of [-1.05, -.35, .35, 1.05]) {
+        rangeFlat(group, m.paint, x + delta, .024, z + side * (halfWidth + .44), .36, .55);
+      }
+    }
+  }
+  for (const side of [-1, 1]) {
+    const x = side * (FREIGHT_YARD_X + 2.4), zz = z + 2.4;
+    rangePart(group, m.steel, [.25, 2.35, .25], [x, 1.18, zz]);
+    rangePart(group, m.steel, [.65, .75, .41], [x, 2.22, zz]);
+    rangePart(group, m.pale, [.48, .15, .43], [x, 2.28, zz]);
+  }
+}
+
+function rangeFreightWalls(view, walls) {
+  if (view.walls === walls) return;
+  // Resets may supply a new array with the same fixed layout.
+  const layout = walls.map(wall => wall.join(',')).join(';');
+  view.walls = walls;
+  if (view.layout === layout) return;
+  view.layout = layout;
+  const { root, cover, mats: m } = view;
+  const group = new THREE.Group();
+  walls.forEach(([x0, z0, x1, z1], i) => {
+    const w = x1 - x0, d = z1 - z0, alongX = w >= d;
+    const l = Math.max(w, d), b = Math.min(w, d);
+    const isPlatform = b >= 4 || l / b >= 3.5;
+    const h = isPlatform ? 1.42 : 2.35;
+    const tint = isPlatform ? m.steel : [m.enamel, m.oxide, m.ochre][i % 3];
+    const part = (mat, a, y, c, length, height, depth) => rangePart(group, mat,
+      alongX ? [length, height, depth] : [depth, height, length],
+      [(x0 + x1) / 2 + (alongX ? a : c), y, (z0 + z1) / 2 + (alongX ? c : a)]);
+    // Tuck the body and end frames inside the roof lip without sharing exposed planes.
+    const capDepth = .11, bodyHeight = h - capDepth + .02;
+    part(tint, 0, bodyHeight / 2, 0, l - .12, bodyHeight, b - .12);
+    part(isPlatform ? m.loadingDeck : m.alloy, 0, h - capDepth / 2, 0, l, capDepth, b);
+    for (const side of [-1, 1]) {
+      part(m.steel, 0, .22, side * (b / 2 - .08), l, .18, .16);
+      part(m.steel, side * (l / 2 - .12), bodyHeight / 2, 0, .18, bodyHeight, b - .06);
+      const ribs = Math.min(14, Math.floor(l / .62));
+      for (let r = 1; r < ribs; r++) {
+        part(isPlatform ? m.alloy : tint, l * (r / ribs - .5), h * .52,
+          side * (b / 2 - .065), .10, h - .40, .09);
+      }
+      if (isPlatform) {
+        for (let r = 0; r < 5; r++) {
+          part(m.ochre, side * (l / 2 - .3 - r * .32), h + .014, side * (b / 2 - .24), .16, .026, .44);
+        }
+      } else {
+        part(m.pale, side * (l / 2 - .65), h + .014, 0, .76, .026, b - .52);
+      }
+    }
+  });
+  if (cover) {
+    for (const mesh of cover.children) mesh.geometry.dispose();
+    root.remove(cover);
+  }
+  view.cover = rangeBake(group, { receive: true });
+  root.add(view.cover);
+}
+
+function rangeFreightTrain(m) {
+  const train = new THREE.Group(), length = 54;
+  const part = (mat, span, x, y, z = 0, kind = 'box', rot) =>
+    rangePart(train, mat, span, [x, y, z], kind, rot);
+  const locomotive = 9.4, car = (length - locomotive) / 4;
+  for (let i = 0; i <= 4; i++) {
+    const span = i ? car : locomotive;
+    const lead = i ? -locomotive - (i - 1) * car : 0;
+    const x = lead - span / 2;
+    part(m.steel, [span - .44, .31, 2.86], x, .71);
+    part(m.steel, [span - .08, .15, .52], x, .58);
+    for (const axle of [-1.1, -.57, .57, 1.1]) {
+      const wheelX = x + Math.sign(axle) * (span * .24 + (Math.abs(axle) - .8));
+      for (const side of [-1, 1]) {
+        part(m.steel, [.66, .24, .66], wheelX, .44, side * 1.05, 'piston', [Math.PI / 2, 0, 0]);
+      }
+    }
+    if (!i) continue;
+    const tint = i % 2 ? m.oxide : m.enamel;
+    const y = i === 3 ? 1.42 : 1.81, h = i === 3 ? 1.15 : 1.94;
+    part(tint, [span - 1.0, h, 2.65], x, y);
+    part(m.steel, [span - .75, .115, 2.76], x, y + h / 2);
+    for (const side of [-1, 1]) {
+      for (let r = -7; r <= 7; r++) part(tint, [.12, h - .26, .11], x + r * .60, y, side * 1.34);
+      part(m.pale, [span - 1.15, .10, .06], x, y + h / 2 - .26, side * 1.351);
+      part(m.alloy, [.20, h, 2.74], x + side * (span / 2 - .62), y);
+      part(m.pale, [.62, .026, 2.19], x + side * (span / 2 - 1.13), y + h / 2 + .081);
+      if (i === 4) part(m.tail, [.08, .17, .18], -length + .20, .86, side * .93);
+    }
+  }
+  part(m.steel, [1.08, .36, 2.96], -.54, .49);
+  part(m.ochre, [2.04, .94, 2.45], -1.40, 1.32);
+  part(m.ochre, [3.15, 1.50, 2.40], -6.92, 1.61);
+  part(m.enamel, [2.02, 2.19, 2.80], -3.55, 1.88);
+  part(m.steel, [2.32, .18, 2.95], -3.55, 3.035);
+  part(m.glass, [.10, .67, 2.24], -2.51, 2.50);
+  part(m.pale, [.12, .10, 2.55], -.33, 1.73);
+  part(m.steel, [.67, .49, .67], -5.65, 2.54);
+  for (let r = 0; r < 5; r++) part(m.steel, [.22, .075, 1.76], -6.65 - r * .30, 2.40);
+  for (const side of [-1, 1]) {
+    part(m.glass, [1.52, .67, .09], -3.55, 2.50, side * 1.405);
+    part(m.enamel, [.11, .69, .104], -3.55, 2.50, side * 1.407);
+    part(m.pale, [2.65, .15, .055], -6.95, 1.81, side * 1.218);
+    part(m.lamp, [.08, .31, .37], -.28, 1.41, side * .74);
+    for (let r = 0; r < 3; r++) part(m.ochre, [.026, .27, .11], -.009, .50, side * (.39 + r * .32), 'box',
+      [side * -.47, 0, 0]);
+  }
+  return rangeBake(train);
+}
+
+function rangeFreightWarning(root, z, halfWidth) {
+  // Shade the exact longitudinal approach and occupied intervals on both shoulders.
+  const material = new THREE.ShaderMaterial({
+    uniforms: {
+      front: { value: 0 }, dir: { value: 1 }, lead: { value: 0 }, span: { value: 0 }, t: { value: 0 },
+      halfX: { value: FREIGHT_YARD_X }, ink: { value: new THREE.Color('#17201d') },
+      incoming: { value: new THREE.Color('#ffd675') }, occupied: { value: new THREE.Color('#ff9a75') },
+    },
+    vertexShader: `
+      varying vec2 railUV;
+      void main(){ railUV=uv; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }
+    `,
+    fragmentShader: `
+      varying vec2 railUV;
+      uniform float front,dir,lead,span,t,halfX;
+      uniform vec3 ink,incoming,occupied;
+      void main(){
+        float x=(2.*railUV.x-1.)*halfX;
+        float along=(x-front)*dir;
+        float rim=abs(2.*railUV.y-1.);
+        if(rim<.69 || along < -span || along > lead) discard;
+        float arrow=abs((rim-.845)/.155);
+        float stripe=step(.39,fract((x*dir-(along>0.?t*2.9:0.))/2.6+.36*arrow));
+        vec3 signal=along>0.?incoming:occupied;
+        gl_FragColor=vec4(mix(ink,signal,max(stripe,step(.96,rim))),1.);
+        #include <colorspace_fragment>
+      }
+    `,
+  });
+  return rangeFlat(root, material, 0, .102, z, 2 * FREIGHT_YARD_X, 2 * halfWidth);
+}
+
+function rangeFreightArena(freight) {
+  const root = new THREE.Group(), paving = new THREE.Group(), m = rangeFreightMaterials();
+  rangeFlat(root, m.concrete, 0, -.018, 0, 520, 520).receiveShadow = true;
+  for (let x = -54; x < 60; x += 12) {
+    rangeFlat(paving, m.seam, x, .004, 0, .045, 2 * FREIGHT_YARD_Z);
+    for (let z = -36; z < 42; z += 12) {
+      rangeFlat(paving, m.seam, x + 6, .004, z + (x % 24 ? 2 : -2), 12, .045);
+      if ((x + z) % 5 === 0) rangeFlat(paving, m.patch, x + 6, -.002, z, 10.7, 9.7);
+    }
+  }
+  for (const side of [-1, 1]) {
+    rangeFlat(paving, m.paint, 0, .012, side * FREIGHT_YARD_Z, 2 * FREIGHT_YARD_X, .16);
+    rangeFlat(paving, m.paint, side * FREIGHT_YARD_X, .012, 0, .16, 2 * FREIGHT_YARD_Z);
+  }
+  root.add(rangeStencil('FREIGHT / TERMINAL', m.paint.color, 11, 1.03, [-7, .024, -2.1]));
+  const prefab = rangeFreightTrain(m);
+  const tracks = [...freight.lines].sort((a, b) => a.z - b.z).map(({ z, halfWidth }, i) => {
+    rangeFreightRail(paving, m, z, halfWidth);
+    const warning = rangeFreightWarning(root, z, halfWidth);
+    const train = prefab.clone();
+    root.add(train);
+    for (const x of [-30, 0, 30]) {
+      root.add(rangeStencil(`TRACK ${i + 1}`, m.paint.color, 4.6, .74, [x, .028, z + (i ? 2.75 : -2.75)]));
+    }
+    const signal = $(`freight-signal-${i + 1}`);
+    return { train, warning, signal, phase: null, name: `Track ${i + 1}`, clock: signal.querySelector('.freight-clock'),
+      label: signal.querySelector('.freight-state'), direction: signal.querySelector('.freight-direction'),
+      announcement: signal.querySelector('.freight-announcement') };
+  });
+  root.add(rangeBake(paving, { receive: true }));
+  const view = { root, mats: m, tracks, marker: new THREE.Vector3(),
+    fog: new THREE.Fog(_light ? '#a8b0a4' : '#52615c', FLATS_FOG_NEAR, FLATS_FOG_NEAR + FLATS_FOG_SPAN) };
+  rangeFreightWalls(view, freight.walls);
+  return view;
+}
+
+function rangeFreightSignalPosition(marker, track, line, safeTop, safeBottom) {
+  const { signal } = track, { z, halfWidth } = line;
+  let railTop = Infinity, railBottom = -Infinity;
+  // Protect the projected train silhouette, including the cab roof, not just the rail center.
+  for (const height of [0, 3.15]) for (const side of [-1, 1]) {
+    const screen = marker.set(sim.p.x, height, z + side * halfWidth).project(camera);
+    const y = (1 - screen.y) * innerHeight / 2;
+    railTop = Math.min(railTop, y);
+    railBottom = Math.max(railBottom, y);
+  }
+  const above = railTop - 36, below = railBottom + 36;
+  let putAbove = z < 0;
+  // Prefer the outer side of each track; switch if it would meet the HUD or viewport edge.
+  if (putAbove ? above < safeTop : below > safeBottom) putAbove = above - safeTop >= safeBottom - below;
+  const y = Math.round(rangeClamp(putAbove ? above : below, safeTop, safeBottom));
+  if (track.signalY !== y) {
+    track.signalY = y;
+    signal.style.setProperty('--freight-y', `${y}px`);
+  }
+  const pointer = y < (railTop + railBottom) / 2 ? 'down' : 'up';
+  if (signal.dataset.pointer !== pointer) signal.dataset.pointer = pointer;
+}
+
+function rangeFreightDraw(view, freight) {
+  rangeFreightWalls(view, freight.walls);
+  const { time, lines } = freight;
+  const safeBottom = Math.max(27, innerHeight - 27);
+  const safeTop = Math.min(safeBottom, (rangeArt.hudBottom ?? 0) + 27);
+  camera.updateMatrixWorld();
+  for (const line of lines) {
+    const { z, dir, speed, length, warning: notice } = line;
+    const track = view.tracks[Number(z > 0)];
+    const { train, warning, signal, clock, label, direction } = track;
+    const front = freightFront(line, time), tail = front - dir * length;
+    train.visible = Math.max(front, tail) >= -FREIGHT_RAIL_END && Math.min(front, tail) <= FREIGHT_RAIL_END;
+    train.position.set(front, 0, z);
+    train.rotation.y = dir === 1 ? 0 : Math.PI;
+    train.scale.x = length / 54;
+    const u = warning.material.uniforms;
+    u.front.value = front;
+    u.dir.value = dir;
+    u.lead.value = speed * notice;
+    u.span.value = length;
+    u.t.value = time % 26;
+    const gap = (sim.p.x - front) * dir, eta = gap / speed;
+    const phase = gap <= 0 && gap >= -length ? 'occupied' : eta > 0 && eta <= notice ? 'incoming' : '';
+    signal.hidden = !phase;
+    if (phase !== track.phase) {
+      track.phase = phase;
+      signal.dataset.phase = phase;
+      label.textContent = phase === 'occupied' ? 'OCCUPIED' : phase ? 'CLEAR TRACK' : '';
+      track.announcement.textContent = phase ? `${track.name}: ${label.textContent}` : '';
+    }
+    if (!phase) continue;
+    // Keep simultaneous warnings on opposite inbound edges, even if both tracks are cropped.
+    signal.dataset.entry = dir > 0 ? 'left' : 'right';
+    const arrow = dir > 0 ? '▶' : '◀';
+    if (direction.textContent !== arrow) direction.textContent = arrow;
+    rangeFreightSignalPosition(view.marker, track, line, safeTop, safeBottom);
+    const text = phase === 'incoming' ? `${(Math.ceil(eta * 10) / 10).toFixed(1)}s` : '';
+    if (clock.textContent !== text) clock.textContent = text;
+  }
+}
+
 function resizeWorld() {
   const a = rangeArt;
   if (!a.built) return;
@@ -5693,7 +6008,8 @@ function resizeWorld() {
   a.inFlats = !title && sim.site === combatSites.flats;
   a.inNarrows = !title && sim.site === combatSites.narrows;
   a.inIce = !title && sim.site === combatSites.ice;
-  a.scrolling = a.inFlats || a.inNarrows || a.inIce;
+  a.inFreight = !title && Boolean(sim.freight);
+  a.scrolling = a.inFlats || a.inNarrows || a.inIce || a.inFreight;
   if (a.inFlats && !a.flats) {
     a.flats = flatsArena();
     a.arena.add(a.flats);
@@ -5709,7 +6025,12 @@ function resizeWorld() {
     a.arena.add(a.ice.root);
     a.iceFog = new THREE.Fog(a.ice.colors.distance, FLATS_FOG_NEAR, FLATS_FOG_NEAR + FLATS_FOG_SPAN);
   }
-  const fieldFog = a.inFlats ? a.flatsFog : a.inNarrows ? a.narrowsFog : a.inIce ? a.iceFog : a.fog;
+  if (a.inFreight && !a.freight) {
+    a.freight = rangeFreightArena(sim.freight);
+    a.arena.add(a.freight.root);
+  }
+  const fieldFog = a.inFlats ? a.flatsFog : a.inNarrows ? a.narrowsFog : a.inIce ? a.iceFog : a.inFreight ? a.freight.fog : a.fog;
+  if (a.freight) a.freight.root.visible = a.inFreight;
   a.range.visible = !a.scrolling;
   if (a.flats) a.flats.visible = a.inFlats;
   if (a.narrows) a.narrows.visible = a.inNarrows;
@@ -6025,7 +6346,8 @@ function rangeHostileGuide(from, to, tint, opacity, speed = 0) {
 function rangeBossStrike(strike, time, windup) {
   const a = rangeArt;
   const { kind, shape, r, at, length, arms, turn, core, force } = strike;
-  const { x, z, angle, progress } = combatBossHazardPose(strike, time);
+  const pose = combatBossHazardPose(strike, time);
+  const { x, z, angle, progress } = pose;
   const active = time >= at && !strike.spent;
   const life = strike.spent ? .66 * (1 - rangeClamp((time - at) / .16)) : active ? 1 : .72 + .28 * windup;
   const tint = kind === 'molten' ? a.tint.helio : kind === 'singularity' ? a.tint.violet :
@@ -6046,23 +6368,27 @@ function rangeBossStrike(strike, time, windup) {
       false, active ? time : windup, life, overlay);
   };
   if (shape === 'strip') {
-    if (strike.ride && active) {
+    const riding = strike.ride && active;
+    const sections = (start, end, draw) => combatStripSpans(pose, combatStripSource(strike, pose, riding), start, end, draw);
+    if (riding) {
       // Only the part of the lane occupied by the engine can hit.
       const lead = length * (2 * progress - 1);
-      span(angle, Math.max(-length, lead - 1.15), Math.min(length, lead + 1.15), true);
-      rangeHostileGuide({ x: x - Math.cos(angle) * length, z: z - Math.sin(angle) * length },
-        { x: x + Math.cos(angle) * length, z: z + Math.sin(angle) * length }, tint, .78, -1.3);
-    } else span(angle, -length, length);
+      sections(Math.max(-length, lead - 1.15), Math.min(length, lead + 1.15),
+        (start, end) => span(angle, start, end, true));
+      sections(-length, length, (start, end) => rangeHostileGuide(
+        { x: x + Math.cos(angle) * start, z: z + Math.sin(angle) * start },
+        { x: x + Math.cos(angle) * end, z: z + Math.sin(angle) * end }, tint, .78, -1.3));
+    } else sections(-length, length, (start, end) => span(angle, start, end));
     return;
   }
   if (shape === 'sweep') {
     for (let i = 0; i < arms; i++) {
       const a0 = angle + i * RANGE_TAU / arms;
-      const end = a.inNarrows
-        ? length * canyonHit(x, z, x + Math.cos(a0) * length, z + Math.sin(a0) * length)
-        : length;
+      const xx = x + Math.cos(a0) * length, zz = z + Math.sin(a0) * length;
+      const end = length * (a.inFreight ? combatShotFraction(x, z, xx, zz) : a.inNarrows ? canyonHit(x, z, xx, zz) : 1);
       span(a0, .8, end);
-      if (!active) mark(25, x, z, length, length, a0, turn, true);
+      const guide = a.inFreight ? end : length;
+      if (!active && (!a.inFreight || guide > .8)) mark(25, x, z, guide, guide, a0, turn, true);
     }
     return;
   }
@@ -6086,6 +6412,16 @@ function rangeLegacyStrike(strike, t) {
   const tint = kind === 'elite-blink' ? a.tint.violet : kind === 'elite-shock' || kind === 'flywheel'
     ? a.tint.orbital : kind === 'elite-burst' ? a.tint.helio : a.tint.red;
   const life = strike.spent ? 1 - rangeClamp((sim.time - at) / .16) : .72 + .28 * t;
+  if (a.inFreight && (kind === 'shear' || kind === 'collector')) {
+    const { length, angle } = strike;
+    combatStripSpans(strike, strike, -length, length, (start, end) => {
+      const mid = (start + end) / 2, half = (end - start) / 2;
+      const center = combatBossEnd(strike, mid);
+      const u = rangeHostilePlane(mode, center.x, center.z, half, r, angle, tint, t, life);
+      if (u) u.geometry.value.set(Number(kind === 'collector' && sim.time >= strike.pullAt), 0, mid / length, half / length);
+    });
+    return;
+  }
   const u = rangeHostilePlane(mode, x, z, strike.length ?? r, r, strike.angle ?? 0, tint, t, life);
   if (!u) return;
   if (kind === 'flywheel') u.geometry.value.set(strike.gap,
@@ -6106,6 +6442,8 @@ function rangeBossSupportGuides() {
     const repairing = unit.bossAux === 'repair' && boss.hp < boss.maxHP &&
       combatDist2(unit.x, unit.z, boss.x, boss.z) < 6.5 ** 2;
     if ((!tether && !repairing) || a.inNarrows && canyonHit(unit.x, unit.z, boss.x, boss.z) < 1) continue;
+    // A blocked repair link transfers nothing, so don't paint even a partial connection.
+    if (a.inFreight && repairing && !combatHasShot(unit.x, unit.z, boss.x, boss.z)) continue;
     if (tether) rangeHostileGuide(unit, boss, a.tint.orbital, .62);
     else rangeHostileGuide(unit, boss, a.tint.acid, .84, 1.5);
   }
@@ -6512,9 +6850,13 @@ function rangeDrawEnemies(abilityQuiet) {
       const u = mesh.material.uniforms;
       u.t.value = sim.time;
       u.life.value = .73 + .27 * Math.sin(sim.time * 20);
-      const hit = a.inNarrows && e.charger && !tracking
-        ? canyonHit(e.x, e.z, e.x + Math.sin(e.angle) * reach, e.z + Math.cos(e.angle) * reach, .36)
-        : 1;
+      let hit = 1;
+      if ((a.inNarrows || a.inFreight) && e.charger && !tracking) {
+        const xx = e.x + Math.sin(e.angle) * reach, zz = e.z + Math.cos(e.angle) * reach;
+        hit = canyonHit(e.x, e.z, xx, zz, .36);
+        // Static cover stops the body; train contact uses the center of the charge.
+        if (a.inFreight) hit = Math.min(hit, freightHit(e.x, e.z, xx, zz));
+      }
       // Clip the arrow independently of both ridge warning ring styles.
       u.geometry.value.set(hit, Number(hit < 1), Number(tracking), Number(e.ridgeTell === 'locked'));
     }
@@ -6602,6 +6944,7 @@ function drawWorld(dt) {
       a.drawnFollowZ = a.follow.z;
     }
     if (a.inIce) iceDraw(a.ice);
+    if (a.inFreight) rangeFreightDraw(a.freight, sim.freight);
     const p = sim.p, rig = a.rig, reset = sim.time < (a.lastSimTime ?? 0);
     if (reset || combat.deployment.clear > 0) {
       for (const e of a.effects) e.mesh.visible = false;
@@ -6648,6 +6991,7 @@ function drawWorld(dt) {
     rangeDrawEffects(state === 'paused' ? 0 : dt);
     rangeTrialDrawFx(trialFx, state === 'paused' ? 0 : dt, innerHeight * renderer.getPixelRatio());
   }
+  $('freight-signals').hidden = !a.inFreight || state !== 'playing' || Boolean(fieldOffer);
   rangeDrawLock();
   for (let i = ability.used; i < ability.planes.length; i++) ability.planes[i].visible = false;
   rangeFlushParticles(a.particles, a.sparks);
@@ -6760,6 +7104,7 @@ const combatSites = {
   ] },
   narrows: { name: 'The Narrows', halfX: 60, halfZ: 42 },
   ice: { name: 'The Ice Shelf', halfX: 60, halfZ: 42 },
+  freight: { name: 'The Freight Terminal', halfX: 60, halfZ: 42 },
 };
 // The outer wash connects both ends of every cut. The two northwest
 // spines meet in an elbow; all open gaps admit a boss with room to turn.
@@ -6783,6 +7128,14 @@ const narrowsWalls = [
   { x1: 36, z1: -7, x2: 53, z2: -2 },
   { x1: 21, z1: 5, x2: 39, z2: 10 },
   { x1: 33, z1: 16, x2: 39, z2: 34 },
+];
+const narrowsCollisionWalls = narrowsWalls.map(({ x1, z1, x2, z2 }) => [x1, z1, x2, z2]);
+const freightWalls = [
+  [-52, -28, -44, -25], [-34, -21, -22, -18], [-14, -29, -6, -26],
+  [8, -23, 20, -20], [29, -31, 37, -28], [46, -22, 54, -19],
+  [-50, -2, -42, 1], [-29, 0, -17, 3], [16, -3, 28, 0], [41, -1, 49, 2],
+  [-53, 21, -41, 24], [-32, 29, -24, 32], [-15, 19, -7, 22],
+  [4, 28, 16, 31], [24, 19, 32, 22], [43, 26, 55, 29],
 ];
 const flatsPad = { halfLength: 1.3, halfWidth: .85, duration: .4, speed: 1.85 };
 const flatsLocalEntryReach = 32, flatsMaxEntryReach = 512;
@@ -6924,7 +7277,7 @@ let fieldOffer = null;
 let fieldModRevision = 0;
 const sim = {
   p: { x: 0, z: 0, hp: fieldHull, inv: 0, dashCD: 0, angle: 0 },
-  site: combatSites.range, pad: null, boostPad: null, boost: 0, landmarks: null,
+  site: combatSites.range, pad: null, boostPad: null, boost: 0, landmarks: null, freight: null,
   enemies: [], zones: [], strikes: [], mines: [], eliteBursts: [], time: 0, chains: 0, lock: null,
 };
 const observations = { gravity: 0, thermal: 0, electrical: 0, cryo: 0, chemical: 0,
@@ -6971,26 +7324,35 @@ function canyonNearRidge({ x, z }, reach) {
   });
 }
 
-// Slab intersection against the same expanded rectangles for visibility,
-// pathfinding and motion. Bodies can slide tangentially along a face.
-function canyonHit(x, z, xx, zz, r = 0, contact) {
-  if (sim.site !== combatSites.narrows) return 1;
+const combatCover = () => sim.freight?.walls ?? (sim.site === combatSites.narrows ? narrowsCollisionWalls : null);
+
+// Slab intersection shared by permanent cover and the moving train bodies.
+function combatRectEntry(x, z, xx, zz, left, top, right, bottom, canSlide = false, face) {
+  if (x < left && xx < left || x > right && xx > right ||
+      z < top && zz < top || z > bottom && zz > bottom) return Infinity;
+  // A ray touching a face hits it. A body already touching can leave.
+  if (canSlide && (x === left && xx <= left || x === right && xx >= right ||
+      z === top && zz <= top || z === bottom && zz >= bottom)) return Infinity;
   const dx = xx - x, dz = zz - z;
+  const tx = dx ? ((dx > 0 ? left : right) - x) / dx : -Infinity;
+  const tz = dz ? ((dz > 0 ? top : bottom) - z) / dz : -Infinity;
+  const entry = Math.max(0, tx, tz);
+  if (entry > 1 || dx && entry > ((dx > 0 ? right : left) - x) / dx ||
+      dz && entry > ((dz > 0 ? bottom : top) - z) / dz) return Infinity;
+  if (face) face.vertical = tx >= tz;
+  return entry;
+}
+
+function canyonHit(x, z, xx, zz, r = 0, contact) {
+  const walls = combatCover();
+  if (!walls) return 1;
+  const face = contact ? {} : null;
   let hit = 1;
-  for (const w of narrowsWalls) {
-    const left = w.x1 - r, right = w.x2 + r, top = w.z1 - r, bottom = w.z2 + r;
-    if (x < left && xx < left || x > right && xx > right ||
-        z < top && zz < top || z > bottom && zz > bottom) continue;
-    // A ray touching a face hits it. A body already touching can leave.
-    if ((r || contact) && (x === left && xx <= left || x === right && xx >= right ||
-        z === top && zz <= top || z === bottom && zz >= bottom)) continue;
-    const tx = dx ? ((dx > 0 ? left : right) - x) / dx : -Infinity;
-    const tz = dz ? ((dz > 0 ? top : bottom) - z) / dz : -Infinity;
-    const entry = Math.max(0, tx, tz);
-    if (entry > hit || dx && entry > ((dx > 0 ? right : left) - x) / dx ||
-        dz && entry > ((dz > 0 ? bottom : top) - z) / dz) continue;
+  for (const [left, top, right, bottom] of walls) {
+    const entry = combatRectEntry(x, z, xx, zz, left - r, top - r, right + r, bottom + r, r || contact, face);
+    if (entry > hit) continue;
     hit = entry;
-    if (contact) contact.vertical = tx >= tz;
+    if (contact) contact.vertical = face.vertical;
   }
   return hit;
 }
@@ -7000,8 +7362,21 @@ function canyonOpen(x, z, r = 0) {
 }
 
 function canyonMove(e, xx, zz, r = canyonRadius(e), slide = true) {
-  const face = sim.site === combatSites.narrows ? {} : null;
+  const face = combatCover() ? {} : null;
   const hit = face ? canyonHit(e.x, e.z, xx, zz, r, face) : 1;
+  const t = face?.vertical === undefined ? 1 : Math.max(0, hit - 1e-6);
+  // Trains stop motion by killing the entrant, not by ending a charge early.
+  // A wall takes precedence if it stops this leg before the train.
+  if (sim.freight && e.hp > 0) {
+    const dx = (xx - e.x) * t, dz = (zz - e.z) * t;
+    const train = freightHit(e.x, e.z, e.x + dx, e.z + dz);
+    if (train <= 1) {
+      e.x += dx * train;
+      e.z += dz * train;
+      freightDefeat(e);
+      return false;
+    }
+  }
   if (face?.vertical === undefined) {
     if (sim.ice) {
       if (e === sim.p) {
@@ -7013,12 +7388,113 @@ function canyonMove(e, xx, zz, r = canyonRadius(e), slide = true) {
     e.z = zz;
     return false;
   }
-  const t = Math.max(0, hit - 1e-6);
   e.x += (xx - e.x) * t;
   e.z += (zz - e.z) * t;
   // The residual is axis-aligned; a second hit stops it completely.
   if (slide) canyonMove(e, face.vertical ? e.x : xx, face.vertical ? zz : e.z, r, false);
   return true;
+}
+
+// Match the visible rail extent, not the rig's containment boundary.
+const freightRailEnd = 124;
+
+function freightYard() {
+  const train = { speed: 20, length: 54, halfWidth: 1.7, warning: 4 };
+  return { time: 0, walls: freightWalls.map(wall => [...wall]), lines: [
+    { ...train, z: -8, dir: 1, first: 6, period: 17 },
+    { ...train, z: 8, dir: -1, first: 10.5, period: 21.5 },
+  ] };
+}
+
+function freightFront(line, time) {
+  const { halfX } = combatSites.freight;
+  const { dir, first, period, speed, length } = line;
+  const elapsed = time - first;
+  const pass = elapsed < 0 ? elapsed : elapsed % period;
+  // Switch trains only after the old tail clears the visible rails. At this
+  // point the next train's nose is still outside the opposite rail end.
+  const exit = (halfX + freightRailEnd + length) / speed;
+  const approach = pass > exit ? pass - period : pass;
+  return dir * (approach * speed - halfX);
+}
+
+function freightTrainBox(line, time) {
+  const nose = freightFront(line, time), tail = nose - line.dir * line.length;
+  const left = Math.min(nose, tail), right = Math.max(nose, tail);
+  if (left > freightRailEnd || right < -freightRailEnd) return null;
+  return [left, line.z - line.halfWidth, right, line.z + line.halfWidth];
+}
+
+function freightHit(x, z, xx, zz, clearance = 0) {
+  const { freight } = sim;
+  let hit = Infinity;
+  for (const line of freight.lines) {
+    const width = line.halfWidth + clearance;
+    const top = line.z - width, bottom = line.z + width;
+    if (z < top && zz < top || z > bottom && zz > bottom) continue;
+    const box = freightTrainBox(line, freight.time);
+    if (box) hit = Math.min(hit, combatRectEntry(x, z, xx, zz, box[0] - clearance, top, box[2] + clearance, bottom));
+  }
+  return hit;
+}
+
+function freightDefeat(e) {
+  e.hp = 0; // The timetable is not weapon damage.
+  if (e === sim.p) trialHullLoss();
+  else if (combatDefeatCredit(e)) trialDefeat(e);
+}
+
+function freightResolveBodies() {
+  const p = sim.p;
+  if (p.hp > 0 && freightHit(p.x, p.z, p.x, p.z) === 0) freightDefeat(p);
+  for (const e of sim.enemies) {
+    if (e.hp > 0 && freightHit(e.x, e.z, e.x, e.z) === 0) freightDefeat(e);
+  }
+}
+
+function freightTrackAt(x, z, clearance = 0) {
+  if (!sim.freight || Math.abs(x) > freightRailEnd + clearance) return null;
+  return sim.freight.lines.find(line => Math.abs(z - line.z) <= line.halfWidth + clearance);
+}
+
+const freightRailMargin = .35;
+
+function freightRailConflict(line, x, xx, enter, leave) {
+  const { halfX } = sim.site, { first, dir, speed, period, length } = line;
+  const now = sim.freight.time;
+  const a = dir * x, b = dir * xx;
+  const reach = freightRailEnd + length;
+  if (Math.max(a, b) < -reach || Math.min(a, b) > reach) return false;
+  const noseAt = first + (halfX + Math.max(-freightRailEnd, Math.min(a, b))) / speed;
+  const tailAt = first + (halfX + Math.min(freightRailEnd, Math.max(a, b)) + length) / speed;
+  // Test the first train whose tail could still be there when the boss enters.
+  const pass = Math.max(0, Math.ceil((now + enter - tailAt) / period));
+  return now + leave >= noseAt + pass * period;
+}
+
+function freightBankZ(line, z, margin, tie = 1) {
+  return line.z + (Math.sign(z - line.z) || tie) * (line.halfWidth + margin);
+}
+
+function freightBossRailGoal(e, vx, vz, goal) {
+  const speed = Math.hypot(vx, vz);
+  const legTime = speed ? Math.hypot(goal.x - e.x, goal.z - e.z) / speed : 0;
+  for (const line of sim.freight.lines) {
+    const offset = e.z - line.z, edge = line.halfWidth + freightRailMargin;
+    const exposed = Math.abs(offset) < edge - 1e-6;
+    if (!exposed && (offset * vz >= 0 || Math.abs(offset) > edge + 1.15)) continue;
+    const t1 = (-edge - offset) / vz, t2 = (edge - offset) / vz;
+    const enter = exposed ? 0 : Math.max(0, Math.min(t1, t2));
+    if (enter > Math.min(legTime, line.warning)) continue;
+    const leave = vz ? Math.max(t1, t2) : Infinity;
+    const end = Math.min(leave, legTime);
+    // Do not extrapolate past a target or corner. If the leg ends on the
+    // track, check for an arrival even if the boss has no velocity there.
+    const vulnerableUntil = leave <= legTime ? end : Math.max(end, line.warning);
+    if (!freightRailConflict(line, e.x + vx * enter, e.x + vx * end, enter, vulnerableUntil + .3)) continue;
+    return exposed ? freightBankZ(line, e.z, freightRailMargin, Math.sign(vz) || 1) : e.z;
+  }
+  return null;
 }
 
 function icePackedAt(x, z) {
@@ -7139,13 +7615,16 @@ function icePlateAt(x, z) {
 
 // A visibility graph per body size. Stand slightly off the corners so a
 // pursuer can turn without having to hit an exact floating-point position.
-const canyonGraphs = new Map();
+const canyonGraphs = new WeakMap();
 function canyonGraph(r) {
-  if (canyonGraphs.has(r)) return canyonGraphs.get(r);
+  const walls = combatCover();
+  let graphs = canyonGraphs.get(walls);
+  if (!graphs) canyonGraphs.set(walls, graphs = new Map());
+  if (graphs.has(r)) return graphs.get(r);
   const nodes = [], margin = r + .18;
-  for (const wall of narrowsWalls) {
-    for (const x of [wall.x1 - margin, wall.x2 + margin]) {
-      for (const z of [wall.z1 - margin, wall.z2 + margin]) {
+  for (const wall of walls) {
+    for (const x of [wall[0] - margin, wall[2] + margin]) {
+      for (const z of [wall[1] - margin, wall[3] + margin]) {
         if (!canyonOpen(x, z, r)) continue; // Buried inside an adjoining spine.
         const node = { x, z, wall, index: nodes.length, edges: [] };
         for (const other of nodes) {
@@ -7159,7 +7638,7 @@ function canyonGraph(r) {
     }
   }
   const graph = { nodes, flows: new WeakMap() };
-  canyonGraphs.set(r, graph);
+  graphs.set(r, graph);
   return graph;
 }
 
@@ -7169,9 +7648,9 @@ function canyonGraph(r) {
 function canyonGoal({ x, z }, r) {
   if (canyonOpen(x, z, r)) return { x, z };
   const xs = [x], zs = [z], margin = r + .02;
-  for (const w of narrowsWalls) {
-    xs.push(w.x1 - margin, w.x2 + margin);
-    zs.push(w.z1 - margin, w.z2 + margin);
+  for (const [left, top, right, bottom] of combatCover()) {
+    xs.push(left - margin, right + margin);
+    zs.push(top - margin, bottom + margin);
   }
   let goal, best = Infinity;
   for (const xx of xs) for (const zz of zs) {
@@ -7190,6 +7669,7 @@ function canyonFlow(target, r) {
       canyonHit(flow.goal.x, flow.goal.z, target.x, target.z) === 1) return flow;
   const goal = canyonGoal(target, r);
   const costs = new Float64Array(nodes.length), settled = new Uint8Array(nodes.length);
+  if (!goal) return { nodes: [], costs, goal: null };
   for (const { x, z, index } of nodes) {
     costs[index] = canyonHit(x, z, goal.x, goal.z, r) === 1 ? Math.hypot(goal.x - x, goal.z - z) : Infinity;
   }
@@ -7213,6 +7693,7 @@ function canyonFlow(target, r) {
 function canyonRoute(from, target, r, flank = false) {
   const { x, z } = from;
   const { nodes, costs, goal } = canyonFlow(target, r);
+  if (!goal) return { distance: Infinity };
   if (canyonHit(x, z, goal.x, goal.z, r) === 1)
     return { waypoint: goal, distance: Math.hypot(goal.x - x, goal.z - z) };
   let waypoint, distance = Infinity;
@@ -7244,7 +7725,7 @@ function canyonPursuit(e, target, dt) {
   }
   // Reuse the visible first leg until a turn, displacement or rig reversal.
   let route = e.route;
-  if (!route || route.target !== target || combatDist2(route.x, route.z, target.x, target.z) > 1.5 ** 2 ||
+  if (!route?.waypoint || route.target !== target || combatDist2(route.x, route.z, target.x, target.z) > 1.5 ** 2 ||
       combatDist2(e.x, e.z, route.waypoint.x, route.waypoint.z) < .03 ** 2 ||
       !route.waypoint.wall && canyonHit(route.waypoint.x, route.waypoint.z, target.x, target.z) < 1 ||
       route.flank && (sim.time >= route.until || combat.deployment.remaining <= 0) ||
@@ -7254,6 +7735,7 @@ function canyonPursuit(e, target, dt) {
     if (leg.flank) e.flankLeft = 0;
     route = e.route = { ...leg, x: target.x, z: target.z, target, until: sim.time + 4.5 };
   }
+  if (!route.waypoint) return Infinity;
   const dx = route.waypoint.x - e.x, dz = route.waypoint.z - e.z;
   e.angle = Math.atan2(dx, dz);
   return Math.hypot(dx, dz) / dt;
@@ -7796,8 +8278,9 @@ function iceWaterDamage() {
 function resetCombat(site = 'range') {
   sim.site = Object.hasOwn(combatSites, site) ? combatSites[site] : combatSites.range;
   sim.ice = sim.site === combatSites.ice ? iceShelf() : null;
+  sim.freight = sim.site === combatSites.freight ? freightYard() : null;
   sim.p.iceWaterHitAt = null;
-  for (const graph of canyonGraphs.values()) graph.flows.delete(sim.p);
+  for (const graph of canyonGraphs.get(narrowsCollisionWalls)?.values() ?? []) graph.flows.delete(sim.p);
   sim.landmarks = sim.site === combatSites.flats ? {
     mastReady: 0, drumsSpent: flatsDrumRacks.map(() => false), shieldUntil: 0, gantryReady: 0,
     chillerReady: 0, rechargeReady: 0,
@@ -8193,6 +8676,11 @@ function combatAddEnemy(wave, kind, x, z, bending = false, bendX = 0, bendZ = 0,
   return e;
 }
 
+function combatEntryOpen(x, z, r) {
+  return canyonOpen(x, z, r) && (!sim.freight ||
+    !freightTrackAt(x, z, r) && freightHit(x, z, x, z, r) > 1);
+}
+
 function combatFlatsEntry({ dx, dz }, isOnscreen, extended = false, boss = false) {
   const { p } = sim;
   let near = extended ? flatsLocalEntryReach : 9;
@@ -8217,12 +8705,12 @@ function combatFlatsEntry({ dx, dz }, isOnscreen, extended = false, boss = false
       } else near = middle.distance;
     }
   }
-  if (sim.site === combatSites.narrows) {
+  if (combatCover()) {
     const r = boss ? canyonBossRadius : canyonBodyRadius, pad = boss ? 1.4 : 0;
-    // The camera edge may fall in rock. Search farther along this bearing,
+    // The camera edge may fall in cover or on a track. Search farther along this bearing,
     // checking the final padded position and pricing the actual approach.
     let at = point(entry.distance + pad);
-    while (!canyonOpen(at.x, at.z, r)) {
+    while (!combatEntryOpen(at.x, at.z, r)) {
       if (entry.distance + .5 > (extended ? flatsMaxEntryReach : flatsLocalEntryReach)) return null;
       entry = point(entry.distance + .5);
       at = point(entry.distance + pad);
@@ -8302,7 +8790,7 @@ function combatSpawnFlats(pack, isOnscreen = () => false, place) {
     for (let j = 0; j < 6; j++) {
       const xx = entry.x + (random() - .5) * 3, zz = entry.z + (random() - .5) * 3;
       const d2 = combatDist2(xx, zz, p.x, p.z);
-      if (d2 >= 7 ** 2 && d2 <= reach ** 2 && !isOnscreen(xx, zz) && canyonOpen(xx, zz, canyonBodyRadius)) {
+      if (d2 >= 7 ** 2 && d2 <= reach ** 2 && !isOnscreen(xx, zz) && combatEntryOpen(xx, zz, canyonBodyRadius)) {
         x = xx;
         z = zz;
         break;
@@ -8442,7 +8930,10 @@ function combatCancelHostile(owner) {
 
 // Direct attacks use the terrain's first-hit fraction; area effects resolve at their own center.
 function combatShotFraction(x, z, xx, zz) {
-  return sim.site === combatSites.narrows ? canyonHit(x, z, xx, zz) : 1;
+  const cover = canyonHit(x, z, xx, zz);
+  if (!sim.freight || cover === 0) return cover;
+  const train = freightHit(x, z, xx, zz);
+  return train <= 1 ? Math.min(cover, train, 1 - Number.EPSILON) : cover;
 }
 
 function combatHasShot(x, z, xx, zz) {
@@ -8450,7 +8941,7 @@ function combatHasShot(x, z, xx, zz) {
 }
 
 function combatWeaponPointOpen(x, z) {
-  return sim.site !== combatSites.narrows || canyonOpen(x, z);
+  return canyonOpen(x, z);
 }
 
 function combatTraceWeapon(effect, x, z, width, ax, az, length) {
@@ -8931,6 +9422,7 @@ function combatMovePlayer(dt, quiet = false) {
       (sim.ice && iceInWater(p) ? iceWaterSpeed : 1);
     canyonMove(p, p.x + Math.sin(combat.dashAngle) * dashSpeed * dashStep,
       p.z + Math.cos(combat.dashAngle) * dashSpeed * dashStep);
+    if (sim.freight && p.hp <= 0) return;
     // Separate dash from walking for crossing loads and landmarks.
     if (sim.ice || !quiet && sim.landmarks) {
       dashEndX = combatX(p.x);
@@ -8943,7 +9435,7 @@ function combatMovePlayer(dt, quiet = false) {
       let sparks = false;
       for (const e of sim.enemies) {
         if (e.hp <= 0 || e.rammedAt === experiments.dashSerial ||
-            combatDist2(x, z, e.x, e.z) > ram.radius ** 2 || canyonHit(x, z, e.x, e.z) < 1) continue;
+            combatDist2(x, z, e.x, e.z) > ram.radius ** 2 || !combatHasShot(x, z, e.x, e.z)) continue;
         e.rammedAt = experiments.dashSerial;
         if (ram.stagger) e.snaredUntil = Math.max(e.snaredUntil ?? 0, sim.time + ram.stagger);
         if (ram.interrupt) combatInterrupt(e, ram.stagger);
@@ -9460,11 +9952,11 @@ function combatWeapons(dt) {
     if (proximity && closest?.hp <= 0) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z, Infinity, null, true));
   }
   if (combat.special <= 0) {
-    const canyon = sim.site === combatSites.narrows;
+    const cover = combatCover();
     const indirect = kit === 3 || kit === 4;
-    if (canyon && kit === 5) combatAimDrones(mode);
+    if (cover && kit === 5) combatAimDrones(mode);
     else {
-      const target = proximity && !(canyon && indirect) ? (best <= 15 ** 2 ? closest : null)
+      const target = proximity && !(cover && indirect) ? (best <= 15 ** 2 ? closest : null)
         : combatAim(mode, 15, null, indirect ? null : p);
       if (target) {
         const aim = kit !== 0 ? target : proximity ? combatGravityFocus(target) : combatGroundAim(target, mode, 15);
@@ -9480,7 +9972,7 @@ function combatWeapons(dt) {
       combatHasShot(p.x, p.z, z.x, z.z) && sim.enemies.some(e => e.hp > 0 && combatDist2(e.x, e.z, z.x, z.z) < z.r * z.r));
     const target = well && (best > 5 ** 2 || combatDist2(closest.x, closest.z, well.x, well.z) < well.r ** 2) ? well : closest;
     if (!combatPoolCovered(target)) combatProjectFire(target, target === closest ? closest : null);
-    else if (sim.site === combatSites.narrows) {
+    else if (combatCover()) {
       const uncovered = combatAim(mode, 14, e => !combatPoolCovered(e));
       if (uncovered) combatProjectFire(uncovered, uncovered);
     }
@@ -9597,7 +10089,7 @@ function combatProtocolWire(x, z, p) {
   const ax = dz / distance * 1.45, az = -dx / distance * 1.45;
   let xx = combatFieldX(x - ax), zz = combatFieldZ(z - az);
   let endX = combatFieldX(x + ax), endZ = combatFieldZ(z + az);
-  if (sim.site === combatSites.narrows) {
+  if (combatCover()) {
     const left = combatShotFraction(x, z, xx, zz), right = combatShotFraction(x, z, endX, endZ);
     xx = x + (xx - x) * left;
     zz = z + (zz - z) * left;
@@ -9883,7 +10375,7 @@ function combatStepElite(e, distance, dt) {
     e.vented = true;
   } else if (sim.time < e.mutationReady) {
     return false;
-  } else if (traits.includes('electrified') && distance <= 5 && canyonHit(e.x, e.z, sim.p.x, sim.p.z) === 1) {
+  } else if (traits.includes('electrified') && distance <= 5 && combatHasShot(e.x, e.z, sim.p.x, sim.p.z)) {
     tell = combatHostileTell('elite-shock', e.x, e.z, 3.25, .82, e);
   } else if (traits.includes('teleporting') && distance > 2.6 && distance <= 12) {
     const spot = combatBlinkDestination(e);
@@ -9907,7 +10399,7 @@ function combatLegacyBossTell(e) {
     : Math.atan2(-Math.sign(p.z || 1), 0);
   const strip = (x, z, r, extra = {}) => {
     const geometry = { x, z, angle, length };
-    const clipped = site === combatSites.narrows
+    const clipped = combatCover()
       ? combatBossClipLine(combatBossEnd(geometry, -length), combatBossEnd(geometry, length), false, .5)
       : geometry;
     if (!clipped) return;
@@ -9967,7 +10459,7 @@ function combatBossClipLine(from, to, keepApproach, pivot = 0, clearance = 0) {
   // their centerline touches the playable rectangle only at a corner.
   if (keepApproach && start <= end + 1e-9) start = 0;
   if (end - start <= 1e-9) return null;
-  if (sim.site === combatSites.narrows) {
+  if (combatCover()) {
     // Source-fired lines extend from their muzzle; centered cuts extend
     // both ways from their placement, but never resume beyond rock.
     const mid = Math.max(start, Math.min(end, pivot)), origin = point(mid);
@@ -10001,7 +10493,7 @@ function combatBossTools(e) {
   };
   const drift = (kind, from, to, r, delay, extra) => {
     const warns = (a, b) => tell(kind, a, r, delay, { shape: 'drift', endX: b.x, endZ: b.z, ...extra });
-    if (sim.site !== combatSites.narrows) return warns(from, to);
+    if (!combatCover()) return warns(from, to);
     const dx = to.x - from.x, dz = to.z - from.z, span = Math.hypot(dx, dz) / 2;
     if (span > .25 && canyonOpen(from.x, from.z) && canyonOpen(to.x, to.z) &&
         canyonHit(from.x, from.z, to.x, to.z) === 1 &&
@@ -10021,7 +10513,7 @@ function combatBossTools(e) {
   const line = (kind, from, to, r, delay, { approach = false, pivot = 0, ...extra } = {}) => {
     const strip = combatBossClipLine(from, to, approach && combatScrolling(), pivot, extra.ride ? canyonRadius(e) : 0);
     if (!strip || strip.length < 1e-9) return null;
-    if (extra.ride && sim.site === combatSites.narrows && strip.length < .125) return null;
+    if (extra.ride && combatCover() && strip.length < .125) return null;
     const { x, z, ...geometry } = strip;
     const origin = pivot ? { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 } : from;
     const source = extra.source ?? origin;
@@ -10294,14 +10786,14 @@ function combatBossAuxStep(unit, distance) {
     if (type === 'repair') {
       unit.auxReady = sim.time + 1.15;
       if (combatDist2(unit.x, unit.z, boss.x, boss.z) < 6.5 ** 2 && boss.hp < boss.maxHP &&
-          canyonHit(unit.x, unit.z, boss.x, boss.z) === 1) {
+          combatHasShot(unit.x, unit.z, boss.x, boss.z)) {
         boss.hp = Math.min(boss.maxHP, boss.hp + .58);
         fx('relay', unit.x, unit.z, .65);
       }
     } else if (type === 'guard' || type === 'turret') {
       const { p } = sim;
       if (distance < (type === 'turret' ? 11 : 5) && sim.time >= combat.bossAttackAt && !combatBossLaneOccupied() &&
-          canyonHit(unit.x, unit.z, p.x, p.z) === 1) {
+          combatHasShot(unit.x, unit.z, p.x, p.z)) {
         const { tell, line, aim } = combatBossTools(boss);
         const shot = type === 'turret' ? line('turret-shot', unit, aim(unit, p, 2), .59, 1.05, { source: unit })
           : tell('drone-shot', p, 1.7, .97, { shape: 'disk', source: unit, losX: unit.x, losZ: unit.z });
@@ -10605,12 +11097,13 @@ function combatLocalPursuit(e, p, distance, dt, bodyVisible) {
 function combatMoveEnemies(dt, wave, view) {
   const p = sim.p;
   const canyon = sim.site === combatSites.narrows;
+  const cover = combatCover();
   const milestone = combatBossForWave();
   const cold = usesCryo();
   const hasDecoys = experiments.decoys.length > 0;
   const expiredMarks = activeProtocol === 'electrical' && (cold || payloadMode() === 'acid') ? [] : null;
   const onCamera = e => !combatScrolling() || (view?.bossVisible?.(e.x, e.z) ?? view?.(e.x, e.z) ?? true);
-  const hasSightline = e => canyonHit(e.x, e.z, p.x, p.z) === 1;
+  const hasSightline = e => combatHasShot(e.x, e.z, p.x, p.z);
   const bodyVisible = e => {
     if (!combatScrolling()) return true;
     // A charger warns on its body, not at a marked destination near the rig.
@@ -10631,6 +11124,8 @@ function combatMoveEnemies(dt, wave, view) {
           combatDist2(p.x, p.z, e.x, e.z) < 8 ** 2)) {
       for (const e of sim.enemies) {
         if (!e.bossId || e.hp <= 0 || e.bossReady > sim.time) continue;
+        const rail = sim.freight && freightTrackAt(e.x, e.z, freightRailMargin);
+        if (rail && freightRailConflict(rail, e.x, e.x, 0, rail.warning)) continue;
         const emergency = e.bossId === 'board' && e.bossPhase === 5;
         if (sim.eliteBursts.length && !emergency) continue;
         const range = emergency ? 18 : e.bossId === 'board' ? 13.5 : 8.2;
@@ -10663,10 +11158,11 @@ function combatMoveEnemies(dt, wave, view) {
     const distance = Math.hypot(p.x - e.x, p.z - e.z);
     const eliteHold = combatStepElite(e, distance, dt);
     const submergedBoss = e.bossId && sim.ice && !e.burrowed && iceInWater(e);
+    const bossAttack = e.bossId && sim.strikes.some(s => s.owner === e && !s.source && !s.ambient);
     // Proximity can hold a boss on solid ice, but must not stop its escape
     // from water. An active attack still owns the boss's movement.
-    const bossHold = e.bossId && (!submergedBoss && distance < 4.5 && onCamera(e) ||
-      sim.strikes.some(s => s.owner === e && !s.source && !s.ambient)) && hasSightline(e);
+    const bossHold = e.bossId && (sim.freight && bossAttack ||
+      (!submergedBoss && distance < 4.5 && onCamera(e) || bossAttack) && hasSightline(e));
     const auxSpeed = e.bossAux ? combatBossAuxStep(e, distance) : null;
     if (e.hp <= 0) continue;
     e.timer -= dt;
@@ -10686,7 +11182,8 @@ function combatMoveEnemies(dt, wave, view) {
         const ridgeTell = canyon && e.kind === 'charger' && !e.mutations?.length && !decoy &&
           (rigNearRidge ??= canyonNearRidge(p, 2.5));
         if ((ridgeTell || distance < 7.4) && !(milestone && sim.strikes.some(s => s.owner?.bossId)) &&
-            bodyVisible(e) && canyonHit(e.x, e.z, target.x, target.z, canyonRadius(e)) === 1) {
+            bodyVisible(e) && canyonHit(e.x, e.z, target.x, target.z, canyonRadius(e)) === 1 &&
+            (!sim.freight || freightHit(e.x, e.z, target.x, target.z) > 1)) {
           e.phase = 'tell';
           e.timer = ridgeTell ? chargerTrackTime : chargerTellTime;
           if (ridgeTell) {
@@ -10717,27 +11214,47 @@ function combatMoveEnemies(dt, wave, view) {
     e.warning = e.phase === 'tell';
     if (hasDecoys && e.warning && !e.ridgeTell) {
       const decoy = combatDecoyAt(e, true);
-      if (decoy && canyonHit(e.x, e.z, decoy.x, decoy.z, canyonRadius(e)) === 1)
+      if (decoy && canyonHit(e.x, e.z, decoy.x, decoy.z, canyonRadius(e)) === 1 &&
+          (!sim.freight || freightHit(e.x, e.z, decoy.x, decoy.z) > 1))
         e.angle = Math.atan2(decoy.x - e.x, decoy.z - e.z);
     }
     const inShellRange = e.kind === 'artillery' && distance <= (combatScrolling() ? 34 : 38);
-    const entrenched = inShellRange && (combat.deployment.remaining > 0 ||
+    const canEntrench = inShellRange && (combat.deployment.remaining > 0 ||
       distance <= 7.5 && canyonHit(e.x, e.z, p.x, p.z) === 1);
+    const artilleryLine = e.kind === 'artillery' && freightTrackAt(e.x, e.z, freightRailMargin);
+    const crossing = e.artilleryCrossing;
+    if (crossing && (crossing.line !== artilleryLine || crossing.dir * (e.z - crossing.z) >= -1e-6))
+      e.artilleryCrossing = null;
+    const idleRail = canEntrench && !e.artilleryCrossing && freightTrackAt(e.x, e.z);
+    const entrenched = canEntrench && !idleRail && !e.artilleryCrossing;
     if (inShellRange && !milestone && !(e.snaredUntil > sim.time))
       combatArtillery(wave, (hasDecoys && combatDecoyAt(e, true)) || p, e);
     const emerging = e.kind === 'mite' && sim.time < e.bornAt + combatBirthTime;
     const pace = combatKinds[e.kind]?.pace ?? (e.charger ? .86 : 1);
     let speed = e.phase === 'charge' ? 13.7 : e.phase === 'pursue' ? wave.speed * e.stride * pace : 0;
-    if (e.bossId) speed = bossHold ? 0 : (combatScrolling() ? 6.6 : 3.15);
+    if (e.bossId) speed = combatScrolling() ? 6.6 : 3.15;
     if (auxSpeed !== null) speed = e.bossAux === 'repair' && combatDist2(e.x, e.z, e.bossOwner.x, e.bossOwner.z) < 2.2 ** 2
       ? 0 : auxSpeed;
     if (entrenched || emerging || eliteHold) speed = 0;
     if (e.snaredUntil > sim.time) speed = 0;
     if (e.chill > 0 || e.cooledUntil > sim.time) speed *= 0.54;
+    const escapeSpeed = speed;
+    if (bossHold) speed = 0;
     const locked = combatPositionLocked(e);
     const swim = sim.ice && !locked && !e.burrowed && e.kind !== 'artillery' && iceInWater(e)
       ? (e.bossId ? .35 : .85) : 1;
-    let approach = canyon && pursuing && speed ? canyonPursuit(e, target, dt) : Infinity;
+    let approach = cover && pursuing && speed ? canyonPursuit(e, target, dt) : Infinity;
+    if (artilleryLine && pursuing && speed && !canEntrench && !e.artilleryCrossing) {
+      const goal = e.route?.waypoint ?? target;
+      const dir = Math.sign(goal.z - e.z);
+      const bank = artilleryLine.z + dir * (artilleryLine.halfWidth + freightRailMargin);
+      if (dir * (bank - e.z) > 0 && dir * (goal.z - bank) >= 0) {
+        // Reaching shell range halfway across doesn't change the chosen bank.
+        e.artilleryCrossing = { line: artilleryLine, dir, z: bank };
+      }
+    }
+    if (e.artilleryCrossing && speed) approach = combatSteerTo(e, e.x, e.artilleryCrossing.z, dt);
+    else if (idleRail && speed) approach = combatSteerTo(e, e.x, freightBankZ(idleRail, e.z, .4), dt);
     if (approach === Infinity && speed && !decoy && !e.bending && !e.bossId && !e.bossAux &&
         (e.kind === 'shepherd' || e.kind === 'broodmother' || e.kind === 'splitter' || e.kind === 'mite')) {
       approach = combatLocalPursuit(e, p, distance, dt, bodyVisible);
@@ -10753,7 +11270,8 @@ function combatMoveEnemies(dt, wave, view) {
     if (approach === Infinity && swimmingPursuit && dt > 0) approach = distance / (dt * swim);
     if (approach < Infinity) speed = Math.min(speed, approach);
     let vx = speed ? Math.sin(e.angle) * speed : 0, vz = speed ? Math.cos(e.angle) * speed : 0;
-    const separation = entrenched || emerging || locked ? 0 : e.phase === 'charge' ? .15 : 1;
+    const freightCommitted = sim.freight && bossAttack;
+    const separation = entrenched || emerging || locked || freightCommitted ? 0 : e.phase === 'charge' ? .15 : 1;
     if (iceWaypoint) {
       // As waypoint steering slows for arrival, reduce separation with it.
       // A crowd can spread out, but can't balance against the approach.
@@ -10763,7 +11281,7 @@ function combatMoveEnemies(dt, wave, view) {
       vz += e.sz * separation * scale;
     } else {
       // Keep the Narrows queue moving when the front rank rounds a tight turn.
-      const limit = canyon && pursuing && speed ? Math.min(3, speed * .45) : 3;
+      const limit = cover && pursuing && speed ? Math.min(3, speed * .45) : 3;
       vx += combatClamp(e.sx, limit) * separation;
       vz += combatClamp(e.sz, limit) * separation;
     }
@@ -10772,10 +11290,18 @@ function combatMoveEnemies(dt, wave, view) {
       const dx = zone.x - e.x, dz = zone.z - e.z, d2 = dx * dx + dz * dz;
       if (d2 >= zone.r * zone.r) continue;
       if (zone.chilling || zone.kind === 'frost') combatMark(e, true, 1.05);
-      if (zone.kind !== 'gravity' || locked) continue;
+      if (zone.kind !== 'gravity' || locked || freightCommitted) continue;
       const scale = e.bossId ? .88 : zone.auxiliary ? 0.78 : e.phase === 'charge' ? 0.65 : 0.35;
       const pull = (zone.auxiliary ? 4.6 : 8.1) / Math.max(0.85, Math.sqrt(d2)) * (e.bossId ? .42 : 1);
       vx = vx * scale + dx * pull; vz = vz * scale + dz * pull;
+    }
+    if (sim.freight && e.bossId && !e.burrowed && !locked && !bossAttack && e.phase === 'pursue') {
+      const bank = freightBossRailGoal(e, vx, vz, e.route?.waypoint ?? target);
+      if (bank !== null) {
+        vx = 0;
+        vz = combatClamp((bank - e.z) / dt, escapeSpeed);
+        if (vz) e.angle = Math.atan2(0, vz);
+      }
     }
     const { x, z } = e;
     const hitRock = !locked && canyonMove(e, combatFieldX(x + vx * dt * swim), combatFieldZ(z + vz * dt * swim),
@@ -10886,7 +11412,9 @@ function combatChainKills(kills) {
 function combatProtocolDefeat(source) {
   const { x, z } = source;
   if (activeProtocol === 'quartermaster' && sim.p.hp < fieldHull) {
-    if (++protocolField.resupplyDefeats >= 18) {
+    // Still award the defeat when the train hit both bodies, but don't revive
+    // the rig while its terminal loss is being resolved.
+    if (++protocolField.resupplyDefeats >= 18 && (!sim.freight || sim.p.hp > 0)) {
       protocolField.resupplyDefeats = 0;
       sim.p.hp++;
       fx('relay', sim.p.x, sim.p.z, 1.8);
@@ -10930,11 +11458,67 @@ function combatHazardLocal(strike, p) {
   return { along: dx * c + dz * s, across: dz * c - dx * s };
 }
 
+function combatStripSource(strike, { x, z }, riding) {
+  return riding ? strike.owner : { x: strike.losX ?? x, z: strike.losZ ?? z };
+}
+
+// Visit live centerline spans for both visible tells and damage. A caller
+// checking one position can return true to stop at the first matching span.
+function combatStripSpans(pose, source, start, end, visit) {
+  if (end <= start) return false;
+  if (!sim.freight) return Boolean(visit(start, end));
+  const { x, z, angle } = pose, { x: sx, z: sz } = source;
+  const dx = Math.cos(angle), dz = Math.sin(angle);
+  const { along, across } = combatHazardLocal(pose, source);
+  if (Math.abs(across) < 1e-8) {
+    const clip = at => Math.max(start, Math.min(end, along + (at - along) *
+      combatShotFraction(sx, sz, x + dx * at, z + dz * at)));
+    const lo = clip(start), hi = clip(end);
+    return hi - lo > 1e-8 && Boolean(visit(lo, hi));
+  }
+  if (!combatHasShot(sx, sz, sx, sz)) return false;
+
+  // An offset emitter can see disjoint stretches. Visibility changes at a box
+  // edge that meets the strip, or where the ray grazes a box corner.
+  const cuts = [start, end], span = end - start;
+  const x0 = x + dx * start, z0 = z + dz * start, x1 = x + dx * end, z1 = z + dz * end;
+  const cut = at => { if (at > start && at < end) cuts.push(at); };
+  const split = ([left, top, right, bottom]) => {
+    cut(start + span * combatRectEntry(x0, z0, x1, z1, left, top, right, bottom));
+    cut(end - span * combatRectEntry(x1, z1, x0, z0, left, top, right, bottom));
+    for (const cx of [left, right]) for (const cz of [top, bottom]) {
+      const cornerAcross = (cz - z) * dx - (cx - x) * dz;
+      const ray = across / (across - cornerAcross);
+      if (ray >= 1) cut(along + ray * ((cx - sx) * dx + (cz - sz) * dz));
+    }
+  };
+  const { walls, lines, time } = sim.freight;
+  for (const wall of walls) split(wall);
+  for (const line of lines) {
+    const box = freightTrainBox(line, time);
+    if (box) split(box);
+  }
+  cuts.sort((a, b) => a - b);
+  let visibleFrom = null;
+  for (let i = 1; i < cuts.length; i++) {
+    const lo = cuts[i - 1], hi = cuts[i];
+    if (hi - lo <= 1e-8) continue;
+    const mid = (lo + hi) / 2;
+    if (combatHasShot(sx, sz, x + dx * mid, z + dz * mid)) visibleFrom ??= lo;
+    else if (visibleFrom !== null) {
+      if (visit(visibleFrom, lo)) return true;
+      visibleFrom = null;
+    }
+  }
+  return visibleFrom !== null && Boolean(visit(visibleFrom, end));
+}
+
 function combatHazardContains(strike, p) {
   const { along, across } = combatHazardLocal(strike, p);
   const { length, r } = strike;
   return Math.abs(along) <= length && Math.abs(across) <=
-    (strike.kind === 'collector' ? r * (.625 + .375 * along / length) : r);
+    (strike.kind === 'collector' ? r * (.625 + .375 * along / length) : r) &&
+    (!sim.freight || combatStripSpans(strike, strike, -length, length, (lo, hi) => along >= lo && along <= hi));
 }
 
 const combatRingInner = 1.05, combatRingWidth = .94;
@@ -10972,7 +11556,7 @@ function combatStepBossHazard(strike, dt) {
     owner.vx = (owner.x - ox) / dt;
     owner.vz = (owner.z - oz) / dt;
     owner.angle = Math.atan2(Math.cos(angle), Math.sin(angle));
-    if (stopped) {
+    if (stopped || owner.hp <= 0) {
       trialResolveWarning(strike, false);
       return true;
     }
@@ -10980,13 +11564,19 @@ function combatStepBossHazard(strike, dt) {
   let inside;
   if (shape === 'strip') {
     const local = combatHazardLocal(strike, p);
-    inside = Math.abs(local.along) <= strike.length && Math.abs(local.across) <= r;
-    if (rideAlong !== null) {
-      inside &&= Math.abs(local.along - rideAlong) <= 1.15;
-    }
+    const riding = rideAlong !== null;
+    inside = Math.abs(local.along) <= strike.length && Math.abs(local.across) <= r &&
+      (!riding || Math.abs(local.along - rideAlong) <= 1.15);
     if (inside && strike.trialWarning) trialWarningContact(strike);
-    inside &&= rideAlong !== null ? canyonHit(owner.x, owner.z, p.x, p.z) === 1
-      : canyonHit(strike.losX ?? x, strike.losZ ?? z, p.x, p.z) === 1;
+    if (inside) {
+      const source = combatStripSource(strike, pose, riding);
+      inside = combatHasShot(source.x, source.z, p.x, p.z);
+      if (inside && sim.freight) {
+        const lo = riding ? Math.max(-strike.length, rideAlong - 1.15) : -strike.length;
+        const hi = riding ? Math.min(strike.length, rideAlong + 1.15) : strike.length;
+        inside = combatStripSpans(pose, source, lo, hi, (start, end) => local.along >= start && local.along <= end);
+      }
+    }
   } else if (shape === 'sweep') {
     inside = false;
     for (let i = 0; i < strike.arms; i++) {
@@ -10994,8 +11584,8 @@ function combatStepBossHazard(strike, dt) {
       const local = combatHazardLocal(pose, p);
       const overlaps = local.along >= .8 && local.along <= strike.length && Math.abs(local.across) <= r;
       if (overlaps && strike.trialWarning) trialWarningContact(strike);
-      if (overlaps && canyonHit(x, z, p.x, p.z) === 1 &&
-          local.along <= strike.length * canyonHit(x, z,
+      if (overlaps && combatHasShot(x, z, p.x, p.z) &&
+          local.along <= strike.length * combatShotFraction(x, z,
             x + Math.cos(pose.angle) * strike.length, z + Math.sin(pose.angle) * strike.length)) {
         inside = true;
         break;
@@ -11003,7 +11593,7 @@ function combatStepBossHazard(strike, dt) {
     }
   } else {
     const distance = combatDist2(p.x, p.z, x, z);
-    if (strike.force && distance <= r * r && !combat.dash && canyonHit(x, z, p.x, p.z) === 1) {
+    if (strike.force && distance <= r * r && !combat.dash && combatHasShot(x, z, p.x, p.z)) {
       combatPull(p, x, z, strike.force * dt);
       p.x = combatX(p.x);
       p.z = combatZ(p.z);
@@ -11012,8 +11602,8 @@ function combatStepBossHazard(strike, dt) {
     // still cannot reach the rig through rock.
     inside = combatDist2(p.x, p.z, x, z) <= (strike.core ?? r) ** 2;
     if (inside && strike.trialWarning) trialWarningContact(strike);
-    inside &&= canyonHit(x, z, p.x, p.z) === 1 &&
-      (strike.losX == null || canyonHit(strike.losX, strike.losZ, p.x, p.z) === 1);
+    inside &&= combatHasShot(x, z, p.x, p.z) &&
+      (strike.losX == null || combatHasShot(strike.losX, strike.losZ, p.x, p.z));
   }
   if (p.inv === 0 && !strike.hit && inside) {
     strike.hit = true;
@@ -11039,7 +11629,7 @@ function combatStepHostile(strike, dt) {
   if (kind === 'collector' && sim.time >= strike.pullAt && sim.time < at) {
     const tail = combatBossEnd(strike, -strike.length * .94);
     if (!combat.dash && combatHazardContains(strike, p) &&
-        canyonHit(x, z, p.x, p.z) === 1 && canyonHit(tail.x, tail.z, p.x, p.z) === 1) {
+        combatHasShot(x, z, p.x, p.z) && combatHasShot(tail.x, tail.z, p.x, p.z)) {
       combatPull(p, tail.x, tail.z, 3.4 * dt);
       p.x = combatX(p.x);
       p.z = combatZ(p.z);
@@ -11062,7 +11652,7 @@ function combatStepHostile(strike, dt) {
     const overlaps = radius >= Math.max(combatRingInner, front - combatRingWidth) &&
       radius <= Math.min(r, front) && Math.abs(Math.atan2(across, along)) > strike.gap;
     if (overlaps && strike.trialWarning) trialWarningContact(strike);
-    if (p.inv === 0 && !strike.hit && overlaps && canyonHit(x, z, p.x, p.z) === 1) {
+    if (p.inv === 0 && !strike.hit && overlaps && combatHasShot(x, z, p.x, p.z)) {
       strike.hit = true;
       combatImpact(p);
     }
@@ -11070,7 +11660,7 @@ function combatStepHostile(strike, dt) {
   }
   const inside = kind === 'shear' || kind === 'collector' ? combatHazardContains(strike, p) : d2 <= r ** 2;
   if (inside && strike.trialWarning) trialWarningContact(strike);
-  if (p.inv === 0 && inside && canyonHit(x, z, p.x, p.z) === 1) {
+  if (p.inv === 0 && inside && combatHasShot(x, z, p.x, p.z)) {
     if (strike.trialWarning) strike.hit = true;
     combatImpact(p);
   }
@@ -11177,6 +11767,7 @@ function combatBirth(source) {
     const birth = { x: source.x, z: source.z };
     canyonMove(birth, combatFieldX(source.x + sx * .8), combatFieldZ(source.z + sz * .8));
     const { x, z } = birth;
+    if (sim.freight && freightHit(x, z, x, z) === 0) continue;
     const mite = combatAddEnemy(combat.tuning, 'mite', x, z);
     canyonMove(birth, x + sx * 1.2, z + sz * 1.2);
     mite.forkX = birth.x;
@@ -11192,7 +11783,7 @@ function combatDeaths() {
   const widePulse = !arc && combatModStats('wide-pulse');
   const splinter = shards && combatModStats('splinter');
   const relay = combatModStats('relay');
-  const repair = sim.p.hp < fieldHull ? combatModStats('repair') : null;
+  const repair = sim.p.hp < fieldHull && (!sim.freight || sim.p.hp > 0) ? combatModStats('repair') : null;
   let repairCredits = 0;
   let deaths = 0, blasts = 0, pending;
   const splitters = [];
@@ -11432,6 +12023,7 @@ function combatCheckClear() {
 
 function combatStepClear(dt) {
   combatMovePlayer(dt, true);
+  if (sim.freight && sim.p.hp <= 0) return;
   combatWeaponCooldowns(dt, usesTrail());
   // Resume the trail at the rig, not along the route walked during the break.
   Object.assign(combatTrail, { x: sim.p.x, z: sim.p.z, toNext: 0 });
@@ -11444,9 +12036,22 @@ function combatStepClear(dt) {
   }
 }
 
+function freightFinishIfRigDestroyed() {
+  if (!sim.freight || sim.p.hp > 0) return false;
+  combatDeaths();
+  combat.done = true;
+  finish(false);
+  return true;
+}
+
 function stepCombat(dt) {
   if (combat.done || fieldOffer || dt <= 0) return;
   sim.time += dt;
+  if (sim.freight) {
+    sim.freight.time += dt;
+    freightResolveBodies();
+    if (freightFinishIfRigDestroyed()) return;
+  }
   const ledger = combat.deployment;
   if (combat.wave === 0 && ledger.elapsed === 0) trialAward('endurance', 1);
   ledger.elapsed += dt;
@@ -11456,6 +12061,7 @@ function stepCombat(dt) {
   }
   if (ledger.clear > 0) {
     combatStepClear(dt);
+    if (freightFinishIfRigDestroyed()) return;
     if (sim.ice) {
       iceResolveCrossings(true);
       sim.ice.crossings = null;
@@ -11504,6 +12110,7 @@ function stepCombat(dt) {
     sim.zones.splice(i, 1);
   }
   combatMovePlayer(dt);
+  if (freightFinishIfRigDestroyed()) return;
   if (sim.landmarks) {
     combatStepMast();
     combatStepChiller();
@@ -11521,6 +12128,10 @@ function stepCombat(dt) {
     iceResolveCrossings();
     iceWaterDamage();
   }
+  if (sim.freight) {
+    freightResolveBodies(); // Includes arrivals teleported by ordnance.
+    if (freightFinishIfRigDestroyed()) return;
+  }
   if (activeProtocol === 'thermal') combatSpreadMark();
   combatDeaths();
   combatBreed();
@@ -11530,7 +12141,7 @@ function stepCombat(dt) {
     const impact = sim.enemies.find(e => !e.bossAux && !e.burrowed && e.bossId !== 'locomotive' &&
       !(e.kind === 'mite' && sim.time < e.bornAt + combatBirthTime)
       && combatDist2(p.x, p.z, e.x, e.z) < (e.bossId ? 1.22 : e.charger ? .99 : e.kind === 'mite' ? .57 : .81) ** 2
-      && canyonHit(p.x, p.z, e.x, e.z) === 1);
+       && combatHasShot(p.x, p.z, e.x, e.z));
     if (impact) combatImpact(p);
   }
   if (sim.ice) {
@@ -12615,6 +13226,8 @@ function paintPausedTrials() {
     copy = `Canyon Surveyor: ${visited.size} / ${stops.length} teal circles visited. Map: north is up. Chokepoint: ${garageProgress(trialCatalog.find(trial => trial.id === 'choke'))} in the dashed CUT zones.`;
   } else if (site === combatSites.ice) {
     copy = `Ice Shelf Field Trials: ${garageGoldCount('ice')} / ${garageFieldTrials('ice').length} Golds. Try Skipping Stones: dash from ice to ice across open water. Review all five trials in the Garage.`;
+  } else if (site === combatSites.freight) {
+    copy = 'No Field Trials at this field.';
   } else {
     const where = Math.hypot(sim.p.x, sim.p.z) <= trialZones.center ? 'inside' : 'outside';
     copy = `Stand Your Ground: ${where} the HOLD circle. Stay inside for a full wave. Flawless boss streak this deployment: ${trialRun.streak}.`;
@@ -13123,6 +13736,7 @@ function build() {
       flats: 'Open salt yard · scrolling view · directional speed pads',
       narrows: 'Winding corridors between ridges. Rock blocks movement and direct fire. Mortars, orbitals, and artillery cross rock. No pads or buffs.',
       ice: 'Scrolling ice shelf · slippery packed routes · breakable ice plates',
+      freight: 'Scrolling rail yard · two tracks with moving freight trains · container cover',
     };
     readout('site-detail', detail[labSitePicker.value]);
   };
@@ -13464,8 +14078,47 @@ function paintHud() {
   $('hud-dash').dataset.ready = ready;
   const onIceShelf = sim.site === combatSites.ice;
   const inWater = onIceShelf && sim.ice && typeof iceInWater === 'function' && iceInWater(sim.p);
-  readout('hud-dash-note', inWater ? 'In water' : onIceShelf ? 'P · Pause' : 'P · Trials');
+  readout('hud-dash-note', inWater ? 'In water' : onIceShelf || sim.site === combatSites.freight ? 'P · Pause' : 'P · Trials');
   paintThreats();
+}
+
+let freightAudioRun = null;
+const freightAudioCues = new Map();
+
+function updateFreightAudio() {
+  const freight = sim.freight;
+  if (freight !== freightAudioRun) {
+    freightAudioRun = freight;
+    freightAudioCues.clear();
+  }
+  if (!freight || state !== 'playing' || fieldOffer || _muted || _audio?.state !== 'running') return;
+
+  const { time, lines } = freight;
+  const { x, z } = sim.p;
+  for (const line of lines) {
+    if (Math.abs(z - line.z) > line.halfWidth + 5) continue;
+    const front = freightFront(line, time);
+    const eta = (x - front) * line.dir / line.speed;
+    if (!(eta > 0 && eta <= line.warning)) continue;
+
+    // The nose reaches midfield at a fixed time for each pass, even while the rig moves.
+    const midfield = time - front * line.dir / line.speed;
+    let cue = freightAudioCues.get(line);
+    if (!cue || Math.abs(cue.midfield - midfield) > line.period / 2) {
+      cue = { midfield, nextBell: time, horn: false };
+      freightAudioCues.set(line, cue);
+    }
+    const pan = -.8 * line.dir;
+    if (!cue.horn && eta <= 1.35) {
+      cue.horn = true;
+      cue.nextBell = time + .65;
+      sound(147, .45, 'triangle', 130, .18, pan);
+      sound(220, .40, 'triangle', 196, .10, pan);
+    } else if (time >= cue.nextBell) {
+      cue.nextBell = time + .65;
+      sound(988, .17, 'sine', 930, .11, pan);
+    }
+  }
 }
 
 let previousDrawState = null;
@@ -13502,6 +14155,7 @@ function draw(dt) {
     paintProtocolSummary('paused', activeProtocol, pending, true);
   }
   previousDrawState = state;
+  updateFreightAudio();
   drawFieldOffer();
   drawWorld(dt);
 }
