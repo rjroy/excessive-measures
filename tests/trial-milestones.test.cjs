@@ -250,6 +250,7 @@ const siteGold = {
   flats: { drums: 100, circuit: 10, pads: 300, shield: 75, cold: 500 },
   narrows: { crash: 40, indirect: 300, choke: 750, evade: 30, survey: 10 },
   ice: { gap: 300, borrowed: 100, skipping: 40, drift: 300, weight: 8 },
+  freight: { bulk: 40, fine: 30, insurance: 6, business: 75, terminal: 5 },
 };
 
 test('mastery needs all five Golds at its own site, not Silvers or other site Golds', async () => {
@@ -258,8 +259,10 @@ test('mastery needs all five Golds at its own site, not Silvers or other site Go
   game.reset();
   game.award('drums', 100);
   game.award('gap', siteGold.ice.gap);
+  game.award('terminal', siteGold.freight.terminal);
   assert.equal(game.progress('drums'), 0, 'A trial only awards credit at its own site');
   assert.equal(game.progress('gap'), 0, 'The Ice Shelf cannot earn credit on the Range');
+  assert.equal(game.progress('terminal'), 0, 'Freight cannot earn credit on the Range');
   for (const wave of [5, 10, 15]) {
     game.run('wave => combatStartWave(wave - 1)')(wave);
     defeat(game, openingBoss(game, wave));
@@ -296,15 +299,16 @@ test('mastery needs all five Golds at its own site, not Silvers or other site Go
       assert.equal(game.rank(id), 3);
     }
     assert.equal(game.unlocked(masteryId), true);
+    assert.ok(game.debrief().status.includes(`${mastery.name} mastery finish unlocked. 5 / 5 Golds`));
   }
-  assert.match(game.debrief().status, /Aurora mastery finish unlocked.*5 \/ 5 Golds/);
-  game.equip('ice-master');
-  assert.equal(game.equipped('finish'), 'ice-master');
+  game.equip('freight-master');
+  assert.equal(game.equipped('finish'), 'freight-master');
   await game.flush();
   const reload = harness({ store });
   assert.equal(reload.unlocked('ice-master'), true);
-  assert.equal(reload.equipped('finish'), 'ice-master');
-  for (const [id, credit] of Object.entries(siteGold.ice)) {
+  assert.equal(reload.unlocked('freight-master'), true);
+  assert.equal(reload.equipped('finish'), 'freight-master');
+  for (const [id, credit] of Object.entries({ ...siteGold.ice, ...siteGold.freight })) {
     assert.equal(reload.progress(id), credit, `${id}: Gold progress survives reload`);
   }
 });
@@ -379,35 +383,36 @@ test('invalid or unavailable storage starts clean and leaves trial progression u
   assert.equal(unavailable.equipped(slot), 'drums-1');
 });
 
-test('fixed-seed trials do not inherit, overwrite, or persist into career storage', () => {
+test('fixed-seed Freight trials do not inherit, overwrite, or persist into career storage', async () => {
   const store = new Map();
   const career = harness({ store });
-  career.reset('ice');
-  career.award('weight', 3);
-  career.equip('weight-2');
-  career.flush();
+  career.reset('freight');
+  career.award('terminal', 2);
+  career.equip('terminal-2');
+  await career.flush();
   assert.ok(store.size > 0);
   const before = new Map(store);
-  const slot = career.items().find(item => item.id === 'weight-2').slot;
+  const slot = 'finish';
   const seeded = harness({ store, fixedSeed: true });
-  assert.equal(seeded.progress('weight'), 0);
-  assert.equal(seeded.unlocked('weight-2'), false);
+  assert.equal(seeded.progress('terminal'), 0);
+  assert.equal(seeded.unlocked('terminal-2'), false);
   assert.equal(seeded.equipped(slot), harness().equipped(slot));
 
-  seeded.reset('ice');
-  for (const [id, credit] of Object.entries(siteGold.ice)) seeded.award(id, credit);
-  assert.equal(seeded.unlocked('ice-master'), true, 'Sandbox progress can earn mastery within that session');
-  seeded.equip('ice-master');
-  assert.equal(seeded.equipped(slot), 'ice-master');
-  seeded.flush();
+  seeded.reset('freight');
+  for (const [id, credit] of Object.entries(siteGold.freight)) seeded.award(id, credit);
+  assert.match(seeded.debrief().status, /Night Shift mastery finish unlocked.*5 \/ 5 Golds.*Sandbox only/);
+  assert.equal(seeded.unlocked('freight-master'), true, 'Sandbox progress can earn mastery within that session');
+  seeded.equip('freight-master');
+  assert.equal(seeded.equipped(slot), 'freight-master');
+  await seeded.flush();
   assert.deepEqual(seeded.writes, []);
   assert.deepEqual(store, before);
-  assert.equal(harness({ store, fixedSeed: true }).unlocked('ice-master'), false);
+  assert.equal(harness({ store, fixedSeed: true }).unlocked('freight-master'), false);
   const reload = harness({ store });
-  assert.equal(reload.progress('weight'), 3);
-  assert.equal(reload.equipped(slot), 'weight-2');
-  assert.equal(reload.progress('gap'), 0);
-  assert.equal(reload.unlocked('ice-master'), false);
+  assert.equal(reload.progress('terminal'), 2);
+  assert.equal(reload.equipped(slot), 'terminal-2');
+  assert.equal(reload.progress('bulk'), 0);
+  assert.equal(reload.unlocked('freight-master'), false);
 });
 
 test('stale garage tabs merge earned deltas and changed slots exactly once', () => {

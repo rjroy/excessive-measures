@@ -111,9 +111,14 @@ const trials = [
   ['skipping', 'ice', 'Skipping Stones', 'Polar wake'],
   ['drift', 'ice', 'Drift Budget', 'Ice crystal burst'],
   ['weight', 'ice', 'Weight Limit', 'Pressure ridges'],
+  ['bulk', 'freight', 'Bulk Freight', 'Coupler sparks'],
+  ['fine', 'freight', 'Cutting It Fine', 'Signal flare'],
+  ['insurance', 'freight', 'Railway Insurance', 'Rail wheels'],
+  ['business', 'freight', 'Back in Business', 'Boxcar ribs'],
+  ['terminal', 'freight', 'End of the Line', 'Locomotive black'],
 ];
 
-test('the approved trial lineup and all 64 Garage rewards are previewable before unlock', () => {
+test('the approved trial lineup and all 80 Garage rewards are previewable before unlock', () => {
   const game = harness();
   const catalog = game.run('trialCatalog');
   assert.deepEqual(Array.from(catalog, ({ id, site, name, reward }) => [id, site, name, reward]), trials);
@@ -132,12 +137,21 @@ test('the approved trial lineup and all 64 Garage rewards are previewable before
     ['drift', 'destruction', [10, 75, 300]],
     ['weight', 'finish', [1, 3, 8]],
   ]);
+  assert.deepEqual(Array.from(catalog.filter(trial => trial.site === 'freight'), ({ id, slot, goals }) =>
+    [id, slot, Array.from(goals)]), [
+    ['bulk', 'destruction', [1, 10, 40]],
+    ['fine', 'dash', [1, 10, 30]],
+    ['insurance', 'equipment', [1, 3, 6]],
+    ['business', 'armor', [3, 20, 75]],
+    ['terminal', 'finish', [1, 2, 5]],
+  ]);
 
   const items = game.items();
-  assert.equal(items.length, 64);
-  assert.equal(new Set(Array.from(items, item => item.id)).size, 64);
+  assert.equal(items.length, 80);
+  assert.equal(new Set(Array.from(items, item => item.id)).size, 80);
   for (const [site, finish] of [
     ['range', 'Project Zero'], ['flats', 'High Voltage'], ['narrows', 'Obsidian'], ['ice', 'Aurora'],
+    ['freight', 'Night Shift'],
   ]) {
     const rewards = items.filter(item => item.site === site);
     assert.equal(rewards.length, 16, `${site}: three rewards per trial plus mastery`);

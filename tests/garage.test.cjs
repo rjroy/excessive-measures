@@ -368,12 +368,13 @@ test('Garage preview, input, and career finishes in Chromium', {
       assert.notDeepEqual(locked.slice(2), [0, 0], 'Lock has a ring phase signal independent of the arrow clip');
     });
 
-    await t.test('compact Field Trials switches between Ice, Narrows, and the empty Freight board', async () => {
+    await t.test('compact Field Trials switches between Ice, Narrows, and Freight', async () => {
       await page.setViewportSize({ width: 390, height: 700 });
       await page.reload();
       await page.getByLabel('Field', { exact: true }).selectOption('ice');
       await openGarage();
-      await garage.getByRole('tab', { name: 'Field Trials' }).click();
+      const trialsTab = garage.getByRole('tab', { name: 'Field Trials' });
+      await trialsTab.click();
 
       const panel = garage.getByRole('tabpanel', { name: 'Field Trials' });
       assert.ok(await panel.isVisible(), 'The Field Trials panel must remain visible');
@@ -398,51 +399,77 @@ test('Garage preview, input, and career finishes in Chromium', {
       const freight = panel.getByRole('button', { name: 'The Freight Terminal', exact: true });
       await freight.click();
       assert.equal(await freight.getAttribute('aria-pressed'), 'true', 'The Garage can select Freight');
-      assert.ok(await board.getByText('No Field Trials or mastery finish are available at this field.', { exact: true }).isVisible());
-      assert.equal(await trials.count(), 0, 'Freight must not retain trials from The Narrows');
-      assert.equal(await board.getByRole('button', { name: 'Preview finish' }).count(), 0);
-      assert.equal(await cue.isVisible(), false, 'An empty board must not invite scrolling for trials');
+      assert.deepEqual(await trials.getByRole('heading').allTextContents(), [
+        'Bulk Freight', 'Cutting It Fine', 'Railway Insurance', 'Back in Business', 'End of the Line',
+      ]);
+      assert.ok(await cue.isVisible(), 'Freight shows the compact scroll cue');
+      await trials.last().getByRole('heading').scrollIntoViewIfNeeded();
+      assert.ok(await board.evaluate(region => region.scrollTop > 0), 'The last Freight trial is reachable by scrolling');
 
+      const before = await page.evaluate(() => window.garageTest.loadout());
+      const previewMastery = async (id, name) => {
+        const mastery = board.getByRole('heading', { name: `${name} · Mastery finish`, exact: true });
+        assert.ok(await mastery.isVisible(), `${name} has a mastery card`);
+        assert.match(await board.textContent(), /0 \/ 5 Golds/);
+        await board.getByRole('button', { name: 'Preview finish' }).click();
+        await tick();
+        await assertGarageOpen();
+        assert.equal(await garage.getByRole('tab', { name: 'Fitting Bay' }).getAttribute('aria-selected'), 'true');
+        assert.equal(await garage.locator(`[data-item="${id}"]`).getAttribute('aria-pressed'), 'true');
+        assert.equal(await garage.locator('#garage-item-name').textContent(), name);
+        assert.ok(await equip.isDisabled(), `The mastery preview must not unlock ${name}`);
+      };
+      await previewMastery('freight-master', 'Night Shift');
+
+      await trialsTab.click();
       await ice.click();
       assert.equal(await trials.count(), 5, 'Leaving Freight restores the Ice Shelf trial cards');
-      assert.ok(await cue.isVisible(), 'A nonempty board restores the compact scroll cue');
-      await board.getByRole('button', { name: 'Preview finish' }).click();
-      await tick();
-      await assertGarageOpen();
-      assert.equal(await garage.getByRole('tab', { name: 'Fitting Bay' }).getAttribute('aria-selected'), 'true');
-      assert.equal(await garage.locator('[data-item="ice-master"]').getAttribute('aria-pressed'), 'true');
-      assert.equal(await garage.locator('#garage-item-name').textContent(), 'Aurora');
-      assert.ok(await equip.isDisabled(), 'The mastery preview must not unlock Aurora');
+      assert.ok(await cue.isVisible(), 'The compact scroll cue remains visible');
+      await previewMastery('ice-master', 'Aurora');
+      assert.deepEqual(await page.evaluate(() => window.garageTest.loadout()), before,
+        'Browsing mastery finishes must not change the installed career loadout');
       await closeGarage();
       assert.equal(await page.getByLabel('Field', { exact: true }).inputValue(), 'ice',
         'Browsing Freight records in the Garage must not change the deployment Field');
     });
 
-    await t.test('all six locked Ice cosmetics visibly change the Fitting Bay preview', async () => {
-      await page.setViewportSize({ width: 1280, height: 800 });
-      await page.reload();
-      await openGarage();
-      assert.equal(await garage.locator('#garage-item-count').textContent(), '64 rewards');
-      const before = await page.evaluate(() => window.garageTest.loadout());
-      for (const [id, name] of [
+    for (const [field, viewport, rewards] of [
+      ['Ice Shelf', { width: 1280, height: 800 }, [
         ['gap-3', 'Survey pennants'],
         ['borrowed-3', 'Fracture plating'],
         ['skipping-3', 'Polar wake'],
         ['drift-3', 'Ice crystal burst'],
         ['weight-3', 'Pressure ridges'],
         ['ice-master', 'Aurora'],
-      ]) {
-        await garage.locator(`[data-item="${id}"]`).click();
-        await tick();
-        assert.equal(await garage.locator('#garage-item-name').textContent(), name);
-        assert.ok(await equip.isDisabled(), `${name} remains locked`);
-        const changed = await page.evaluate(() => window.garageTest.previewDifference());
-        assert.ok(changed >= 12, `${name} must render differently from stock (${changed} changed pixels)`);
-      }
-      assert.deepEqual(await page.evaluate(() => window.garageTest.loadout()), before,
-        'Visual previews must not change the installed career loadout');
-      await closeGarage();
-    });
+      ]],
+      ['Freight Terminal', { width: 390, height: 700 }, [
+        ['bulk-3', 'Coupler sparks'],
+        ['fine-3', 'Signal flare'],
+        ['insurance-3', 'Rail wheels'],
+        ['business-3', 'Boxcar ribs'],
+        ['terminal-3', 'Locomotive black'],
+        ['freight-master', 'Night Shift'],
+      ]],
+    ]) {
+      await t.test(`all six locked ${field} cosmetics visibly change the Fitting Bay preview at ${viewport.width}×${viewport.height}`, async () => {
+        await page.setViewportSize(viewport);
+        await page.reload();
+        await openGarage();
+        assert.equal(await garage.locator('#garage-item-count').textContent(), '80 rewards');
+        const before = await page.evaluate(() => window.garageTest.loadout());
+        for (const [id, name] of rewards) {
+          await garage.locator(`[data-item="${id}"]`).click();
+          await tick();
+          assert.equal(await garage.locator('#garage-item-name').textContent(), name);
+          assert.ok(await equip.isDisabled(), `${name} remains locked`);
+          const changed = await page.evaluate(() => window.garageTest.previewDifference());
+          assert.ok(changed >= 12, `${name} must render differently from stock (${changed} changed pixels)`);
+        }
+        assert.deepEqual(await page.evaluate(() => window.garageTest.loadout()), before,
+          'Visual previews must not change the installed career loadout');
+        await closeGarage();
+      });
+    }
     assert.deepEqual(errors, []);
   } finally {
     try {

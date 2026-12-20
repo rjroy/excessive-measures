@@ -448,20 +448,27 @@ test('debrief input and Field preference in Chromium', {
       await press('p');
       assert.ok(await page.locator('#paused.show').isVisible(), 'P must pause Freight');
       assert.equal(await page.locator('#paused-site').textContent(), freight);
-      assert.match(await page.locator('#paused-trial-status').textContent(), /no field trials/i);
+      assert.match(await page.locator('#paused-trial-status').textContent(), /0 \/ 5 Golds/);
       assert.equal(await page.locator('#paused-trial-map').isVisible(), false);
       assert.equal(await page.locator('#paused-trial-zones li').count(), 0);
       await press('p');
       assert.equal(await page.locator('#paused.show').isVisible(), false, 'P must resume Freight');
-      await tick(); // Drain the queued pause input before injecting the loss.
+      await tick(); // Drain the queued pause input before recording trial credit.
+      assert.notEqual(await page.evaluate(() => window.debriefTest.award('bulk')), false);
 
       await lose();
       assert.equal(await page.locator('#over-site').textContent(), freight);
-      assert.match(await page.locator('#over-trial-status').textContent(), /no field trials/i);
-      assert.equal(await page.locator('#over-trial-list li').count(), 0);
+      const status = page.locator('#over-trial-status');
+      const rows = page.locator('#over-trial-list li');
+      assert.match(await status.textContent(), /0 \/ 5 Golds at this field/);
+      assert.equal(await rows.count(), 1, 'Only Bulk Freight earned credit');
+      assert.match(await rows.first().textContent(), /Bulk Freight.*Bronze unlocked.*\+1 this deployment/);
       await retry.click();
       await tick();
       await assertScene(freight, true);
+      await lose();
+      assert.match(await status.textContent(), /No new trial progress.*0 \/ 5 Golds at this field/);
+      assert.equal(await rows.count(), 0, 'Retry cannot inherit the previous deployment’s Freight row');
 
       await page.reload();
       assert.equal(await picker.inputValue(), 'freight', 'Reload restores Freight');

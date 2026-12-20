@@ -852,6 +852,36 @@
     .garage-item .actions button { min-height: 1.95rem; padding-inline: 0.48rem; }
     .garage-dispatch { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   }
+  @media (max-width: 499px) {
+    /* The item readout already shows the name and rank. Keep the canvas name without covering the rig. */
+    .garage-preview-label { clip-path: inset(50%); width: 1px; height: 1px; padding: 0; }
+  }
+  @media (max-width: 499px) and (min-height: 591px) and (max-height: 690px) {
+    #garage-fitting {
+      grid-template-rows: minmax(11rem, 1fr) minmax(0, 1fr);
+      gap: 0.5rem; padding-block: 0.5rem;
+    }
+    .garage-inspect {
+      grid-template-columns: minmax(0, 1.13fr) minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr);
+    }
+    .garage-rig {
+      grid-template-rows: minmax(0, 1fr) auto;
+      border-bottom: 0; border-inline-end: 1px solid var(--rule);
+    }
+    #garage-preview { position: static; min-height: 0; }
+    .garage-rotation {
+      position: static; justify-content: center; padding: 0.22rem;
+      border-top: 1px solid var(--rule); background: var(--garage-bed);
+    }
+    .garage-rotation button { min-inline-size: 2.2rem; min-height: 2.25rem; }
+    #garage-auto-rotate span { display: none; }
+    .garage-item { min-width: 0; padding: 0.44rem; gap: 0.2rem; }
+    #garage-item-name { font-size: 1.25rem; overflow-wrap: anywhere; }
+    .garage-item .actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.2rem; margin-top: 0; }
+    .garage-item .actions button { padding: 0.25rem 0.38rem; }
+    .garage-filters { margin-bottom: 0.42rem; }
+  }
   @media (max-width: 499px) and (max-height: 590px), (max-height: 310px) {
     #garage-fitting {
       grid-template-columns: minmax(0, 1fr); grid-template-rows: max-content max-content;
@@ -1110,7 +1140,7 @@
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">?</td><td>This help</td></tr>
   </table>
-  <p>Choose Field in the lab: Test Range 07 is a compact fixed bay, Relay Flats is a scrolling salt yard, The Narrows is a scrolling canyon maze, and The Ice Shelf is a scrolling field of packed routes and breakable plates.</p>
+  <p>Choose Field in the lab: Test Range 07 is a compact fixed bay, Relay Flats is a scrolling salt yard, The Narrows is a scrolling canyon maze, The Ice Shelf has packed routes and breakable plates, and The Freight Terminal is a rail yard with moving trains.</p>
   <p>At the bench, choose delivery, payload, defeat reaction and targeting. Save the build as a named prototype. Tab moves between controls; arrow keys change a focused component.</p>
   <p id="parts-help"></p>
   <p>Attacks aim automatically. Both presets use Proximity: the nearest enemy by default, but wells seek clusters and fire pools can follow them. Other targeting systems are in the Parts catalog.</p>
@@ -3624,17 +3654,23 @@ const RANGE_TRIAL_COLORS = {
   skipping: ['#237c91', '#183953', '#a2ffee'],
   drift: ['#6976be', '#2b2857', '#e1e3ff'],
   weight: ['#546b86', '#233449', '#cae5f2'],
+  bulk: ['#a55d39', '#302523', '#ffd089'],
+  fine: ['#aa4438', '#382827', '#ffaf77'],
+  insurance: ['#606960', '#2b3337', '#dbb778'],
+  business: ['#487269', '#253635', '#c7d7b2'],
+  terminal: ['#282a2a', '#181b1d', '#ce9b59'],
   'range-master': ['#f7fdff', '#527295', '#69baff'],
   'flats-master': ['#f8bf24', '#373322', '#fff38c'],
   'narrows-master': ['#212127', '#48353a', '#ff8a39'],
   'ice-master': ['#16294e', '#111b36', '#67d8de'],
+  'freight-master': ['#35434b', '#242d34', '#a4ac9e'],
 };
 const RANGE_TRIAL_SLOTS = {
-  finish: ['precision', 'drums', 'weight', 'range-master', 'flats-master', 'narrows-master', 'ice-master'],
-  armor: ['stand', 'shield', 'crash', 'borrowed'],
-  equipment: ['endurance', 'circuit', 'indirect', 'survey', 'gap'],
-  dash: ['minimal', 'pads', 'evade', 'skipping'],
-  destruction: ['chain', 'cold', 'choke', 'drift'],
+  finish: ['precision', 'drums', 'weight', 'terminal', 'range-master', 'flats-master', 'narrows-master', 'ice-master', 'freight-master'],
+  armor: ['stand', 'shield', 'crash', 'borrowed', 'business'],
+  equipment: ['endurance', 'circuit', 'indirect', 'survey', 'gap', 'insurance'],
+  dash: ['minimal', 'pads', 'evade', 'skipping', 'fine'],
+  destruction: ['chain', 'cold', 'choke', 'drift', 'bulk'],
 };
 const RANGE_TRIAL_SIDES = [-1, 1];
 
@@ -3648,7 +3684,7 @@ function rangeTrialItem(id, slot) {
 }
 
 function rangeTrialMaterials() {
-  return { coatings: new Map(), support: rangeSolid('#263747', .34, .52), auroraTime: { value: 0 } };
+  return { coatings: new Map(), support: rangeSolid('#263747', .34, .52), finishTime: { value: 0 } };
 }
 
 // Use plate-space pigment so the aurora stays on the metal while the rig turns.
@@ -3689,23 +3725,59 @@ function rangeTrialAurora(material, time, strength) {
   return material;
 }
 
-function rangeTrialCoating({ coatings, auroraTime }, { id, family, rank }) {
+// A passing yard lamp catches an angled strip of the gunmetal; a wider, dimmer band trails it.
+function rangeTrialYardLight(material, time, strength) {
+  const yardAmber = { value: new THREE.Color('#ffb461') };
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, { yardAmber, yardTime: time, yardStrength: { value: strength } });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vYardPlate;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvYardPlate = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vYardPlate;
+        uniform vec3 yardAmber;
+        uniform float yardTime, yardStrength;`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float yardPhase = fract(dot(vYardPlate, vec3(.27, .064, -.095)) - yardTime * .145 + .52);
+        float yardCore = 1. - smoothstep(.025, .112, abs(yardPhase - .46));
+        float yardSpill = 1. - smoothstep(.038, .205, abs(yardPhase - .59));
+        vec3 yardReflection = yardAmber * yardStrength * (yardCore * .72 + yardSpill * .28);
+        diffuseColor.rgb += yardReflection * .30;
+        totalEmissiveRadiance += yardReflection * .15;`);
+  };
+}
+
+function rangeTrialCoating({ coatings, finishTime }, { id, family, rank }) {
   if (!coatings.has(id)) {
     const [body, frame, light] = RANGE_TRIAL_COLORS[family];
     const primary = new THREE.Color(body);
     if (family === 'precision') primary.lerp(new THREE.Color('#edfaff'), (rank - 1) * .36);
     if (family === 'weight') primary.lerp(new THREE.Color('#b0d9ed'), (rank - 1) * .33);
     const dark = new THREE.Color(frame), pigment = new THREE.Color(light);
+    if (family === 'terminal') {
+      primary.set(['#282a2a', '#333c42', '#20272d'][rank - 1]);
+      pigment.set(['#ae7448', '#c4cbd0', light][rank - 1]);
+    }
+    const edgeMix = family === 'ice-master' ? .08 : family === 'terminal' || family === 'freight-master' ? .13
+      : rank === 3 ? .52 : .24;
     const coat = {
       body: rangeSolid(primary, family === 'precision' ? .38 + rank * .075 : .30, [.52, .36, .25][rank - 1]),
       frame: rangeSolid(dark, .32, .60),
-      edge: rangeSolid(primary.clone().lerp(pigment, family === 'ice-master' ? .08 : rank === 3 ? .52 : .24), .30, .37),
+      edge: rangeSolid(primary.clone().lerp(pigment, edgeMix), .30, .37),
       light: rangeEmber(pigment, rank === 3 ? .83 : .42),
     };
     if (family === 'ice-master') {
-      rangeTrialAurora(coat.body, auroraTime, 1);
-      rangeTrialAurora(coat.edge, auroraTime, .84);
-      rangeTrialAurora(coat.frame, auroraTime, .48);
+      rangeTrialAurora(coat.body, finishTime, 1);
+      rangeTrialAurora(coat.edge, finishTime, .84);
+      rangeTrialAurora(coat.frame, finishTime, .48);
+    }
+    if (family === 'freight-master') {
+      rangeTrialYardLight(coat.body, finishTime, 1);
+      rangeTrialYardLight(coat.edge, finishTime, .88);
+      rangeTrialYardLight(coat.frame, finishTime, .56);
+      coat.marker = rangeEmber('#ed454b', .83);
+      coat.number = rangeInk('#e9cba3');
     }
     coatings.set(id, coat);
   }
@@ -3729,7 +3801,7 @@ function rangeTrialPennant(parent, material, length, drop, swallowtail) {
 
 function rangeTrialModel(rig, library, item) {
   const { family, rank } = item, silver = rank >= 2, gold = rank === 3;
-  const { body, frame, edge, light } = rangeTrialCoating(library, item), steel = library.support;
+  const { body, frame, edge, light, marker, number } = rangeTrialCoating(library, item), steel = library.support;
   const sections = [], motions = [];
   const section = (pivot, pos = [0, 0, 0], tick) => {
     const group = new THREE.Group();
@@ -3785,6 +3857,38 @@ function rangeTrialModel(rig, library, item) {
       }
       if (gold) for (const s of RANGE_TRIAL_SIDES)
         rod(p, edge, [s * .34, 1.98, .554], [0, 1.926, .568], .050);
+      break;
+    }
+    case 'terminal': {
+      const p = section(rig.core);
+      // Soot and a copper rule, then nickel-edged panels, then black enamel with brass rivets.
+      const lines = gold ? [1.73, 1.80, 1.97] : silver ? [1.80, 1.97] : [1.97];
+      for (const y of lines)
+        part(p, light, [y < 1.9 ? .51 : .77, .036, .038], [0, y, .505 - (y - 1.80) * .11]);
+      if (silver) for (const s of RANGE_TRIAL_SIDES) {
+        part(p, frame, [.43, .092, .47], [s * .74, 2.196, .045], 'bevel', [0, 0, s * .13]);
+        part(p, light, [.045, .030, .40], [s * .78, 2.242, .045], 'bevel', [0, 0, s * .13]);
+        if (gold) {
+          part(p, light, [.038, .028, .34], [s * .67, 2.256, .045], 'bevel', [0, 0, s * .13]);
+          for (const z of [-.12, .055, .22])
+            part(p, light, [.066, .048, .061], [s * .87, 2.242, z], 'piston');
+        }
+      }
+      break;
+    }
+    case 'freight-master': {
+      const p = section(rig.core);
+      for (const s of RANGE_TRIAL_SIDES) {
+        rod(p, frame, [s * .74, 2.13, .035], [s * .53, 2.42, .13], .126);
+        part(p, edge, [.23, .20, .22], [s * .50, 2.47, .15], 'piston', [Math.PI * .37, 0, 0]);
+        part(p, marker, [.149, .083, .149], [s * .50, 2.506, .249], 'piston', [Math.PI * .37, 0, 0]);
+      }
+      // The yard number uses solid bars so it keeps its shape after the fitting is baked.
+      part(p, frame, [.44, .23, .075], [0, 1.955, .508]);
+      for (const x of [-.139, -.036]) part(p, number, [.024, .145, .012], [x, 1.955, .55], 'box');
+      for (const y of [1.884, 2.026]) part(p, number, [.125, .024, .012], [-.088, y, .55], 'box');
+      part(p, number, [.117, .025, .012], [.082, 2.026, .55], 'box');
+      rod(p, number, [.134, 2.019, .55], [.061, 1.883, .55], .027, 'box');
       break;
     }
     case 'drums': {
@@ -3965,6 +4069,57 @@ function rangeTrialModel(rig, library, item) {
       }
       break;
     }
+    case 'business': {
+      const p = section(rig.core);
+      for (const [i, s] of RANGE_TRIAL_SIDES.entries()) {
+        part(p, frame, [.22, .46, .62], [s * .966, 1.975, -.025], 'bevel', [0, 0, s * .13]);
+        part(p, body, [.12, .38, .57], [s * 1.058, 1.991, -.025], 'bevel', [0, 0, s * .13]);
+        for (let j = 0; j <= rank; j++) {
+          const z = -.25 + .45 * j / rank;
+          const crest = [s * 1.075, 2.182, z];
+          rod(p, edge, [s * 1.125, 1.822, z], crest, .068, 'box');
+          rod(p, silver ? light : edge, crest, [s * .957, 2.201, z], .054, 'box');
+        }
+        if (silver) {
+          part(p, frame, [.13, .078, .59], [s * 1.10, 1.79, -.025]);
+          for (const z of [-.289, .253]) part(p, light, [.10, .13, .092], [s * 1.095, 1.827, z]);
+        }
+        if (gold) {
+          const shin = section(rig.legs[i]);
+          part(shin, body, [.34, .39, .13], [0, -.40, .36], 'bevel', [.14, 0, 0]);
+          for (const x of [-.105, 0, .105])
+            part(shin, edge, [.057, .32, .063], [x, -.40, .432], 'bevel', [.14, 0, 0]);
+          part(shin, light, [.29, .048, .084], [0, -.243, .423]);
+        }
+      }
+      break;
+    }
+    case 'insurance': {
+      const p = section(rig.core);
+      for (const s of RANGE_TRIAL_SIDES) {
+        const y = 1.31, z = -.71;
+        rod(p, steel, [s * .55, 1.51, -.43], [s * 1.062, y, z], .116);
+        part(p, frame, [.26, .22, gold ? .89 : .41], [s * .99, y, gold ? -.46 : z]);
+        for (const offset of gold ? [0, .53] : [0]) {
+          const wheel = section(rig.core, [s * 1.065, y, z + offset], silver
+            ? (g, t) => { g.rotation.x = s * t * (gold ? 1.3 : .68); } : undefined);
+          const dia = offset ? .43 : .61;
+          const rim = (material, diameter, width, x) =>
+            part(wheel, material, [diameter, width, diameter], [s * x, 0, 0], 'disc', [0, 0, Math.PI / 2]);
+          rim(silver ? light : edge, dia, .072, 0);
+          rim(frame, dia * .85, .13, .048);
+          rim(body, dia * .69, .028, .118);
+          rim(silver ? light : edge, dia * .29, .065, .143);
+          if (silver) for (let j = 0; j < 5; j++) {
+            const a = j * RANGE_TAU / 5;
+            part(wheel, edge, [.035, dia * .32, .056],
+              [s * .137, Math.cos(a) * dia * .235, Math.sin(a) * dia * .235], 'bevel', [a, 0, 0]);
+          }
+        }
+        if (gold) rod(p, edge, [s * 1.23, y + .035, z], [s * 1.23, y + .035, z + .53], .064);
+      }
+      break;
+    }
     case 'endurance': {
       const p = section(rig.core);
       part(p, steel, [.64, .67, .31], [0, 1.64, -.83]);
@@ -4074,6 +4229,18 @@ function rangeTrialModel(rig, library, item) {
       }
       break;
     }
+    case 'fine': {
+      for (const [i, s] of RANGE_TRIAL_SIDES.entries()) {
+        const p = section(rig.legs[i]), x = s * .24;
+        part(p, frame, [.25, .22, .35], [x, -.42, -.255]);
+        for (let j = 0; j < rank; j++) {
+          const offset = (j - (rank - 1) / 2) * .103;
+          part(p, body, [.094, .257, .094], [x + offset, -.43, -.416], 'piston', [.30, 0, 0]);
+          part(p, light, [.092, .071, .093], [x + offset, -.314, -.38], 'piston', [.30, 0, 0]);
+        }
+      }
+      break;
+    }
     case 'minimal':
     case 'pads':
     case 'evade': {
@@ -4101,6 +4268,18 @@ function rangeTrialModel(rig, library, item) {
             part(p, edge, [.24, .031, .052], [x, -.354 - j * .032, -.37 - j * .061], 'box', [0, s * -.22, 0]);
           if (gold) part(p, light, [.25, .053, .16], [x, -.49, -.55], 'gem', [.18, s * -.22, 0]);
         }
+      }
+      break;
+    }
+    case 'bulk': {
+      const p = section(rig.core);
+      for (const s of RANGE_TRIAL_SIDES) {
+        const x = s * .51, y = 1.21;
+        part(p, frame, [.29, .23, .34], [x, y, -.47]);
+        part(p, body, [.24, .18, .30], [x, y, -.62], 'bevel', [0, 0, s * .13]);
+        for (let i = 0; i < rank; i++)
+          part(p, i % 2 ? edge : light, [.057, .091, .093],
+            [x + (i - (rank - 1) / 2) * .075, y + .045, -.776], 'bevel', [0, 0, s * .13]);
       }
       break;
     }
@@ -4177,7 +4356,7 @@ function rangeTrialDress(rig, protocol, loadout, library, time) {
     for (const tick of wear.active[slot].model?.motions ?? []) tick(time);
   }
   const finish = wear.active.finish.model?.item;
-  if (finish?.family === 'ice-master') library.auroraTime.value = time;
+  library.finishTime.value = time;
   if (wear.finish !== finish || wear.executive !== executivePlating) {
     wear.finish = finish;
     wear.executive = executivePlating;
@@ -4197,10 +4376,12 @@ const RANGE_TRIAL_FX_COLORS = {
   pads: ['#72c2bd', '#b2f8df', '#f1fff0'],
   evade: ['#ac826a', '#e7bc9a', '#fae4ca'],
   skipping: ['#247bae', '#43ddcd', '#e0fff8'],
+  fine: ['#d74938', '#ff8c51', '#fff2ba'],
   chain: ['#ab6cca', '#edb2f2', '#fce0ff'],
   cold: ['#93c3d6', '#cbeaff', '#f2fbff'],
   choke: ['#9b614f', '#c08963', '#f2c594'],
   drift: ['#5f70ce', '#94c5ff', '#f1e2ff'],
+  bulk: ['#ce6636', '#ffbc60', '#fff2c8'],
 };
 
 function rangeTrialEffects(parent) {
@@ -4242,7 +4423,8 @@ function rangeTrialEmit(pool, item, x, z, { yaw = 0, dx = 0, dz = 0, dash = fals
   event.t = 0;
   event.seed = pool.next % 113 * 1.889;
   event.left = event.duration = dash ? .52 :
-    item.family === 'cold' ? .86 : item.family === 'drift' ? .78 : item.family === 'choke' ? .69 : .53;
+    item.family === 'cold' ? .86 : item.family === 'drift' ? .78 :
+    item.family === 'bulk' ? .70 : item.family === 'choke' ? .69 : .53;
   return event;
 }
 
@@ -4323,6 +4505,58 @@ function rangeTrialCrystalBurst(pool, e, tint, rank, p, shrink) {
   }
 }
 
+function rangeTrialSignalFlare(pool, e, tint, rank, p) {
+  const { shard } = pool, sin = Math.sin(e.yaw), cos = Math.cos(e.yaw);
+  for (let i = 0; i < rank; i++) {
+    const u = i * .4, age = p - i * .115;
+    if (age < 0) continue;
+    const fade = Math.min(1, (1 - age) * 1.8);
+    const back = .44 + u * .39 + age * .41;
+    const offset = (i % 2 ? -1 : 1) * (.27 + u * .22);
+    const x = e.x + e.dx * u - sin * back + cos * offset;
+    const z = e.z + e.dz * u - cos * back - sin * offset;
+    const y = .32 + Math.sin(age * Math.PI * .88) * (.48 + u * .18);
+    rangeTrialStamp(pool, shard, tint[0], x, y, z, .24 * fade, .48 * fade, .24 * fade, -.20, e.yaw, .16);
+    rangeTrialStamp(pool, shard, tint[2], x, y + .065, z, .12 * fade, .33 * fade, .12 * fade, -.20, e.yaw, .16);
+    rangeTrialFleck(pool, x, y, z, .49, tint[0], .58 * (1 - age));
+    for (let j = 0; j < rank + 1; j++) {
+      const drift = (j - rank * .5) * (.15 + age * .25), fall = .11 + j * .11 + age * .18;
+      rangeTrialFleck(pool, x + cos * drift - sin * fall, y - fall * .72, z - sin * drift - cos * fall,
+        .22, tint[j % 2 + 1], .73 * (1 - age), 1);
+    }
+    if (rank === 3) rangeTrialFleck(pool, x - sin * .33, .28 + age * .28, z - cos * .33,
+      .58 + age * .27, tint[1], .32 * (1 - age));
+  }
+}
+
+function rangeTrialCouplerSparks(pool, e, tint, rank, p) {
+  const count = 4 + rank * 3;
+  for (let i = 0; i < count; i++) {
+    // Throw long trails past the stock ground flash, then leave a short skip on the deck.
+    const age = p - i % 4 * .031;
+    if (age < 0) continue;
+    const life = 1 - age, fade = Math.min(1, life * 2.8);
+    const fan = rank >= 2 ? i % 2 : 0;
+    const angle = e.seed + fan * Math.PI + ((i * 7) % 11 - 5) * .102;
+    const dx = Math.sin(angle), dz = Math.cos(angle), stride = .57 + ((i * 3) % 7) * .115;
+    const reach = .21 + (1 - life * life) * stride * (2.04 + rank * .26);
+    const x = e.x + dx * reach, z = e.z + dz * reach;
+    const y = .19 + life * .20 + Math.sin(Math.PI * age) * (.31 + i % 3 * .23);
+    const width = (.067 + stride * .043) * fade;
+    rangeTrialStamp(pool, pool.block, tint[i % 3 === 0 ? 2 : 1], x, y, z,
+      width, width, (.43 + stride * .32) * fade, age * .86 - .31, angle);
+    if (i % 2 === 0) rangeTrialFleck(pool, x + dx * .27, y, z + dz * .27, .35, tint[0], .68 * life, 1);
+    if (rank === 3 && i % 3 === 0 && age >= .38) {
+      const bounce = (age - .38) / .62, hop = Math.sin(bounce * Math.PI) * .31;
+      const rebound = reach + .31 + bounce * .32;
+      rangeTrialStamp(pool, pool.block, tint[0], e.x + dx * rebound, .11 + hop, e.z + dz * rebound,
+        width * .83, width * .83, .34 * fade, (bounce - .5) * .76, angle + .24);
+      rangeTrialFleck(pool, e.x + dx * rebound, .13 + hop, e.z + dz * rebound,
+        .24, tint[2], .78 * Math.sin(bounce * Math.PI), 1);
+    }
+  }
+}
+
 function rangeTrialDrawFx(pool, dt, px) {
   if (!pool) return;
   const { block, shard, colors } = pool;
@@ -4340,6 +4574,14 @@ function rangeTrialDrawFx(pool, dt, px) {
     }
     if (family === 'drift') {
       rangeTrialCrystalBurst(pool, e, tint, rank, p, shrink);
+      continue;
+    }
+    if (family === 'fine') {
+      rangeTrialSignalFlare(pool, e, tint, rank, p);
+      continue;
+    }
+    if (family === 'bulk') {
+      rangeTrialCouplerSparks(pool, e, tint, rank, p);
       continue;
     }
     if (family === 'minimal' || family === 'pads' || family === 'evade') {
@@ -7369,11 +7611,12 @@ function canyonMove(e, xx, zz, r = canyonRadius(e), slide = true) {
   // A wall takes precedence if it stops this leg before the train.
   if (sim.freight && e.hp > 0) {
     const dx = (xx - e.x) * t, dz = (zz - e.z) * t;
-    const train = freightHit(e.x, e.z, e.x + dx, e.z + dz);
+    const contact = {};
+    const train = freightHit(e.x, e.z, e.x + dx, e.z + dz, 0, contact);
     if (train <= 1) {
       e.x += dx * train;
       e.z += dz * train;
-      freightDefeat(e);
+      freightDefeat(e, contact.line);
       return false;
     }
   }
@@ -7425,7 +7668,7 @@ function freightTrainBox(line, time) {
   return [left, line.z - line.halfWidth, right, line.z + line.halfWidth];
 }
 
-function freightHit(x, z, xx, zz, clearance = 0) {
+function freightHit(x, z, xx, zz, clearance = 0, contact) {
   const { freight } = sim;
   let hit = Infinity;
   for (const line of freight.lines) {
@@ -7433,22 +7676,34 @@ function freightHit(x, z, xx, zz, clearance = 0) {
     const top = line.z - width, bottom = line.z + width;
     if (z < top && zz < top || z > bottom && zz > bottom) continue;
     const box = freightTrainBox(line, freight.time);
-    if (box) hit = Math.min(hit, combatRectEntry(x, z, xx, zz, box[0] - clearance, top, box[2] + clearance, bottom));
+    if (!box) continue;
+    const entry = combatRectEntry(x, z, xx, zz, box[0] - clearance, top, box[2] + clearance, bottom);
+    if (entry >= hit) continue;
+    hit = entry;
+    if (contact) contact.line = line;
   }
   return hit;
 }
 
-function freightDefeat(e) {
+function freightDefeat(e, line) {
   e.hp = 0; // The timetable is not weapon damage.
   if (e === sim.p) trialHullLoss();
-  else if (combatDefeatCredit(e)) trialDefeat(e);
+  else if (combatDefeatCredit(e)) {
+    if (freightTrialsActive()) freightTrialTrainDefeat(e, line);
+    trialDefeat(e);
+  }
 }
 
-function freightResolveBodies() {
+function freightResolveBodies(previousTime) {
   const p = sim.p;
-  if (p.hp > 0 && freightHit(p.x, p.z, p.x, p.z) === 0) freightDefeat(p);
+  const contact = {};
+  if (p.hp > 0 && freightHit(p.x, p.z, p.x, p.z, 0, contact) === 0) freightDefeat(p, contact.line);
+  const tailSweeps = previousTime !== undefined && freightTrialsActive() && p.hp > 0
+    ? freightTrialTailSweeps(previousTime) : [];
   for (const e of sim.enemies) {
-    if (e.hp > 0 && freightHit(e.x, e.z, e.x, e.z) === 0) freightDefeat(e);
+    if (e.hp <= 0) continue;
+    if (freightHit(e.x, e.z, e.x, e.z, 0, contact) === 0) freightDefeat(e, contact.line);
+    else if (tailSweeps.length && combatDefeatCredit(e)) freightTrialTailReopen(p, e, tailSweeps);
   }
 }
 
@@ -7788,9 +8043,21 @@ const trialCatalog = [
     'Defeat enemies while coasting on ice above three units per second, with steering released and outside a dash.'],
   ['weight', 'ice', 'Weight Limit', 'finish', 'Pressure ridges', [1, 3, 8],
     'Catch a living boss on a plate as it collapses. Each boss can count only once.'],
+  ['bulk', 'freight', 'Bulk Freight', 'destruction', 'Coupler sparks', [1, 10, 40],
+    'Lure enemies onto the track so one passing train kills at least five. Each pass can count only once.'],
+  ['fine', 'freight', 'Cutting It Fine', 'dash', 'Signal flare', [1, 10, 30],
+    'During active combat, cross from one bank to the other. Clear the far edge of the track less than one second before the train reaches your crossing point.'],
+  ['insurance', 'freight', 'Railway Insurance', 'equipment', 'Rail wheels', [1, 3, 6],
+    'Use a passing train as cover. It must block a boss attack that would otherwise damage your rig. Each attack can count only once.'],
+  ['business', 'freight', 'Back in Business', 'armor', 'Boxcar ribs', [3, 20, 75],
+    'Defeat an enemy within two seconds after the tail of a passing train clears the line of sight between you and that enemy.'],
+  ['terminal', 'freight', 'End of the Line', 'finish', 'Locomotive black', [1, 2, 5],
+    'Get a passing train to destroy a boss.'],
 ].map(([id, site, name, slot, reward, goals, description]) => ({ id, site, name, slot, reward, goals, description }));
 const trialById = new Map(trialCatalog.map(trial => [trial.id, trial]));
-const trialMasteries = Object.entries({ range: 'Project Zero', flats: 'High Voltage', narrows: 'Obsidian', ice: 'Aurora' })
+const trialMasteries = Object.entries({
+  range: 'Project Zero', flats: 'High Voltage', narrows: 'Obsidian', ice: 'Aurora', freight: 'Night Shift',
+})
   .map(([site, name]) => ({ id: `${site}-master`, slot: 'finish', name, rank: 4, site, trialId: null }));
 const trialRewards = [
   ...trialCatalog.flatMap(({ id, slot, reward: name, site, goals }) => goals.map((_, i) => ({
@@ -8001,6 +8268,7 @@ function trialReset() {
   trialRun = {
     earned: new Map(), unlocked: new Set(),
     notices: [], visited: new Set(), surveyBasin: -1, stops: new Set(), streak: 0,
+    freight: sim.freight ? { passes: new Map(), crossings: new Map() } : null,
   };
 }
 function trialAward(id, n = 1) {
@@ -8458,6 +8726,89 @@ function trialDefeat(e) {
   }
 }
 
+function freightTrialsActive() {
+  return trialRun.freight && !combat.done && !fieldOffer && combat.deployment.clear <= 0;
+}
+
+function freightTrialTrainDefeat(e, line) {
+  if (e.bossId) trialAward('terminal');
+  const leadingApproach = (freightRailEnd - sim.site.halfX) / line.speed;
+  const pass = Math.max(0, Math.floor((sim.freight.time - line.first + leadingApproach) / line.period));
+  const { passes } = trialRun.freight;
+  let tally = passes.get(line);
+  if (tally?.pass !== pass) passes.set(line, tally = { pass, kills: 0 });
+  if (++tally.kills === 5) trialAward('bulk');
+}
+
+function freightTrialCrossing(x, z, p) {
+  if (!freightTrialsActive() || p.hp <= 0 || p.z === z) return;
+  const { crossings } = trialRun.freight;
+  for (const line of sim.freight.lines) {
+    const bank = at => Math.abs(at - line.z) > line.halfWidth ? Math.sign(at - line.z) : 0;
+    const from = bank(z), to = bank(p.z);
+    if (!to) {
+      if (from) crossings.set(line, from);
+      continue;
+    }
+    const entry = from || crossings.get(line);
+    crossings.delete(line);
+    if (!entry || entry === to) continue;
+    const edge = line.z + to * line.halfWidth;
+    const exitX = x + (p.x - x) * (edge - z) / (p.z - z);
+    const eta = (exitX - freightFront(line, sim.freight.time)) * line.dir / line.speed;
+    if (eta > 0 && eta < 1) trialAward('fine');
+  }
+}
+
+function freightTrialTailSweeps(previousTime) {
+  const { lines, time } = sim.freight;
+  const sweeps = [];
+  for (const line of lines) {
+    const before = freightTrainBox(line, previousTime), after = freightTrainBox(line, time);
+    // A wrap off the end of the visible rails isn't a tail passing a sightline.
+    if (!before || !after || after[0] >= before[2] || after[2] <= before[0]) continue;
+    if (line.dir > 0 && after[0] > before[0]) sweeps.push([before[0], before[1], after[0], before[3]]);
+    if (line.dir < 0 && after[2] < before[2]) sweeps.push([after[2], before[1], before[2], before[3]]);
+  }
+  return sweeps;
+}
+
+function freightTrialTailReopen(p, e, sweeps) {
+  // Compare the exact same ray at the two timetable positions, so movement
+  // around the nose can't stand in for the tail passing. This is called from
+  // the existing body sweep, and only rays the tail just vacated need LOS.
+  if (sweeps.some(box => combatRectEntry(p.x, p.z, e.x, e.z, ...box) < 1) &&
+      combatHasShot(p.x, p.z, e.x, e.z)) e.freightReopenedAt = sim.time;
+}
+
+function freightTrialGroup(first, owner, attack = { pending: 0 }) {
+  if (!freightTrialsActive()) return;
+  for (let i = first; i < sim.strikes.length; i++) {
+    const strike = sim.strikes[i];
+    if (!strike.hostile || strike.owner !== owner) continue;
+    strike.freightAttack = attack;
+    attack.pending++;
+  }
+}
+
+function freightTrialBossImpact(strike, reachesRig, withoutTrain) {
+  const { p } = sim;
+  if (!freightTrialsActive() || !strike.owner?.bossId || strike.hit || p.inv !== 0 || p.hp <= 0 ||
+      combatImpactDefense(p, combatModStats('barrier'))) return;
+  if (reachesRig) (strike.freightAttack ??= { pending: 1 }).damaged = true;
+  else if (!strike.freightAttack?.intercepted && withoutTrain())
+    (strike.freightAttack ??= { pending: 1 }).intercepted = true;
+}
+
+function freightTrialResolveAttack(strike) {
+  const attack = strike.freightAttack;
+  if (!attack) return;
+  strike.freightAttack = null;
+  // A traveling or multi-part attack can still hit after an interception.
+  if (--attack.pending === 0 && attack.intercepted && !attack.damaged && freightTrialsActive())
+    trialAward('insurance');
+}
+
 function trialWarningOccluded(strike) {
   const { p } = sim;
   if (strike.ride) return canyonHit(strike.owner.x, strike.owner.z, p.x, p.z) < 1;
@@ -8502,6 +8853,7 @@ function trialWarningContact(strike) {
 }
 
 function trialResolveWarning(strike, resolved) {
+  freightTrialResolveAttack(strike);
   const warning = strike.trialWarning;
   if (!warning) return;
   const { attack } = warning;
@@ -9015,6 +9367,7 @@ function combatDamage(e, damage, arc = false, continuous = false, source = 'weap
   if (e.bossId === 'board') combatBoardPhase(e);
   if (e.hp > 0) return false;
   if (!combatDefeatCredit(e)) return true;
+  if (freightTrialsActive() && sim.p.hp > 0 && sim.time - e.freightReopenedAt <= 2) trialAward('business');
   trialDefeat(e);
   // Attribute the lethal hit before a later shot or death effect changes the wells.
   if (sim.zones.some(zone => zone.kind === 'gravity' && zone.life > 0 &&
@@ -9058,7 +9411,10 @@ function combatPull(e, x, z, strength) {
   const part = Math.min(1, strength / distance);
   const { x: startX, z: startZ } = e;
   canyonMove(e, startX + (x - startX) * part, startZ + (z - startZ) * part);
-  if (sim.ice && e === sim.p) iceRecordCrossing(startX, startZ, e.x, e.z, 1, true);
+  if (e === sim.p) {
+    if (sim.ice) iceRecordCrossing(startX, startZ, e.x, e.z, 1, true);
+    else if (sim.freight) freightTrialCrossing(startX, startZ, e);
+  }
 }
 
 function combatLightningDamage(e, x, z, damage) {
@@ -9488,6 +9844,7 @@ function combatMovePlayer(dt, quiet = false) {
   }
   if (checkDrums) combatDashDrums(startX, startZ, dashEndX, dashEndZ);
   trialTrackPosition(p, quiet);
+  if (!quiet && sim.freight) freightTrialCrossing(startX, startZ, p);
   p.vx = (p.x - startX) / frameTime;
   p.vz = (p.z - startZ) / frameTime;
   if (sim.ice && dashing && combat.dash === 0) iceLimitDashCarry(p);
@@ -10742,6 +11099,9 @@ function combatBossBoard(e, t) {
 }
 
 function combatBoardFollowup(e) {
+  const firstWarning = sim.strikes.length;
+  const freightAttack = sim.freight && sim.strikes.find(strike =>
+    strike.owner === e && strike.kind === 'board-emergency' && strike.freightAttack)?.freightAttack;
   const { p, forecast, cut, tell } = combatBossTools(e);
   const delay = .94;
   const target = forecast(delay);
@@ -10753,6 +11113,7 @@ function combatBoardFollowup(e) {
   } else {
     tell('board-emergency', target, 2.35, delay, { shape: 'disk', travel: .38 });
   }
+  if (sim.freight) freightTrialGroup(firstWarning, e, freightAttack);
 }
 
 function combatBossTell(e) {
@@ -10763,6 +11124,7 @@ function combatBossTell(e) {
   else if (tier === 3) combatBossTierThree(e, t);
   else combatBossBoard(e, t);
   if (sim.site === combatSites.narrows) trialGroupWarnings(firstWarning);
+  else if (sim.freight) freightTrialGroup(firstWarning, e);
   const revised = e.hp <= e.maxHP * .48;
   const period = tier === 1 ? 6.25 : tier === 2 ? 3.25 : tier === 3 ? (revised ? 3.05 : 3.65)
     : [0, 4.3, 3.95, 3.6, 3.35, 2.65][e.bossPhase];
@@ -11464,19 +11826,20 @@ function combatStripSource(strike, { x, z }, riding) {
 
 // Visit live centerline spans for both visible tells and damage. A caller
 // checking one position can return true to stop at the first matching span.
-function combatStripSpans(pose, source, start, end, visit) {
+function combatStripSpans(pose, source, start, end, visit, includeTrain = true) {
   if (end <= start) return false;
   if (!sim.freight) return Boolean(visit(start, end));
   const { x, z, angle } = pose, { x: sx, z: sz } = source;
   const dx = Math.cos(angle), dz = Math.sin(angle);
   const { along, across } = combatHazardLocal(pose, source);
+  const shotFraction = includeTrain ? combatShotFraction : canyonHit;
   if (Math.abs(across) < 1e-8) {
     const clip = at => Math.max(start, Math.min(end, along + (at - along) *
-      combatShotFraction(sx, sz, x + dx * at, z + dz * at)));
+      shotFraction(sx, sz, x + dx * at, z + dz * at)));
     const lo = clip(start), hi = clip(end);
     return hi - lo > 1e-8 && Boolean(visit(lo, hi));
   }
-  if (!combatHasShot(sx, sz, sx, sz)) return false;
+  if (shotFraction(sx, sz, sx, sz) < 1) return false;
 
   // An offset emitter can see disjoint stretches. Visibility changes at a box
   // edge that meets the strip, or where the ray grazes a box corner.
@@ -11494,7 +11857,7 @@ function combatStripSpans(pose, source, start, end, visit) {
   };
   const { walls, lines, time } = sim.freight;
   for (const wall of walls) split(wall);
-  for (const line of lines) {
+  if (includeTrain) for (const line of lines) {
     const box = freightTrainBox(line, time);
     if (box) split(box);
   }
@@ -11504,7 +11867,7 @@ function combatStripSpans(pose, source, start, end, visit) {
     const lo = cuts[i - 1], hi = cuts[i];
     if (hi - lo <= 1e-8) continue;
     const mid = (lo + hi) / 2;
-    if (combatHasShot(sx, sz, x + dx * mid, z + dz * mid)) visibleFrom ??= lo;
+    if (shotFraction(sx, sz, x + dx * mid, z + dz * mid) === 1) visibleFrom ??= lo;
     else if (visibleFrom !== null) {
       if (visit(visibleFrom, lo)) return true;
       visibleFrom = null;
@@ -11513,12 +11876,12 @@ function combatStripSpans(pose, source, start, end, visit) {
   return visibleFrom !== null && Boolean(visit(visibleFrom, end));
 }
 
-function combatHazardContains(strike, p) {
+function combatHazardContains(strike, p, includeTrain = true) {
   const { along, across } = combatHazardLocal(strike, p);
   const { length, r } = strike;
   return Math.abs(along) <= length && Math.abs(across) <=
     (strike.kind === 'collector' ? r * (.625 + .375 * along / length) : r) &&
-    (!sim.freight || combatStripSpans(strike, strike, -length, length, (lo, hi) => along >= lo && along <= hi));
+    (!sim.freight || combatStripSpans(strike, strike, -length, length, (lo, hi) => along >= lo && along <= hi, includeTrain));
 }
 
 const combatRingInner = 1.05, combatRingWidth = .94;
@@ -11571,10 +11934,13 @@ function combatStepBossHazard(strike, dt) {
     if (inside) {
       const source = combatStripSource(strike, pose, riding);
       inside = combatHasShot(source.x, source.z, p.x, p.z);
-      if (inside && sim.freight) {
+      if (sim.freight) {
         const lo = riding ? Math.max(-strike.length, rideAlong - 1.15) : -strike.length;
         const hi = riding ? Math.min(strike.length, rideAlong + 1.15) : strike.length;
-        inside = combatStripSpans(pose, source, lo, hi, (start, end) => local.along >= start && local.along <= end);
+        const contains = (start, end) => local.along >= start && local.along <= end;
+        inside &&= combatStripSpans(pose, source, lo, hi, contains);
+        freightTrialBossImpact(strike, inside, () => canyonHit(source.x, source.z, p.x, p.z) === 1 &&
+          combatStripSpans(pose, source, lo, hi, contains, false));
       }
     }
   } else if (shape === 'sweep') {
@@ -11584,9 +11950,13 @@ function combatStepBossHazard(strike, dt) {
       const local = combatHazardLocal(pose, p);
       const overlaps = local.along >= .8 && local.along <= strike.length && Math.abs(local.across) <= r;
       if (overlaps && strike.trialWarning) trialWarningContact(strike);
-      if (overlaps && combatHasShot(x, z, p.x, p.z) &&
-          local.along <= strike.length * combatShotFraction(x, z,
-            x + Math.cos(pose.angle) * strike.length, z + Math.sin(pose.angle) * strike.length)) {
+      if (!overlaps) continue;
+      const end = combatBossEnd(pose, strike.length);
+      const hits = combatHasShot(x, z, p.x, p.z) &&
+        local.along <= strike.length * combatShotFraction(x, z, end.x, end.z);
+      if (sim.freight) freightTrialBossImpact(strike, hits, () => canyonHit(x, z, p.x, p.z) === 1 &&
+        local.along <= strike.length * canyonHit(x, z, end.x, end.z));
+      if (hits) {
         inside = true;
         break;
       }
@@ -11602,8 +11972,12 @@ function combatStepBossHazard(strike, dt) {
     // still cannot reach the rig through rock.
     inside = combatDist2(p.x, p.z, x, z) <= (strike.core ?? r) ** 2;
     if (inside && strike.trialWarning) trialWarningContact(strike);
-    inside &&= combatHasShot(x, z, p.x, p.z) &&
-      (strike.losX == null || combatHasShot(strike.losX, strike.losZ, p.x, p.z));
+    if (inside) {
+      inside = combatHasShot(x, z, p.x, p.z) &&
+        (strike.losX == null || combatHasShot(strike.losX, strike.losZ, p.x, p.z));
+      if (sim.freight) freightTrialBossImpact(strike, inside, () => canyonHit(x, z, p.x, p.z) === 1 &&
+        (strike.losX == null || canyonHit(strike.losX, strike.losZ, p.x, p.z) === 1));
+    }
   }
   if (p.inv === 0 && !strike.hit && inside) {
     strike.hit = true;
@@ -11652,15 +12026,21 @@ function combatStepHostile(strike, dt) {
     const overlaps = radius >= Math.max(combatRingInner, front - combatRingWidth) &&
       radius <= Math.min(r, front) && Math.abs(Math.atan2(across, along)) > strike.gap;
     if (overlaps && strike.trialWarning) trialWarningContact(strike);
-    if (p.inv === 0 && !strike.hit && overlaps && combatHasShot(x, z, p.x, p.z)) {
+    const hits = overlaps && p.inv === 0 && !strike.hit && combatHasShot(x, z, p.x, p.z);
+    if (sim.freight && overlaps) freightTrialBossImpact(strike, hits, () => canyonHit(x, z, p.x, p.z) === 1);
+    if (hits) {
       strike.hit = true;
       combatImpact(p);
     }
     return sim.time >= at + strike.travel;
   }
-  const inside = kind === 'shear' || kind === 'collector' ? combatHazardContains(strike, p) : d2 <= r ** 2;
+  const strip = kind === 'shear' || kind === 'collector';
+  const inside = strip ? combatHazardContains(strike, p) : d2 <= r ** 2;
   if (inside && strike.trialWarning) trialWarningContact(strike);
-  if (p.inv === 0 && inside && combatHasShot(x, z, p.x, p.z)) {
+  const hits = p.inv === 0 && inside && combatHasShot(x, z, p.x, p.z);
+  if (sim.freight) freightTrialBossImpact(strike, hits, () =>
+    (strip ? combatHazardContains(strike, p, false) : inside) && canyonHit(x, z, p.x, p.z) === 1);
+  if (hits) {
     if (strike.trialWarning) strike.hit = true;
     combatImpact(p);
   }
@@ -11902,8 +12282,19 @@ function combatBreed() {
   }
 }
 
+function combatImpactDefense(p, barrier) {
+  if (sim.landmarks?.shieldUntil > sim.time) return 'shield';
+  if (barrier && sim.time >= experiments.barrier) return 'barrier';
+  if (activeProtocol === 'architect' && sim.time >= protocolField.next &&
+      sim.time - protocolField.stationarySince >= .5) return 'architect';
+  if (activeProtocol === 'executive' && p.hp === 1 && !protocolField.executiveUsed) return 'executive';
+  return null;
+}
+
 function combatImpact(p) {
-  if (sim.landmarks?.shieldUntil > sim.time) {
+  const barrier = combatModStats('barrier');
+  const defense = combatImpactDefense(p, barrier);
+  if (defense === 'shield') {
     sim.landmarks.shieldUntil = 0;
     trialAward('shield');
     p.inv = .45;
@@ -11911,8 +12302,7 @@ function combatImpact(p) {
     sound(530, .16, 'triangle', 245, .09);
     return;
   }
-  const barrier = combatModStats('barrier');
-  if (barrier && sim.time >= experiments.barrier) {
+  if (defense === 'barrier') {
     experiments.barrier = sim.time + barrier.period;
     p.inv = .45;
     fx('relay', p.x, p.z, 2.45);
@@ -11927,14 +12317,13 @@ function combatImpact(p) {
     }
     return;
   }
-  if (activeProtocol === 'architect' && sim.time >= protocolField.next &&
-      sim.time - protocolField.stationarySince >= .5) {
+  if (defense === 'architect') {
     protocolField.next = sim.time + 8;
     p.inv = .45;
     fx('relay', p.x, p.z, 2.45);
     return;
   }
-  if (activeProtocol === 'executive' && p.hp === 1 && !protocolField.executiveUsed) {
+  if (defense === 'executive') {
     protocolField.executiveUsed = true;
     p.hp = Math.min(3, fieldHull);
     p.inv = 1.25;
@@ -12015,6 +12404,7 @@ function combatCheckClear() {
     sim.ice.trialDash = null;
   }
   combat.dash = shake = 0;
+  trialRun.freight?.crossings.clear();
   ledger.clear = combatClearPause;
   if (trialRun.centered) trialAward('stand');
   if (!trialRun.dashed) trialAward('minimal');
@@ -12048,8 +12438,9 @@ function stepCombat(dt) {
   if (combat.done || fieldOffer || dt <= 0) return;
   sim.time += dt;
   if (sim.freight) {
+    const previousTime = sim.freight.time;
     sim.freight.time += dt;
-    freightResolveBodies();
+    freightResolveBodies(previousTime);
     if (freightFinishIfRigDestroyed()) return;
   }
   const ledger = combat.deployment;
@@ -12374,6 +12765,11 @@ const garageUnits = {
   skipping: ['dry dash across water', 'dry dashes across water'],
   drift: ['coasting kill', 'coasting kills'],
   weight: ['boss caught in a collapse', 'bosses caught in collapses'],
+  bulk: ['train pass with five or more kills', 'train passes with five or more kills'],
+  fine: ['last-second crossing', 'last-second crossings'],
+  insurance: ['boss attack blocked by a train', 'boss attacks blocked by trains'],
+  business: ['kill after a train cleared sight', 'kills after a train cleared sight'],
+  terminal: ['boss destroyed by a train', 'bosses destroyed by trains'],
 };
 let garageSlot = 'all';
 let garageSite = 'range';
@@ -13227,7 +13623,7 @@ function paintPausedTrials() {
   } else if (site === combatSites.ice) {
     copy = `Ice Shelf Field Trials: ${garageGoldCount('ice')} / ${garageFieldTrials('ice').length} Golds. Try Skipping Stones: dash from ice to ice across open water. Review all five trials in the Garage.`;
   } else if (site === combatSites.freight) {
-    copy = 'No Field Trials at this field.';
+    copy = `Freight Terminal Field Trials: ${garageGoldCount('freight')} / ${garageFieldTrials('freight').length} Golds. Try Bulk Freight: lure five enemies into the path of one train. Review all five trials in the Garage.`;
   } else {
     const where = Math.hypot(sim.p.x, sim.p.z) <= trialZones.center ? 'inside' : 'outside';
     copy = `Stand Your Ground: ${where} the HOLD circle. Stay inside for a full wave. Flawless boss streak this deployment: ${trialRun.streak}.`;
@@ -13736,7 +14132,7 @@ function build() {
       flats: 'Open salt yard · scrolling view · directional speed pads',
       narrows: 'Winding corridors between ridges. Rock blocks movement and direct fire. Mortars, orbitals, and artillery cross rock. No pads or buffs.',
       ice: 'Scrolling ice shelf · slippery packed routes · breakable ice plates',
-      freight: 'Scrolling rail yard · two tracks with moving freight trains · container cover',
+      freight: 'Scrolling rail yard · two tracks with moving freight trains · five timetable trials in the Garage',
     };
     readout('site-detail', detail[labSitePicker.value]);
   };
@@ -14078,7 +14474,7 @@ function paintHud() {
   $('hud-dash').dataset.ready = ready;
   const onIceShelf = sim.site === combatSites.ice;
   const inWater = onIceShelf && sim.ice && typeof iceInWater === 'function' && iceInWater(sim.p);
-  readout('hud-dash-note', inWater ? 'In water' : onIceShelf || sim.site === combatSites.freight ? 'P · Pause' : 'P · Trials');
+  readout('hud-dash-note', inWater ? 'In water' : onIceShelf ? 'P · Pause' : 'P · Trials');
   paintThreats();
 }
 
