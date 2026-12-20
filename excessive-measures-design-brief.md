@@ -1,5 +1,7 @@
 # Excessive Measures — Exploratory Design Brief
 
+This is the original exploration. For the current design direction and the reasoning behind it, see [Design Principles](DESIGN-PRINCIPLES.md).
+
 ## 1. High Concept
 A survivors-like about an experimental weapons engineer working for an irresponsible interplanetary research company. Build distinctive weapons, field-test them against alien hordes, and use recovered materials and observations to unlock new technologies. The central fantasy is inventing something absurd and watching it work. Randomness changes field conditions and temporary opportunities rather than dictating the identity of a build.
 

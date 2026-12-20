@@ -1,8 +1,8 @@
 # Excessive Measures: Next
 
-Keep this list in priority order and update it as decisions land. The [design brief](excessive-measures-design-brief.md) remains the guide to the core fantasy: build something absurd, take it into the field, and see what it does.
+Use [Design Principles](DESIGN-PRINCIPLES.md) to guide new decisions. The [original design brief](excessive-measures-design-brief.md) describes the starting vision. Keep this list in priority order and update it as decisions land.
 
-**Current sites:** Test Range 07 (original arena) and Relay Flats (scrolling environment).
+**Current sites:** Test Range 07 (fixed arena), Relay Flats, The Narrows, The Ice Shelf, and The Freight Terminal (scrolling fields).
 
 **Field experiments:** After each wave clear, including in overtime, leave a short pause with the field empty before offering experiment choices or extraction. Pick from three experiment choices when available. Install up to six distinct run-only experiments from a larger pool. Each has ten ranks and a fixed rarity based on its effect. Extraction stays optional from Wave 3 onward. Aim for roughly 30-minute runs that get progressively wilder.
 
