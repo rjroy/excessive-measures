@@ -6405,7 +6405,7 @@ const trialCatalog = [
   ['evade', 'narrows', 'Disappearing Act', 'dash', 'Sandstorm trail', [1, 10, 30],
     'Start a direct boss warning in sight, then put rock between the rig and the boss before impact. Lofted attacks do not count.'],
   ['survey', 'narrows', 'Canyon Surveyor', 'equipment', 'Expedition rack', [1, 3, 10],
-    'Visit all seven numbered basins in the same deployment.'],
+    'Visit all seven numbered basins in any order. Surveys can repeat in one deployment. Leave and re-enter the last basin to log it again.'],
 ].map(([id, site, name, slot, reward, goals, description]) => ({ id, site, name, slot, reward, goals, description }));
 const trialById = new Map(trialCatalog.map(trial => [trial.id, trial]));
 const trialMasteries = Object.entries({ range: 'Project Zero', flats: 'High Voltage', narrows: 'Obsidian' })
@@ -6618,7 +6618,7 @@ function trialEquip(itemId, slot) {
 function trialReset() {
   trialRun = {
     earned: new Map(), unlocked: new Set(),
-    notices: [], visited: new Set(), stops: new Set(), streak: 0,
+    notices: [], visited: new Set(), surveyBasin: -1, stops: new Set(), streak: 0,
   };
 }
 function trialAward(id, n = 1) {
@@ -6781,11 +6781,19 @@ const trialInCircle = (p, { x, z, r }) => combatDist2(p.x, p.z, x, z) <= r ** 2;
 
 function trialTrackPosition(p, quiet = false) {
   if (sim.site === combatSites.range && !quiet && !trialInCenter(p)) trialRun.centered = false;
-  if (sim.site !== combatSites.narrows || trialRun.visited.size === trialZones.survey.length) return;
-  for (const [index, zone] of trialZones.survey.entries()) {
-    if (trialInCircle(p, zone)) trialRun.visited.add(index);
-  }
-  if (trialRun.visited.size === trialZones.survey.length) trialAward('survey');
+  if (sim.site !== combatSites.narrows) return;
+  const basin = trialZones.survey.findIndex(zone => trialInCircle(p, zone));
+  if (basin === trialRun.surveyBasin) return;
+  trialRun.surveyBasin = basin;
+  if (basin < 0) return;
+  trialRun.visited.add(basin);
+  if (trialRun.visited.size !== trialZones.survey.length) return;
+
+  // Keep the current basin until the rig leaves, even after clearing the markers.
+  trialRun.visited.clear();
+  const noticeCount = trialRun.notices.length;
+  trialAward('survey');
+  if (trialRun.notices.length === noticeCount) trialRun.notices.push('Canyon Surveyor: Circuit complete.');
 }
 
 function trialUseStop(stop) {

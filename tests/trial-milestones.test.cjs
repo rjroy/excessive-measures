@@ -20,7 +20,8 @@ const rules = new vm.Script([
   section('const formatScore =', 'const KEY_REPEAT'),
   section('const garageRanks =', 'let garageSlot'),
   section('function garageProgress(', 'function garageControl('),
-  section('function paintDebriefTrials()', 'function bindBench()'),
+  section('let trialNoticeRun', 'let benchSource'),
+  section('function paintTrialNotice(', 'function bindBench()'),
   section('function fieldText(', 'function paintFieldOffer('),
   section('function readout(', 'const BOSS_ACTION'),
 ].join('\n'));
@@ -30,7 +31,7 @@ function harness({ store = new Map(), fixedSeed = false, storage = true, locks, 
   const writes = [];
   const elements = new Map();
   const node = () => ({
-    textContent: '', children: [],
+    textContent: '', children: [], dataset: {}, style: {},
     append(...children) { this.children.push(...children); },
     replaceChildren(...children) { this.children = children; },
   });
@@ -78,6 +79,16 @@ function harness({ store = new Map(), fixedSeed = false, storage = true, locks, 
     equip: (id, slot) => run('(id, slot) => trialEquip(id, slot)')(id, slot),
     equipped: slot => run('slot => trialLoadout[slot]')(slot),
     flush: () => run('trialFlush()'),
+    paintTrialNotice() {
+      run('paintTrialNotice(dt)');
+      return element('hud-trial-notice').textContent;
+    },
+    pausedTrialMap() {
+      run('paintPausedTrials()');
+      return element('paused-trial-map').children
+        .filter(marker => marker.dataset.visited !== undefined)
+        .map(marker => marker.dataset.visited === 'true');
+    },
     debrief() {
       run('paintDebriefTrials()');
       return {
@@ -195,6 +206,43 @@ test('Precision hull loss breaks the streak and redeployment cannot join two str
   goTo(game, 15);
   defeat(game, openingBoss(game, 15));
   assert.equal(game.rank('precision'), 3);
+});
+
+test('two Canyon Surveyor circuits reward one deployment and show completion without another rank', async () => {
+  const store = new Map();
+  const game = harness({ store });
+  game.reset('narrows');
+  game.run('combat.spawn = Infinity');
+  const zones = Array.from(game.run('trialZones.survey'));
+  const visit = ({ x, z }) => {
+    Object.assign(game.player, { x, z });
+    game.step();
+  };
+  const hudNotices = () => Array.from({ length: 8 / dt }, () => game.paintTrialNotice());
+
+  for (const zone of zones.slice(0, -1)) visit(zone);
+  assert.deepEqual(game.pausedTrialMap(), [true, true, true, true, true, true, false]);
+  visit(zones.at(-1));
+  assert.deepEqual(game.pausedTrialMap(), Array(7).fill(false), 'The pause map resets for the next circuit');
+  assert.equal(game.rank('survey'), 1);
+  assert.equal(game.unlocked('survey-1'), true);
+  assert.ok(hudNotices().some(message => /Canyon Surveyor.*Bronze.*unlocked/i.test(message)),
+    'The first circuit still announces the normal Bronze milestone');
+  assert.equal(game.paintTrialNotice(), '', 'The first circuit’s notices have cleared');
+
+  for (const zone of zones) visit(zone);
+  assert.equal(game.rank('survey'), 1, 'Two circuits are still below Silver');
+  const completedSurvey = /(?=.*\b(?:survey|surveyor|circuit)\b)(?=.*\bcomplet(?:e|ed|ion)\b)/i;
+  assert.ok(hudNotices().some(message => completedSurvey.test(message)),
+    'The HUD shows the second circuit’s completion even without a new rank');
+  assert.equal(game.run("trialRun.earned.get('survey')"), 2);
+  const { rows } = game.debrief();
+  assert.equal(rows.length, 1);
+  assert.match(rows[0][0], /Canyon Surveyor.*Bronze unlocked/);
+  assert.match(rows[0][1], /\+2 this deployment/);
+
+  await game.flush();
+  assert.equal(harness({ store }).progress('survey'), 2, 'Both circuits persist to career progress');
 });
 
 const siteGold = {

@@ -376,11 +376,46 @@ test('Controlled Demolition counts secondary reaction kills, not the initial def
   assert.equal(game.progress('chain'), 2, 'Only the two secondary deaths count, including the propagation');
 });
 
-test('Canyon Surveyor requires all regions in one deployment and credits it only once', () => {
+test('Canyon Surveyor resets the markers after each circuit of seven distinct basins', () => {
   const game = harness('narrows');
   game.stopSpawns();
   const zones = Array.from(game.run('trialZones.survey'));
-  assert.ok(zones.length > 1, 'The survey has multiple distinct regions');
+  assert.equal(zones.length, 7);
+  const visited = () => Array.from(game.run('trialRun.visited')).sort();
+  const visit = index => {
+    const { x, z } = zones[index];
+    game.place(x, z);
+    game.step();
+  };
+  const firstSix = [4, 1, 6, 0, 3, 5];
+  const last = 2;
+  for (const index of firstSix) {
+    visit(index);
+    assert.equal(game.progress('survey'), 0, 'Fewer than seven distinct basins cannot earn credit');
+  }
+  visit(firstSix[0]);
+  game.wait(.25);
+  assert.deepEqual(visited(), [0, 1, 3, 4, 5, 6]);
+  assert.equal(game.progress('survey'), 0, 'Revisiting and lingering do not count as a seventh basin');
+
+  visit(last);
+  assert.equal(game.progress('survey'), 1);
+  assert.deepEqual(visited(), [], 'Completion resets all field markers');
+  game.wait(.25);
+  assert.deepEqual(visited(), [], 'Staying in the finishing basin cannot seed the next circuit');
+  assert.equal(game.progress('survey'), 1);
+
+  for (const index of [...firstSix].reverse()) visit(index);
+  assert.equal(game.progress('survey'), 1, 'The next circuit still needs the last basin');
+  visit(last);
+  assert.equal(game.progress('survey'), 2, 'Reentering the last basin completes a second circuit');
+  assert.deepEqual(visited(), [], 'Completion resets the markers again');
+});
+
+test('Canyon Surveyor keeps partial visits through a wave change but not a new deployment', () => {
+  const game = harness('narrows');
+  game.stopSpawns();
+  const zones = Array.from(game.run('trialZones.survey'));
   const visit = ({ x, z }) => {
     game.place(x, z);
     game.step();
@@ -394,16 +429,12 @@ test('Canyon Surveyor requires all regions in one deployment and credits it only
   game.stopSpawns();
   visit(last);
   assert.equal(game.progress('survey'), 0, 'Partial visits from separate deployments do not combine');
-  for (const zone of others) visit(zone);
-  assert.equal(game.progress('survey'), 1);
-  assert.equal(game.rank('survey'), 1);
-  for (const zone of zones) visit(zone);
-  assert.equal(game.progress('survey'), 1, 'Revisits cannot repeat the award during the same deployment');
-
-  game.reset('narrows');
+  game.exhaustDeployment();
+  assert.equal(game.until(5, game.offer)?.wave, 1);
+  assert.equal(game.skip(), true);
   game.stopSpawns();
-  for (const zone of zones) visit(zone);
-  assert.equal(game.progress('survey'), 2, 'The next complete deployment earns separate lifetime credit');
+  for (const zone of others) visit(zone);
+  assert.equal(game.progress('survey'), 1, 'The first basin still counts after advancing to wave two');
 });
 
 test('Chokepoint counts where the victim was defeated, not where the rig stood', () => {
