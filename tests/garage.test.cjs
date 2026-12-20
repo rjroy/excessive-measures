@@ -98,6 +98,40 @@ test('Garage preview, input, and career finishes in Chromium', {
     };
     const clickFinishFilter = async () => { await finishFilter.click(); await tick(); };
     const clickBronze = async () => { await bronze.click(); await tick(); };
+    const assertPrecisionStatus = async (item, rank, label) => {
+      await item.scrollIntoViewIfNeeded(); // The catalog can scroll; the status must fit once its row is in view.
+      assert.equal(await item.getAttribute('aria-label'), `Polished titanium: ${rank}, ${label.toLowerCase()}`);
+      const status = item.locator('small');
+      assert.equal((await status.innerText()).trim(), label);
+      const icon = status.locator('svg[aria-hidden="true"]');
+      assert.ok(await icon.isVisible(), `${rank} ${label} must show a decorative status icon`);
+      const { geometry, fits } = await status.evaluate((small, label) => {
+        const svg = small.querySelector('svg');
+        const button = small.closest('button');
+        const textNodes = document.createNodeIterator(small, NodeFilter.SHOW_TEXT);
+        let text;
+        while ((text = textNodes.nextNode()) && text.textContent.trim() !== label) {}
+        const range = document.createRange();
+        if (text) range.selectNodeContents(text);
+        const withinButton = ({ left, right, top, bottom, width, height }) => width > 0 && height > 0
+          && [left + 1, right - 1].every(x => [top + 1, bottom - 1].every(y =>
+            button.contains(document.elementFromPoint(x, y))));
+        const geometry = [...svg.querySelectorAll('path, rect, circle, ellipse, line, polyline, polygon')]
+          .map(shape => [shape.localName, ...['d', 'points', 'x', 'y', 'width', 'height', 'rx', 'ry',
+            'cx', 'cy', 'r', 'x1', 'y1', 'x2', 'y2', 'transform'].map(attr => shape.getAttribute(attr))]);
+        const bounds = svg.getBBox();
+        const iconBox = svg.getBoundingClientRect(), textBox = range.getBoundingClientRect();
+        const overlap = Math.min(iconBox.right, textBox.right) - Math.max(iconBox.left, textBox.left) > 1
+          && Math.min(iconBox.bottom, textBox.bottom) - Math.max(iconBox.top, textBox.top) > 1;
+        return {
+          geometry: !svg.querySelector('text, foreignObject') && bounds.width > 0 && bounds.height > 0 && geometry,
+          fits: !overlap && withinButton(iconBox) && withinButton(textBox),
+        };
+      }, label);
+      assert.ok(geometry?.length, `${rank} ${label} must use a non-text shape`);
+      assert.ok(fits, `${rank} ${label} icon and label must fit in the catalog button`);
+      return geometry;
+    };
     const selectGoldByKeyboard = async () => {
       await gold.focus();
       assert.ok(await gold.evaluate(item => item === document.activeElement), 'The locked Gold finish can be focused');
@@ -129,8 +163,10 @@ test('Garage preview, input, and career finishes in Chromium', {
     await clickBronze();
     assert.equal(await bronze.getAttribute('aria-pressed'), 'true', 'Clicking Bronze must select its locked preview');
     assert.ok(await equip.isDisabled(), 'An unearned Bronze finish is previewable but cannot be equipped');
+    const lockedIcon = await assertPrecisionStatus(bronze, 'Bronze', 'Locked');
     await selectGoldByKeyboard();
     assert.notEqual(await bronze.getAttribute('aria-pressed'), 'true', 'Selecting Gold must deselect Bronze');
+    assert.deepEqual(await assertPrecisionStatus(gold, 'Gold', 'Locked'), lockedIcon);
     assert.ok(!(await page.locator('#hud').isVisible()), 'Enter in the Garage must not deploy');
     assert.ok(await equip.isDisabled(), 'An unearned Gold finish cannot be equipped');
     assert.equal(await finish(), unequippedFinish, 'Previewing locked finishes must not change the loadout');
@@ -185,6 +221,7 @@ test('Garage preview, input, and career finishes in Chromium', {
       await clickFinishFilter();
       await clickBronze();
       assert.ok(await equip.isDisabled(), 'The locked item stays previewable at this viewport');
+      assert.deepEqual(await assertPrecisionStatus(bronze, 'Bronze', 'Locked'), lockedIcon);
       await closeGarage();
     }
 
@@ -195,6 +232,7 @@ test('Garage preview, input, and career finishes in Chromium', {
     await clickFinishFilter();
     await clickBronze();
     assert.ok(await equip.isDisabled(), 'A fixed-seed award must not unlock a career finish');
+    assert.deepEqual(await assertPrecisionStatus(bronze, 'Bronze', 'Locked'), lockedIcon);
     await closeGarage();
 
     await awardPrecisionOnField();
@@ -203,13 +241,31 @@ test('Garage preview, input, and career finishes in Chromium', {
     await clickFinishFilter();
     await clickBronze();
     assert.ok(await equip.isEnabled(), 'The earned Bronze finish must be equippable after reloading');
+    const unlockedIcon = await assertPrecisionStatus(bronze, 'Bronze', 'Unlocked');
+    assert.notDeepEqual(unlockedIcon, lockedIcon);
     await selectGoldByKeyboard();
     assert.ok(await equip.isDisabled(), 'Enter must switch the preview from earned Bronze to locked Gold');
     await clickBronze();
     assert.ok(await equip.isEnabled(), 'Clicking Bronze must switch the preview back to the earned finish');
+    await page.setViewportSize({ width: 560, height: 360 });
+    assert.deepEqual(await assertPrecisionStatus(bronze, 'Bronze', 'Unlocked'), unlockedIcon);
     await equip.click();
     await tick();
     assert.equal(await finish(), 'precision-1', 'Equipping must update the finish slot');
+    const equippedIcon = await assertPrecisionStatus(bronze, 'Bronze', 'Equipped');
+    assert.notDeepEqual(equippedIcon, lockedIcon);
+    assert.notDeepEqual(equippedIcon, unlockedIcon);
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await selectGoldByKeyboard();
+    assert.deepEqual(await assertPrecisionStatus(bronze, 'Bronze', 'Equipped'), equippedIcon,
+      'Equipped status must remain after selecting another preview');
+    await clickBronze();
+    await garage.locator('#garage-stock').click();
+    await tick();
+    assert.equal(await finish(), unequippedFinish, 'Restoring stock must clear the equipped finish');
+    assert.deepEqual(await assertPrecisionStatus(bronze, 'Bronze', 'Unlocked'), unlockedIcon);
+    await equip.click();
+    await tick();
     assert.notEqual(await page.evaluate(() => window.garageTest.flushTrials()), false, 'Saving the finish must not fail');
     await page.reload();
     assert.equal(await finish(), 'precision-1', 'The equipped finish must persist across reloads');

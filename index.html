@@ -693,13 +693,23 @@
   }
   .garage-batch h4 { margin: 0; font: 850 1.02rem/1.1 var(--display); }
   .garage-batch header span { color: var(--garage-quiet); font: 0.72rem/1.3 system-ui, sans-serif; }
-  .garage-variants { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.25rem; }
+  .garage-variants {
+    display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0.25rem;
+    container-type: inline-size;
+  }
   .garage-variant {
     display: grid; align-content: center; gap: 0.14rem;
     min-height: 2.6rem; padding: 0.24rem 0.3rem; text-align: start;
     background: var(--garage-bed); font: 720 0.78rem/1.15 system-ui, sans-serif;
   }
-  .garage-variant small { color: var(--garage-quiet); font: 0.66rem/1.05 ui-monospace, monospace; }
+  .garage-variant small {
+    display: flex; align-items: center; gap: 0.18rem;
+    color: var(--garage-quiet); font: 0.66rem/1.05 ui-monospace, monospace;
+  }
+  .garage-variant small svg { flex: none; width: 0.75rem; height: 0.75rem; }
+  @container (max-width: 15.25rem) {
+    .garage-variant:not(:only-child) small { flex-direction: column; align-items: start; }
+  }
   .garage-variant[data-state="equipped"] small { color: var(--garage-ink); }
   .garage-variant[aria-pressed="true"] {
     border-color: var(--garage-ink); background: color-mix(in srgb, var(--garage-ink) 13%, var(--garage-bed));
@@ -10307,6 +10317,11 @@ let openLabModal = null;
 const garage = $('garage');
 const garageSlots = { finish: 'Finish', armor: 'Armor', equipment: 'Equipment', dash: 'Dash FX', destruction: 'Destruction FX' };
 const garageRanks = ['', 'Bronze', 'Silver', 'Gold', 'Mastery'];
+const garageStatusPaths = {
+  locked: 'M5.25 7.5v-3a2.75 2.75 0 0 1 5.5 0v3 M4 7.5h8a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 13V9A1.5 1.5 0 0 1 4 7.5Z',
+  unlocked: 'M5.25 7.5v-3a2.75 2.75 0 0 1 5.2-1.24 M4 7.5h8a1.5 1.5 0 0 1 1.5 1.5v4a1.5 1.5 0 0 1-1.5 1.5H4A1.5 1.5 0 0 1 2.5 13V9A1.5 1.5 0 0 1 4 7.5Z',
+  equipped: 'M2.5 8.25 6.25 12 13.5 4.75',
+};
 const garageUnits = {
   precision: ['flawless boss', 'flawless bosses'],
   stand: ['wave held in the center', 'waves held in the center'],
@@ -10866,16 +10881,35 @@ function garageControl(text, className = '') {
   return button;
 }
 
+function garageStatusBadge() {
+  const svgNS = 'http://www.w3.org/2000/svg';
+  const icon = document.createElementNS(svgNS, 'svg');
+  icon.setAttribute('viewBox', '0 0 16 16');
+  icon.setAttribute('aria-hidden', 'true');
+  icon.setAttribute('fill', 'none');
+  icon.setAttribute('stroke', 'currentColor');
+  icon.setAttribute('stroke-width', '1.75');
+  icon.setAttribute('stroke-linecap', 'round');
+  icon.setAttribute('stroke-linejoin', 'round');
+  icon.append(document.createElementNS(svgNS, 'path'));
+  const badge = document.createElement('small');
+  badge.append(icon, document.createElement('span'));
+  return badge;
+}
+
 function updateGarageItemButtons() {
   const items = new Map(trialItems().map(item => [item.id, item]));
   for (const button of $('garage-list').querySelectorAll('[data-item]')) {
     const item = items.get(button.dataset.item);
     const status = item.id === trialLoadout[item.slot] ? 'Equipped'
       : trialUnlocked(item.id) ? 'Unlocked' : 'Locked';
-    button.dataset.state = status.toLowerCase();
+    const state = status.toLowerCase();
+    button.dataset.state = state;
     button.setAttribute('aria-pressed', String(item.id === garageItem.id));
-    button.setAttribute('aria-label', `${item.name}: ${garageRanks[item.rank]}, ${status.toLowerCase()}`);
-    button.lastElementChild.textContent = status;
+    button.setAttribute('aria-label', `${item.name}: ${garageRanks[item.rank]}, ${state}`);
+    const badge = button.lastElementChild;
+    badge.querySelector('path').setAttribute('d', garageStatusPaths[state]);
+    badge.lastElementChild.textContent = status;
   }
 }
 
@@ -10934,7 +10968,7 @@ function paintGarageRack(preferLocal = false) {
     for (const item of items) {
       const button = garageControl(garageRanks[item.rank], 'garage-variant');
       button.dataset.item = item.id;
-      button.append(fieldText('small', ''));
+      button.append(garageStatusBadge());
       button.addEventListener('click', event => {
         garageItem = item;
         updateGarageItemButtons();
