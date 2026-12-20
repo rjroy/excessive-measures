@@ -817,7 +817,7 @@
     .garage-filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
     .garage-filters button { padding-inline: 0.22rem; font-size: 0.74rem; }
     .garage-list { scroll-padding-block: 0.2rem; }
-    .garage-trial-bar-title .scroll-cue { display: inline; }
+    .garage-trial-bar-title .scroll-cue:not([hidden]) { display: inline; }
     .garage-dispatch { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-height: 480px) {
@@ -876,7 +876,7 @@
   <div class="readout"><span class="label">Wave</span><strong id="hud-wave">1</strong></div>
   <div class="readout"><span class="label">Deployed</span><strong id="hud-deployed">0%</strong><small id="hud-hostiles">0 hostiles</small></div>
   <div class="readout"><span class="label">Chains</span><strong id="hud-chains">0</strong></div>
-  <div class="readout"><span class="label">Dash</span><strong id="hud-dash">Ready</strong><small>P · Trials</small></div>
+  <div class="readout"><span class="label">Dash</span><strong id="hud-dash">Ready</strong><small id="hud-dash-note" role="status">P · Trials</small></div>
   <div id="hud-threats">
     <div id="hud-bosses" hidden>
       <span class="boss-readout" id="hud-boss" hidden><b class="boss-name" id="hud-boss-name" role="status"></b>
@@ -929,6 +929,7 @@
         <option value="range">Test Range 07</option>
         <option value="flats">Relay Flats</option>
         <option value="narrows">The Narrows</option>
+        <option value="ice">The Ice Shelf</option>
       </select>
       <span id="site-detail" aria-live="polite">Compact test bay · fixed view</span>
     </div>
@@ -1075,13 +1076,14 @@
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">?</td><td>This help</td></tr>
   </table>
-  <p>Choose Field in the lab: Test Range 07 is a compact fixed bay, Relay Flats is a scrolling salt yard, and The Narrows is a scrolling canyon maze.</p>
+  <p>Choose Field in the lab: Test Range 07 is a compact fixed bay, Relay Flats is a scrolling salt yard, The Narrows is a scrolling canyon maze, and The Ice Shelf is a scrolling field of packed routes and breakable plates.</p>
   <p>At the bench, choose delivery, payload, defeat reaction and targeting. Save the build as a named prototype. Tab moves between controls; arrow keys change a focused component.</p>
   <p id="parts-help"></p>
   <p>Attacks aim automatically. Both presets use Proximity: the nearest enemy by default, but wells seek clusters and fire pools can follow them. Other targeting systems are in the Parts catalog.</p>
   <p><strong>Enemy field guide:</strong> Chargers wind up in range, then rest and recharge. Artillery tripods lock in a shell target. Step beyond the solid outline before the inner disk closes; friendly strikes have dotted rims. Shepherds follow behind advancing allies and shield them within five units. Matching side plates mark protected allies; the aura does not stack or protect Shepherds. Splitters flank briefly, then rush in. Their two mites fan out after hatching and then converge. Broodmothers sidestep at short range while breeding, then close in. They first hatch after half a second, then every 2.5 seconds while broods remain. Mites grant no kill credit or defeat reaction.</p>
   <p><strong>Relay Flats landmarks:</strong> The painted boundary contains your rig, but enemies can cross it. Walk with the chevrons for a brief speed boost; the gold locator confirms it. Reverse travel and dashes do not trigger pads. Stay near the mast to shock enemies or near the chiller to slow them. Dash through either drum rack to blast foes; both racks refill after every fifth wave. Either gantry blocks one hit within five seconds, and both share a 15-second cooldown. Walk through the recharge station to reset a spent dash. To use a gantry or the recharge station again, leave and reenter after its cooldown.</p>
   <p><strong>The Narrows:</strong> Take the winding cuts between sandstone spines and look for another exit when a basin gets crowded. Rock stops movement, and direct fire needs a clear line of sight. Mortars and artillery arc over rock; orbitals strike from above. Move out of marked landing zones even when you’re behind cover. Worn survey markings are for navigation only. There are no pads or field buffs.</p>
+  <p><strong>The Ice Shelf:</strong> Steer against a slide to brake. Packed routes are slippery but never break. Your rig and bosses wear down the surrounding plates; dashes and bosses take two passages instead of one. When a plate starts to fail, leave before it collapses. Water slows the rig and damages its hull if you stay in it. Keep steering or dash back onto intact ice. Broken plates refreeze slowly.</p>
   <p><strong>Encounter warnings:</strong> Stampede sends chargers, Encirclement brings enemies from separate approaches, Breeding Season sends more Splitters and Broodmothers, and Barrage sends more batteries. The HUD warns before each event and shows time remaining.</p>
   <p><strong>Elites from Wave 4:</strong> Regular enemies and specialists can carry mutations. From Wave 8, some pair a defensive mutation with an attack mutation. Visors absorb part of each hit, and green ribs heal a quarter of maximum hull per second, even under fire. Ribbed bellies leave a double-ring blast after defeat. Red cracks warn of a one-time vent at 75% hull or lower; finish the enemy during the warning to cancel it. Horns warn of a shock when you come within five units. Split chevrons warn of a blink from up to twelve units away; the ground mark shows where it will arrive.</p>
   <p><strong>Bosses every fifth wave:</strong> Draws do not repeat within a run through Wave 95. Fight Tier 1 on Waves 5–20, Tier 2 on Waves 25–40, Tier 3 on Waves 45–55, and the Board on Wave 60. The remaining bosses appear on Waves 65–95. From Wave 100, each boss wave draws a distinct pair until all pairs have been seen.</p>
@@ -1326,7 +1328,7 @@
     </div>
     <div id="garage-trials" role="tabpanel" aria-labelledby="garage-trials-tab" hidden>
       <header class="garage-trial-bar">
-        <div class="garage-trial-bar-title"><h3>Field records</h3><span class="scroll-cue">Scroll for all five trials</span></div>
+        <div class="garage-trial-bar-title"><h3>Field records</h3><span class="scroll-cue" id="garage-trial-cue">Scroll for all five trials</span></div>
         <div class="garage-sites" id="garage-sites" role="group" aria-label="Choose a field"></div>
       </header>
       <div class="garage-dispatches" id="garage-dispatches" tabindex="0" role="region" aria-label="Trial requirements"></div>
@@ -2439,6 +2441,487 @@ function narrowsArena() {
   narrowsSurvey(root, floor, halfX, halfZ, colors);
   root.add(rangeBake(floor), narrowsStone(colors, random));
   return root;
+}
+
+const ICE_WATER_Y = -.70, ICE_WARNING_TIME = .75;
+const ICE_SLAB_LIMIT = 72, ICE_WAKE_LIMIT = 14, ICE_SPRAY_LIMIT = 144;
+const iceMark = (i, j = 0) => ((Math.imul(i + 79, 2654435761) ^ Math.imul(j + 17, 2246822519)) >>> 0) / 2 ** 32;
+const iceLerp = (a, b, t) => a + (b - a) * t;
+const iceBetween = (a, b, t) => [iceLerp(a[0], b[0], t), iceLerp(a[1], b[1], t)];
+const icePoint = ([x, z], y) => [x, y, z];
+const iceCross = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+const iceKey = ({ x, z }) => `${x}:${z}`;
+
+function iceColors() {
+  const tint = (hex, key = 'cyan', amount = .10) => rangeMix(new THREE.Color(hex), rangeColor(key), amount);
+  const cold = hex => rangeMix(new THREE.Color(hex), rangeTone('cyan', .45, .32), .07);
+  return {
+    face: (_light ? ['#73869a', '#8199aa', '#93afb9', '#b9d7da']
+      : ['#455f76', '#52788d', '#6891a1', '#a0c8cc']).map(hex => tint(hex)),
+    snow: tint(_light ? '#e0ece9' : '#cee1dd', 'foreground', .14),
+    strata: ['#bad8d9', '#78a5b8', '#acc8ca', '#496b81', '#7093a2'].map(hex => tint(hex)),
+    ink: cold('#0b1f32'), frost: cold('#c5dfe2'), froth: cold('#e3f2f4'),
+    // Do not blend the scene background into the water. In a light palette
+    // that lifts the trough to the same value as a safe ice surface.
+    trough: cold(_light ? '#081e39' : '#07172e'),
+    swell: cold(_light ? '#205785' : '#1c4c78'),
+    crest: cold(_light ? '#609bbd' : '#5594b9'),
+    distance: cold(_light ? '#4b6380' : '#273e57'),
+  };
+}
+
+function iceWater(root, colors, { halfX, halfZ }) {
+  const material = new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, {
+      t: { value: 0 }, trough: { value: colors.trough }, blue: { value: colors.swell }, crest: { value: colors.crest },
+    }]),
+    fog: true,
+    vertexShader: `
+      #include <fog_pars_vertex>
+      varying vec2 sea;
+      void main(){
+        sea=(modelMatrix*vec4(position,1.)).xz;
+        vec4 mvPosition=modelViewMatrix*vec4(position,1.);
+        gl_Position=projectionMatrix*mvPosition;
+        #include <fog_vertex>
+      }`,
+    fragmentShader: `
+      #include <fog_pars_fragment>
+      uniform vec3 trough, blue, crest;
+      uniform float t;
+      varying vec2 sea;
+      void main(){
+        float wave=dot(sea,vec2(.22,.96))-t*1.04+1.36*sin(sea.x*.33+t*.26);
+        float swell=sin(wave), crosswind=sin(dot(sea,vec2(-.61,.37))+t*.64);
+        float current=sin(dot(sea,vec2(.14,.23))-t*.24);
+        float seam=smoothstep(.76,.98,swell)*smoothstep(-.67,.77,crosswind);
+        float glint=smoothstep(.94,1.,sin(wave+.27))*smoothstep(.35,1.,crosswind+.24*current);
+        vec3 seaColor=mix(trough,blue,.23+.14*swell+.07*current+.29*seam);
+        gl_FragColor=vec4(mix(seaColor,crest,glint*.39),1.);
+        #include <colorspace_fragment>
+        #include <fog_fragment>
+      }`,
+  });
+  rangeFlat(root, material, 0, ICE_WATER_Y, 0, 2 * (halfX + 128), 2 * (halfZ + 128));
+  return material.uniforms.t;
+}
+
+function iceGeometry({ packed, plates }, colors) {
+  const positions = [], pigments = [], rims = [], cracks = [], forms = [], lines = new Map();
+  const records = [...packed, ...plates].map((plate, i) => {
+    const { points, capacity } = plate;
+    const center = points.reduce(([x, z], p) => [x + p[0] / points.length, z + p[1] / points.length], [0, 0]);
+    const spin = Math.sign(points.reduce((area, p, j) => area + iceCross(center, p, points[(j + 1) % points.length]), 0));
+    const [minX, maxX] = [Math.min(...points.map(p => p[0])), Math.max(...points.map(p => p[0]))];
+    const [minZ, maxZ] = [Math.min(...points.map(p => p[1])), Math.max(...points.map(p => p[1]))];
+    return { i, key: iceKey(plate), points, capacity, center, spin, open: false, shards: [],
+      size: Math.min(maxX - minX, maxZ - minZ),
+      color: colors.face[capacity === Infinity ? 3 : capacity >= 4 ? 2 : capacity >= 2 ? 1 : 0] };
+  });
+  const pigment = new THREE.Color();
+  function tri(p, q, r, color) {
+    positions.push(...p, ...q, ...r);
+    for (let i = 0; i < 3; i++) pigments.push(color.r, color.g, color.b);
+  }
+  function flat(a, b, c, y, color) {
+    if (iceCross(a, b, c) > 0) [b, c] = [c, b];
+    tri(icePoint(a, y), icePoint(b, y), icePoint(c, y), color);
+  }
+  function fracture(a, b, begin, end, width) {
+    const dx = b[0] - a[0], dz = b[1] - a[1], scale = width / Math.hypot(dx, dz);
+    const x = dz * scale, z = -dx * scale;
+    const vertices = [[a[0] - x, .013, a[1] - z], [a[0] + x, .013, a[1] + z],
+      [b[0] - x, .013, b[1] - z], [b[0] + x, .013, b[1] + z]];
+    const uv = [[begin, -1], [begin, 1], [end, -1], [end, 1]];
+    for (const j of [0, 1, 2, 1, 3, 2]) {
+      cracks.push(...vertices[j]);
+      forms.push(...uv[j]);
+    }
+  }
+  function packedGrain({ i, points, center, color, size }) {
+    let axis = [1, 0], span = 0;
+    for (let a = 0; a < points.length; a++) for (let b = a + 1; b < points.length; b++) {
+      const dx = points[b][0] - points[a][0], dz = points[b][1] - points[a][1], d = Math.hypot(dx, dz);
+      if (d > span) { span = d; axis = [dx / d, dz / d]; }
+    }
+    // Barycentric slivers stay inside the polygon; broad strokes follow its long axis.
+    const ring = points.map(p => iceBetween(center, p, .78));
+    for (let j = 0; j < ring.length; j++) {
+      const a = ring[j], b = ring[(j + 1) % ring.length];
+      const along = Math.abs(axis[0] * (b[0] - a[0]) + axis[1] * (b[1] - a[1])) / span;
+      if (along < .23) continue;
+      const seed = iceMark(i, j + 94), width = Math.min(.075, .016 * size);
+      const from = iceBetween(center, iceBetween(a, b, .08 + seed * .24), .66 + seed * .20);
+      const to = iceBetween(center, iceBetween(a, b, .72 + seed * .17), .67 + seed * .21);
+      const middle = iceBetween(from, to, .34 + seed * .21);
+      const tip = [middle[0] - axis[1] * width, middle[1] + axis[0] * width];
+      flat(from, tip, to, .006, pigment.copy(color).lerp(colors.snow, .22 + seed * .17));
+    }
+  }
+  function coastLedges(a, b, r) {
+    const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    const nx = (b[1] - a[1]) / length, nz = (a[0] - b[0]) / length;
+    const slices = Math.max(1, Math.ceil(length / 1.48));
+    const shore = Array.from({ length: slices + 1 }, (_, j) => j / slices);
+    const depths = [0, -.13, -.26, -.31, -.49, -.53, -.68, -1.02];
+    const reach = [0, .06, .13, .43, .50, .87, 1.11, .88];
+    const bands = [0, 4, 1, 2, 3, 4, 3, 3];
+    const layers = depths.map((depth, layer) => shore.map((along, j) => {
+      const seed = iceMark(r.i, j + 160), cut = j === 0 || j === slices ? 0 : (seed - .5) * .52 / slices;
+      const [x, z] = iceBetween(a, b, along + (layer ? cut : 0));
+      // The full-height top edge still matches the movement wall. All fins
+      // project over water below it, with the widest shelves at the waterline.
+      const bank = .62 + .29 * Math.sin(x * .23 + z * .19) + .15 * Math.sin(x * .73 - z * .39);
+      const taper = bank * (j === 0 || j === slices ? .60 : .44 + seed * 1.31);
+      const out = reach[layer] * taper;
+      return [x + nx * out, depth * (layer ? .86 + seed * .21 : 1), z + nz * out];
+    }));
+    for (let j = 0; j < slices; j++) for (let k = 1; k < layers.length; k++) {
+      const upper = layers[k - 1], lower = layers[k];
+      const frost = k === 3 ? .47 : k === 5 ? .13 : 0;
+      pigment.copy(colors.strata[bands[k]]).lerp(r.color, .25).lerp(colors.frost, frost)
+        .multiplyScalar(.79 + .24 * iceMark(r.i, j + k + 81));
+      tri(upper[j], upper[j + 1], lower[j + 1], pigment);
+      tri(upper[j], lower[j + 1], lower[j], pigment);
+    }
+    const inset = Math.min(.14, .41 / Math.max(1, length));
+    const aa = iceBetween(a, r.center, inset * .68), bb = iceBetween(b, r.center, inset);
+    const cut = iceBetween(iceBetween(a, b, .47), r.center, inset * 1.55);
+    pigment.copy(r.color).lerp(colors.frost, .53);
+    flat(a, b, cut, .004, pigment);
+    pigment.lerp(r.color, .42);
+    flat(a, cut, aa, .004, pigment);
+    flat(cut, b, bb, .004, pigment);
+  }
+  for (const r of records) {
+    const { i, capacity, center, points, spin, color } = r, count = points.length;
+    const inner = points.map((p, j) => iceBetween(center, p, .48 + iceMark(i, j) * .29));
+    r.top = positions.length / 3;
+    for (const [j, a] of points.entries()) {
+      const k = (j + 1) % count, b = points[k], shade = iceMark(i, j + 42);
+      flat(a, b, inner[j], 0, pigment.copy(color).multiplyScalar(.90 + .17 * shade));
+      flat(b, inner[k], inner[j], 0, pigment.copy(color).multiplyScalar(.95 + .19 * (1 - shade)));
+      flat(center, inner[j], inner[k], 0, pigment.copy(color).lerp(colors.snow, (capacity === Infinity ? .12 : .03) * shade));
+      if (capacity === 1 && shade > .40) {
+        const start = iceBetween(iceBetween(a, b, .09 + shade * .20), center, .033);
+        const finish = iceBetween(iceBetween(a, b, .79 + shade * .12), center, .042);
+        const ridge = iceBetween(iceBetween(start, finish, shade * .65), center, .096);
+        flat(start, finish, ridge, .006, pigment.copy(color).lerp(colors.frost, .17 + shade * .17));
+      }
+      if (capacity !== Infinity) r.shards.push(spin > 0 ? [center, a, b] : [center, b, a]);
+      // Index collinear edges so a long edge can share two shorter neighbors without showing a false seam.
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (length < 1e-6) continue;
+      const sign = b[0] - a[0] < -1e-7 || Math.abs(b[0] - a[0]) <= 1e-7 && b[1] < a[1] ? -1 : 1;
+      const ux = (b[0] - a[0]) * sign / length, uz = (b[1] - a[1]) * sign / length;
+      const start = ux * a[0] + uz * a[1], end = ux * b[0] + uz * b[1];
+      const key = [ux, uz, ux * a[1] - uz * a[0]].map(v => Math.round(v * 1e5)).join(':');
+      const line = lines.get(key) ?? [];
+      line.push({ r, a, b, start, end, lo: Math.min(start, end), hi: Math.max(start, end), side: spin * sign });
+      lines.set(key, line);
+    }
+    if (capacity === Infinity) packedGrain(r);
+    r.topEnd = positions.length / 3;
+    r.crack = cracks.length / 3;
+    if (capacity !== Infinity) {
+      const width = rangeClamp(r.size * .10, .11, .28);
+      const from = Math.floor(iceMark(i) * count), to = (from + Math.floor(count / 2)) % count;
+      const tips = points.map((p, j) => iceBetween(p, points[(j + 1) % count], .27 + .40 * iceMark(i, j + 55)));
+      const joint = iceBetween(center, points[(from + 1) % count], .21);
+      const spur = iceBetween(center, points[(to + 1) % count], .37);
+      fracture(center, joint, .01, .17, width);
+      fracture(joint, iceBetween(center, tips[from], .94), .17, .70, width);
+      fracture(center, spur, .04, .23, width);
+      fracture(spur, iceBetween(center, tips[to], .94), .23, .83, width);
+      for (let j = 0; j < count; j++) {
+        if (j === from || j === to || iceMark(i, j + 112) < .19) continue;
+        const fork = j % 2 ? joint : spur, tip = iceBetween(center, tips[j], .92);
+        const elbow = iceBetween(fork, iceBetween(tip, points[j], .37), .57);
+        const at = j % 2 ? .32 : .47;
+        fracture(fork, elbow, at, at + .16, width * .71);
+        fracture(elbow, tip, at + .16, at + .48, width * .56);
+      }
+    }
+    r.crackEnd = cracks.length / 3;
+  }
+  for (const line of lines.values()) for (const edge of line) {
+    const peers = line.filter(p => p.r !== edge.r && p.side !== edge.side &&
+      p.lo < edge.hi - 1e-5 && p.hi > edge.lo + 1e-5);
+    const cuts = [edge.lo, edge.hi, ...peers.flatMap(p => [Math.max(p.lo, edge.lo), Math.min(p.hi, edge.hi)])].sort((a, b) => a - b);
+    for (let i = 1; i < cuts.length; i++) {
+      const lo = cuts[i - 1], hi = cuts[i], mid = (lo + hi) * .5;
+      if (hi - lo < 1e-5) continue;
+      const { r, start, end } = edge, other = peers.find(p => p.lo < mid && p.hi > mid)?.r;
+      let a = iceBetween(edge.a, edge.b, (lo - start) / (end - start));
+      let b = iceBetween(edge.a, edge.b, (hi - start) / (end - start));
+      if (r.spin * Math.sign(end - start) < 0) [a, b] = [b, a];
+      const rim = { r, other, from: positions.length / 3 };
+      if (!other) {
+        coastLedges(a, b, r);
+        rim.to = positions.length / 3;
+        rims.push(rim);
+        continue;
+      }
+      const thickness = r.capacity >= 4 ? 1 : r.capacity >= 2 ? .85 : .72;
+      const depths = [0, -.10, -.24, -.39, -.61, -1.17];
+      const drift = [0, .011, .020, .008, .026, .037];
+      const slant = iceMark(r.i, i + 20) * .1;
+      let upperA = icePoint(a, 0), upperB = icePoint(b, 0);
+      for (let j = 1; j < depths.length; j++) {
+        const lowerA = icePoint(iceBetween(a, r.center, drift[j] * .77), depths[j] * thickness);
+        const lowerB = icePoint(iceBetween(b, r.center, drift[j] * 1.16), (depths[j] - slant) * thickness);
+        pigment.copy(colors.strata[j - 1]).lerp(r.color, .22).multiplyScalar(.85 + .24 * iceMark(r.i, i + j));
+        tri(upperA, upperB, lowerB, pigment);
+        tri(upperA, lowerB, lowerA, pigment);
+        upperA = lowerA;
+        upperB = lowerB;
+      }
+      // A narrow chipped shoulder keeps the cliff edge visible at the steep gameplay camera angle.
+      const aa = iceBetween(a, r.center, .035 + slant * .16), bb = iceBetween(b, r.center, .028 + slant * .14);
+      pigment.copy(r.color).lerp(colors.frost, r.capacity === Infinity ? .58 : .47);
+      flat(a, b, aa, .004, pigment);
+      flat(b, bb, aa, .004, pigment);
+      rim.to = positions.length / 3;
+      rims.push(rim);
+    }
+  }
+  const terrain = new THREE.BufferGeometry();
+  terrain.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  terrain.setAttribute('color', new THREE.Float32BufferAttribute(pigments, 3));
+  terrain.computeVertexNormals();
+  terrain.setIndex(new THREE.BufferAttribute(new Uint32Array(positions.length / 3), 1).setUsage(THREE.DynamicDrawUsage));
+  terrain.setDrawRange(0, 0);
+  const fractureGeo = new THREE.BufferGeometry();
+  fractureGeo.setAttribute('position', new THREE.Float32BufferAttribute(cracks, 3));
+  fractureGeo.setAttribute('form', new THREE.Float32BufferAttribute(forms, 2));
+  fractureGeo.setAttribute('stage', new THREE.BufferAttribute(new Float32Array(forms.length), 2).setUsage(THREE.DynamicDrawUsage));
+  return { terrain, fractureGeo, records, rims };
+}
+
+function iceCrackMaterial(colors) {
+  return new THREE.ShaderMaterial({
+    side: THREE.DoubleSide, transparent: true, depthWrite: false,
+    uniforms: { t: { value: 0 }, warning: { value: ICE_WARNING_TIME },
+      gouge: { value: colors.ink }, glint: { value: colors.frost } },
+    vertexShader: `
+      attribute vec2 form, stage;
+      varying vec2 crack, state;
+      void main(){
+        crack=form; state=stage;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: `
+      uniform float t, warning;
+      uniform vec3 gouge, glint;
+      varying vec2 crack, state;
+      void main(){
+        float failing=step(0.,state.y);
+        float progress=clamp(1.-(state.y-t)/warning,0.,1.)*failing;
+        float reach=max(state.x,failing*(.53+.51*progress));
+        if(reach<=0.) discard;
+        float width=mix(.27+.32*state.x,.53+.22*progress,failing);
+        float signedEdge=crack.y+.10*sin(crack.x*47.);
+        float profile=abs(signedEdge);
+        float tip=1.-smoothstep(reach-.04,reach,crack.x);
+        float edge=max(.06,fwidth(profile));
+        float rim=.10+.13*failing;
+        float body=1.-smoothstep(width-edge,width+rim+edge,profile);
+        float lip=smoothstep(width*.43,width*.89+rim,signedEdge)*(.80+.20*sin(crack.x*86.));
+        vec3 ink=mix(gouge,glint,lip*mix(.51,.94,failing));
+        gl_FragColor=vec4(ink,body*tip*mix(.91,.99,failing));
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+function iceShardGeometry() {
+  const top = [[-1/3, 0, -1/3], [2/3, 0, -1/3], [-1/3, 0, 2/3]];
+  const bottom = top.map(([x, , z]) => [x * .87, -1, z * .87]);
+  const vertices = [], colors = [];
+  const tri = (a, b, c, k) => { vertices.push(...a, ...b, ...c); colors.push(...Array(9).fill(k)); };
+  tri(top[0], top[2], top[1], 1);
+  for (let i = 0; i < 3; i++) {
+    const j = (i + 1) % 3;
+    tri(top[i], top[j], bottom[j], .57);
+    tri(top[i], bottom[j], bottom[i], .37);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function iceWakeMesh(colors) {
+  const geo = new THREE.PlaneGeometry(2, 2);
+  geo.rotateX(-Math.PI / 2);
+  geo.setAttribute('wash', new THREE.InstancedBufferAttribute(new Float32Array(ICE_WAKE_LIMIT * 3), 3).setUsage(THREE.DynamicDrawUsage));
+  return new THREE.InstancedMesh(geo, new THREE.ShaderMaterial({
+    uniforms: { tint: { value: colors.froth } },
+    transparent: true, depthWrite: false,
+    vertexShader: `
+      attribute vec3 wash;
+      varying vec2 uvWater;
+      varying vec3 foam;
+      void main(){
+        uvWater=2.*uv-1.; foam=wash;
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: `
+      uniform vec3 tint;
+      varying vec2 uvWater;
+      varying vec3 foam;
+      float ridge(float d,float w){return 1.-smoothstep(w,w+max(.012,fwidth(d)),d);}
+      void main(){
+        vec2 p=uvWater;
+        float angle=atan(p.y,p.x);
+        float r=length(p)+.095*sin(angle*5.+foam.y*4.)+.041*cos(angle*9.-foam.y*3.);
+        float lobes=smoothstep(-.18,.71,sin(angle*3.+foam.y*1.8));
+        float cutoff=smoothstep(.5,.83,foam.y);
+        float burst=ridge(abs(r-.73),mix(.094,.026,cutoff))*lobes;
+        burst+=.49*ridge(abs(r-.53+foam.y*.11),.064)*smoothstep(-.31,.69,cos(angle*5.));
+        burst+=.18*ridge(abs(r-.38),.13)*lobes*(1.-cutoff);
+        float behind=smoothstep(-.65,.32,p.y);
+        float wake=ridge(abs(abs(p.x)-.46*(p.y+.63)),.040)*behind*(1.-smoothstep(.54,.99,p.y));
+        wake+=.43*ridge(abs(r-.52),.045)*smoothstep(-.25,.63,abs(p.x))*(1.-smoothstep(.05,.61,p.y));
+        gl_FragColor=vec4(tint,foam.x*mix(burst,wake,foam.z));
+        #include <colorspace_fragment>
+      }`,
+  }), ICE_WAKE_LIMIT);
+}
+
+function iceArena(ice) {
+  const root = new THREE.Group(), colors = iceColors(), geometry = iceGeometry(ice, colors);
+  const time = iceWater(root, colors, combatSites.ice);
+  const terrain = new THREE.Mesh(geometry.terrain, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93 }));
+  terrain.receiveShadow = true;
+  const fracture = new THREE.Mesh(geometry.fractureGeo, iceCrackMaterial(colors));
+  fracture.renderOrder = 1;
+  const slabs = new THREE.InstancedMesh(iceShardGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .83 }), ICE_SLAB_LIMIT);
+  const wakes = iceWakeMesh(colors);
+  for (const batch of [slabs, wakes]) {
+    batch.count = 0;
+    batch.frustumCulled = false;
+    batch.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  }
+  wakes.renderOrder = 1;
+  root.add(terrain, fracture, slabs, wakes);
+  return { root, colors, ...geometry, time, fracture, slabs, wakes, spray: rangeParticlePool(ICE_SPRAY_LIMIT, true, root),
+    pose: new THREE.Object3D(), rotation: new THREE.Euler(), matrix: new THREE.Matrix4(), basis: new THREE.Matrix4(),
+    shardTint: new THREE.Color(), active: [], actorDepth: new WeakMap(), rigDepth: 0, lastTime: -Infinity };
+}
+
+function iceSync(view, ice) {
+  view.source = ice;
+  view.revision = ice.revision;
+  const states = new Map(ice.plates.map(p => [iceKey(p), p]));
+  const stage = view.fractureGeo.attributes.stage;
+  const index = view.terrain.index;
+  let count = 0;
+  const show = (from, to) => { for (let i = from; i < to; i++) index.array[count++] = i; };
+  view.active.length = 0;
+  for (const r of view.records) {
+    const { remaining, collapseAt, brokenAt } = states.get(r.key) ?? { remaining: Infinity, collapseAt: null, brokenAt: null };
+    r.open = remaining === 0 && collapseAt === null;
+    r.brokenAt = brokenAt;
+    if (r.open) {
+      if (brokenAt !== null && sim.time - brokenAt < 1.17) view.active.push(r);
+    } else show(r.top, r.topEnd);
+    const stress = r.open || r.capacity === Infinity || remaining === r.capacity ? 0
+      : .31 + .48 * (1 - Math.max(1, remaining) / r.capacity);
+    for (let j = r.crack; j < r.crackEnd; j++) stage.setXY(j, stress, collapseAt ?? -1);
+  }
+  for (const { r, other, from, to } of view.rims) if (!r.open && (!other || other.open)) show(from, to);
+  view.terrain.setDrawRange(0, count);
+  index.needsUpdate = stage.needsUpdate = true;
+}
+
+function iceDraw(view) {
+  const { time, ice, p } = sim;
+  const { pose, matrix, basis, rotation, slabs, wakes, spray, shardTint } = view;
+  const reset = view.source !== ice || time < view.lastTime;
+  const changed = reset || view.revision !== ice.revision;
+  if (changed) iceSync(view, ice);
+  const elapsed = reset ? 0 : time - view.lastTime;
+  view.elapsed = elapsed;
+  if (!changed && !elapsed) return;
+  view.lastTime = view.time.value = view.fracture.material.uniforms.t.value = time;
+  if (reset) { view.rigDepth = 0; view.actorDepth = new WeakMap(); }
+  const wet = view.rigWet = iceInWater(p);
+  view.rigDepth = THREE.MathUtils.damp(view.rigDepth, wet ? .49 : 0, 16, elapsed);
+  const wash = wakes.geometry.attributes.wash;
+  let wave = 0, slab = 0, sprayCount = 0;
+  function wake(x, z, sx, sz, yaw, opacity, age, kind) {
+    if (wave === ICE_WAKE_LIMIT) return;
+    pose.position.set(x, ICE_WATER_Y + .014, z);
+    pose.rotation.set(0, yaw, 0);
+    pose.scale.set(sx, 1, sz);
+    pose.updateMatrix();
+    wakes.setMatrixAt(wave, pose.matrix);
+    wash.setXYZ(wave++, opacity, age, kind);
+  }
+  const speed = Math.hypot(p.vx, p.vz);
+  if (wet) {
+    const yaw = speed > .15 ? Math.atan2(p.vx, p.vz) : p.angle;
+    wake(p.x - Math.sin(yaw) * .82, p.z - Math.cos(yaw) * .82, 1.1, 1.48 + Math.min(speed * .08, .9),
+      yaw, .23 + Math.min(.27, speed * .042), time % 8, 1);
+  } else if (speed > 4) {
+    for (let j = 0; j < 8; j++) {
+      const age = (time * 3.7 + j * .381) % 1, skirt = Math.sin(j * 14.7) * (.32 + age * .77);
+      rangeWriteFleck(spray.arrays, sprayCount++, p.x - p.vx * age * .09 - p.vz / speed * skirt,
+        .05 + .30 * age * (1 - age), p.z - p.vz * age * .09 + p.vx / speed * skirt,
+        .043 + .032 * (1 - age), view.colors.froth, .49 * (1 - age), 1);
+    }
+  }
+  for (const e of sim.enemies) {
+    if (wave >= 4) break;
+    if (!e.bossId || e.hp <= 0 || !iceInWater(e)) continue;
+    const speed = Math.hypot(e.vx ?? 0, e.vz ?? 0);
+    const yaw = speed > .15 ? Math.atan2(e.vx, e.vz) : e.angle;
+    wake(e.x - Math.sin(yaw) * 1.05, e.z - Math.cos(yaw) * 1.05, 1.76, 2.26, yaw, .40, time % 8, 1);
+  }
+  let activeCount = 0;
+  for (const r of view.active) {
+    if (time - r.brokenAt >= 1.17) continue;
+    view.active[activeCount++] = r;
+    const age = Math.max(0, time - r.brokenAt), [x, z] = r.center;
+    if (age < 1.09) {
+      const size = Math.max(1.25, r.size * (.33 + age * .60));
+      wake(x, z, size * 1.24, size, r.i * 2.39996, .88 * (1 - age / 1.09), age, 0);
+    }
+    for (let j = 0; age < .78 && j < r.shards.length && slab < ICE_SLAB_LIMIT; j++) {
+      const [a, b, c] = r.shards[j], k = iceMark(r.i, j + 10);
+      const cx = (a[0] + b[0] + c[0]) / 3, cz = (a[1] + b[1] + c[1]) / 3;
+      const fall = Math.max(0, age - .11 * k), roll = 1.28 * (1 - Math.exp(-7 * age));
+      const split = .045 + Math.min(.20, age * .39), scale = .87 - Math.min(.22, age * .44);
+      basis.set((b[0] - a[0]) * scale, 0, (c[0] - a[0]) * scale, 0,
+        0, .22 + k * .31, 0, 0, (b[1] - a[1]) * scale, 0, (c[1] - a[1]) * scale, 0, 0, 0, 0, 1);
+      rotation.set((k - .5) * roll * 1.66, (j % 2 ? 1 : -1) * fall * 1.42, (j % 2 - .5) * roll * 1.38);
+      matrix.makeRotationFromEuler(rotation).multiply(basis);
+      matrix.setPosition(cx + (cx - x) * split, -.05 + .26 * k * Math.sin(roll * 2.5) -
+        fall * (.88 + (1 - k) * .74) - fall ** 2 * 2.8, cz + (cz - z) * split);
+      slabs.setMatrixAt(slab, matrix);
+      slabs.setColorAt(slab++, shardTint.copy(r.color).lerp(view.colors.frost, .15 + k * .31));
+    }
+    for (let j = 0; age < .83 && j < 42 && sprayCount < spray.capacity; j++) {
+      const k = iceMark(r.i, j + 61), fine = j % 3 !== 0;
+      const flight = age - (fine ? .075 : .012) - k * .095;
+      if (flight <= 0) continue;
+      const y = ICE_WATER_Y + flight * (fine ? 5.0 + k * 4.3 : 7.0 + k * 3.5) - flight ** 2 * (fine ? 12 : 10);
+      if (y <= ICE_WATER_Y) continue;
+      const angle = j * 2.39996 + r.i;
+      const size = Math.min(r.size * .42, 2.15) * (.40 + .65 * k) + flight * (2.0 + k * 3.25);
+      rangeWriteFleck(spray.arrays, sprayCount++, x + Math.cos(angle) * size, y, z + Math.sin(angle) * size,
+        (fine ? .103 : .253) + .133 * k, view.colors.froth,
+        (fine ? .87 : 1) * (1 - flight / .83), fine ? 0 : 1);
+    }
+  }
+  view.active.length = activeCount;
+  slabs.count = slab;
+  wakes.count = wave;
+  if (slab) slabs.instanceMatrix.needsUpdate = slabs.instanceColor.needsUpdate = true;
+  if (wave) wakes.instanceMatrix.needsUpdate = wash.needsUpdate = true;
+  rangeFlushParticles(spray, sprayCount);
 }
 
 function rangeArena() {
@@ -4980,7 +5463,8 @@ function resizeWorld() {
   a.site = sim.site;
   a.inFlats = !title && sim.site === combatSites.flats;
   a.inNarrows = !title && sim.site === combatSites.narrows;
-  a.scrolling = a.inFlats || a.inNarrows;
+  a.inIce = !title && sim.site === combatSites.ice;
+  a.scrolling = a.inFlats || a.inNarrows || a.inIce;
   if (a.inFlats && !a.flats) {
     a.flats = flatsArena();
     a.arena.add(a.flats);
@@ -4991,10 +5475,19 @@ function resizeWorld() {
     a.arena.add(a.narrows);
     a.narrowsFog = new THREE.Fog(_light ? '#a38b7f' : '#625051', FLATS_FOG_NEAR, FLATS_FOG_NEAR + FLATS_FOG_SPAN);
   }
-  const fieldFog = a.inFlats ? a.flatsFog : a.inNarrows ? a.narrowsFog : a.fog;
+  if (a.inIce && !a.ice) {
+    a.ice = iceArena(sim.ice);
+    a.arena.add(a.ice.root);
+    a.iceFog = new THREE.Fog(a.ice.colors.distance, FLATS_FOG_NEAR, FLATS_FOG_NEAR + FLATS_FOG_SPAN);
+  }
+  const fieldFog = a.inFlats ? a.flatsFog : a.inNarrows ? a.narrowsFog : a.inIce ? a.iceFog : a.fog;
   a.range.visible = !a.scrolling;
   if (a.flats) a.flats.visible = a.inFlats;
   if (a.narrows) a.narrows.visible = a.inNarrows;
+  if (a.ice) {
+    a.ice.root.visible = a.inIce;
+    a.ice.spray.points.material.uniforms.px.value = innerHeight * renderer.getPixelRatio();
+  }
   a.stage.visible = title;
   a.arena.visible = !title;
   a.particles.points.material.uniforms.px.value = innerHeight * renderer.getPixelRatio();
@@ -5514,7 +6007,7 @@ function rangeBoardPose(e, joint) {
   });
 }
 
-function rangeMachinePose(e, set, i, strike, pose, foot, matrix) {
+function rangeMachinePose(e, set, i, strike, pose, foot, matrix, shadowY = null) {
   const time = sim.time, kind = e.bossId ?? e.bossAux;
   const hazard = strike && combatBossHazardPose(strike, time);
   const windup = strike ? rangeClamp((time - strike.start) / (strike.at - strike.start)) : 0;
@@ -5540,7 +6033,8 @@ function rangeMachinePose(e, set, i, strike, pose, foot, matrix) {
   joint(0);
   if (kind === 'board') {
     rangeBoardPose(e, joint);
-    joint(set.length - 1, 0, .018, 0, -Math.PI / 2, 0, 0, 2.9, 2.65);
+    joint(set.length - 1, 0, shadowY === null ? .018 : (shadowY - pose.position.y) / pose.scale.y,
+      0, -Math.PI / 2, 0, 0, 2.9, 2.65);
     return;
   }
   const aim = hazard ? Math.PI / 2 - hazard.angle - pose.rotation.y : 0;
@@ -5617,7 +6111,8 @@ function rangeMachinePose(e, set, i, strike, pose, foot, matrix) {
       break;
   }
   const scale = e.blockRadius ? 2 * e.blockRadius : e.bossId ? 2.32 : 1.40;
-  joint(set.length - 1, 0, .022 - pose.position.y / pose.scale.y, 0, -Math.PI / 2, 0, 0, scale, scale * .94);
+  const shadow = shadowY === null ? .022 - pose.position.y / pose.scale.y : (shadowY - pose.position.y) / pose.scale.y;
+  joint(set.length - 1, 0, shadow, 0, -Math.PI / 2, 0, 0, scale, scale * .94);
   foot.rotation.order = 'XYZ';
 }
 
@@ -5686,6 +6181,7 @@ function rangeDrawEnemyAbility(e, protector, body, hatch, load) {
 
 function rangeDrawEnemies(abilityQuiet) {
   const a = rangeArt, { enemyPose: pose, enemyFoot: foot, enemyJoint: combined } = a;
+  const ice = a.inIce ? a.ice : null;
   let guards = 0, warnings = 0;
   const models = [...Object.values(a.creatures), ...Object.values(a.mutations)];
   for (const model of models) model.count = 0;
@@ -5717,10 +6213,20 @@ function rangeDrawEnemies(abilityQuiet) {
         (e.ridgeTell ? chargerTrackTime + chargerLockTime : chargerTellTime))
       : 0;
     const lunge = ability && e.charger && e.phase === 'charge' ? rangeClamp(e.timer / .34) : 0;
-    pose.position.set(e.x, 0, e.z);
+    // Only the model and its shadow enter the water. Attack indicators keep their combat plane.
+    const wet = ice && iceInWater(e);
+    const shadowY = wet ? ICE_WATER_Y + .020 : null;
+    let depth = 0;
+    if (ice && (wet || ice.actorDepth.has(e))) {
+      const target = wet ? e.bossId ? .37 : kind === 'artillery' ? .06 : .19 * Math.min(1, body) : 0;
+      depth = THREE.MathUtils.damp(ice.actorDepth.get(e) ?? 0, target, 18, ice.elapsed);
+      if (wet || depth > .002) ice.actorDepth.set(e, depth);
+      else ice.actorDepth.delete(e);
+    }
+    pose.position.set(e.x, -depth, e.z);
     pose.rotation.set(0, e.angle, 0);
     pose.scale.setScalar(body * (.68 + .32 * emerge));
-    if (machine) rangeMachinePose(e, set, i, strike, pose, foot, combined);
+    if (machine) rangeMachinePose(e, set, i, strike, pose, foot, combined, shadowY);
     else {
       pose.updateMatrix();
       foot.scale.set(1, 1, 1);
@@ -5744,7 +6250,7 @@ function rangeDrawEnemies(abilityQuiet) {
         combined.multiplyMatrices(pose.matrix, foot.matrix);
         for (const mesh of set[j + 1]) mesh.setMatrixAt(i, combined);
       }
-      foot.position.set(.13, .020, -.15);
+      foot.position.set(.13, wet ? (shadowY + depth) / pose.scale.y : .020 + depth / pose.scale.y, -.15);
       foot.rotation.set(-Math.PI / 2, 0, 0);
       foot.scale.set(2.18, 2.36, 1);
       foot.updateMatrix();
@@ -5866,6 +6372,7 @@ function drawWorld(dt) {
       a.drawnFollowX = a.follow.x;
       a.drawnFollowZ = a.follow.z;
     }
+    if (a.inIce) iceDraw(a.ice);
     const p = sim.p, rig = a.rig, reset = sim.time < (a.lastSimTime ?? 0);
     if (reset || combat.deployment.clear > 0) {
       for (const e of a.effects) e.mesh.visible = false;
@@ -5877,7 +6384,8 @@ function drawWorld(dt) {
     a.stepPhase = (a.stepPhase ?? 0) + Math.min(move, .42) * 5.4;
     a.stride = THREE.MathUtils.damp(a.stride ?? 0, move > .006 ? .23 : 0, 12, dt);
     for (let i = 0; i < 2; i++) rig.legs[i].rotation.x = a.stride * Math.sin(a.stepPhase + i * Math.PI);
-    rig.root.position.set(p.x, Math.abs(a.stride * Math.sin(a.stepPhase)) * .16, p.z);
+    const strideHeight = Math.abs(a.stride * Math.sin(a.stepPhase)) * .16;
+    rig.root.position.set(p.x, strideHeight - (a.inIce ? a.ice.rigDepth : 0), p.z);
     rig.root.rotation.y = p.angle;
     a.aimLeft = Math.max(0, (a.aimLeft ?? 0) - (state === 'paused' ? 0 : dt));
     const swivel = a.aimLeft ? Math.atan2(Math.sin(a.aim - p.angle), Math.cos(a.aim - p.angle)) : 0;
@@ -5900,6 +6408,7 @@ function drawWorld(dt) {
       trialFx.dash.dz = p.z - trialFx.dash.z;
     }
     a.shadow.position.set(p.x + .14, .025, p.z - .09);
+    a.shadow.visible = !a.inIce || !a.ice.rigWet;
     a.locator.position.set(p.x, .068, p.z);
     a.locator.rotation.z = Math.PI + p.angle;
     a.locator.material.uniforms.tint.value = sim.boost > 0 ? a.tint.hazard : a.tint.cold;
@@ -6021,6 +6530,7 @@ const combatSites = {
     }),
   ] },
   narrows: { name: 'The Narrows', halfX: 60, halfZ: 42 },
+  ice: { name: 'The Ice Shelf', halfX: 60, halfZ: 42 },
 };
 // The outer wash connects both ends of every cut. The two northwest
 // spines meet in an elbow; all open gaps admit a boss with room to turn.
@@ -6264,6 +6774,12 @@ function canyonMove(e, xx, zz, r = canyonRadius(e), slide = true) {
   const face = sim.site === combatSites.narrows ? {} : null;
   const hit = face ? canyonHit(e.x, e.z, xx, zz, r, face) : 1;
   if (face?.vertical === undefined) {
+    if (sim.ice) {
+      if (e === sim.p) {
+        xx = combatX(xx);
+        zz = combatZ(zz);
+      } else if (e.bossId && !e.burrowed) iceRecordCrossing(e.x, e.z, xx, zz, 2);
+    }
     e.x = xx;
     e.z = zz;
     return false;
@@ -6274,6 +6790,122 @@ function canyonMove(e, xx, zz, r = canyonRadius(e), slide = true) {
   // The residual is axis-aligned; a second hit stops it completely.
   if (slide) canyonMove(e, face.vertical ? e.x : xx, face.vertical ? zz : e.z, r, false);
   return true;
+}
+
+function icePackedAt(x, z) {
+  // Hand-drawn route spines [x, z, half-width]. The two unequal loops share
+  // the deployment junction; the branches leave room at the shelf's rim.
+  return icePackedRoutes.some(route => route.some(([ax, az, ar], i) => {
+    if (!i) return false;
+    const [bx, bz, br] = route[i - 1];
+    const dx = bx - ax, dz = bz - az;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)));
+    return combatDist2(x, z, ax + t * dx, az + t * dz) <= (ar + t * (br - ar)) ** 2;
+  }));
+}
+
+const icePackedRoutes = [
+  [[0, 0, 5.7], [-9, 10, 3], [-24, 16, 3.5], [-39, 12, 5.3], [-45, 3, 4.2],
+    [-41, -9, 3.5], [-32, -17, 3.1], [-18, -17, 2.8], [-7, -10, 3], [0, 0, 5.7]],
+  [[0, 0, 5.7], [12, -7, 2.8], [23, -16, 3.2], [37, -19, 4.1], [47, -12, 5.1],
+    [50, 1, 4.1], [40, 12, 3.4], [28, 15, 3.4], [16, 11, 3], [0, 0, 5.7]],
+  [[-45, 3, 4.2], [-53, 7, 3.3], [-61, 16, 3]],
+  [[-32, -17, 3.1], [-30, -29, 3.5], [-16, -36, 3.8], [-6, -42, 3.3]],
+  [[47, -12, 5.1], [52, -24, 3], [59, -32, 3.2]],
+  [[40, 12, 3.4], [45, 23, 4], [38, 33, 3.5], [25, 40, 3.2]],
+  [[-24, 16, 3.5], [-22, 27, 3.1], [-11, 36, 2.9]],
+];
+
+function iceCapacity(x, z) {
+  if (icePackedAt(x, z)) return Infinity;
+  const inSheet = (cx, cz, rx, rz) => ((x - cx) / rx) ** 2 + ((z - cz) / rz) ** 2 < 1;
+  // Thin cuts across the western bend, north fork and eastern loop.
+  if (inSheet(-41, 3, 13, 3.5) || inSheet(-22, -24, 10, 5) ||
+      inSheet(31, 0, 6, 16) || inSheet(7, 29, 15, 7)) return 1;
+  // Thicker banks break up the ordinary two-pass shelf, leaving a short
+  // two-pass crossing between the packed approaches west of the hub.
+  if (inSheet(-46, -27, 18, 11) || inSheet(-29, -2, 11, 12) ||
+      inSheet(20, -29, 21, 7) || inSheet(45, 28, 14, 14) ||
+      inSheet(-36, 31, 19, 10)) return 4;
+  return 2;
+}
+
+function iceClipPlate(points, site, neighbor) {
+  const dx = neighbor.x - site.x, dz = neighbor.z - site.z;
+  const mx = (site.x + neighbor.x) / 2, mz = (site.z + neighbor.z) / 2;
+  const side = ([x, z]) => (x - mx) * dx + (z - mz) * dz;
+  const clipped = [];
+  let a = points.at(-1), ad = side(a);
+  for (const b of points) {
+    const bd = side(b);
+    if (ad < 0 && bd > 0 || ad > 0 && bd < 0) {
+      const t = ad / (ad - bd);
+      clipped.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+    }
+    if (bd <= 0) clipped.push(b);
+    a = b;
+    ad = bd;
+  }
+  return clipped;
+}
+
+function iceShelf() {
+  const { halfX, halfZ } = combatSites.ice, spacing = 4;
+  const cols = 2 * halfX / spacing, rows = 2 * halfZ / spacing;
+  const cells = [], packed = [], plates = [];
+  let layout = 1637;
+  const jitter = () => {
+    layout = (Math.imul(layout, 1664525) + 1013904223) >>> 0;
+    return (layout / 2 ** 32 - .5) * 1.6;
+  };
+  for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
+    const x = (col + .5) * spacing - halfX + jitter();
+    const z = (row + .5) * spacing - halfZ + jitter();
+    const capacity = iceCapacity(x, z);
+    const cell = { x, z, points: null, capacity, remaining: capacity, collapseAt: null, brokenAt: null, refreezeAtWave: null };
+    cells.push(cell);
+    (capacity === Infinity ? packed : plates).push(cell);
+  }
+  // Each point of the shelf lies at most sqrt(2) * 2.8 from its own tile's
+  // seed. A cell's neighbors are therefore within 8 units of its seed.
+  for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
+    const cell = cells[row * cols + col];
+    let points = [[-halfX, -halfZ], [halfX, -halfZ], [halfX, halfZ], [-halfX, halfZ]];
+    for (let r = Math.max(0, row - 2); r <= Math.min(rows - 1, row + 2); r++) {
+      for (let c = Math.max(0, col - 2); c <= Math.min(cols - 1, col + 2); c++) {
+        const neighbor = cells[r * cols + c];
+        if (neighbor !== cell) points = iceClipPlate(points, cell, neighbor);
+      }
+    }
+    // Opposite sides of a shared edge compute the same corners up to roundoff.
+    cell.points = points.map(p => p.map(v => Math.round(v * 1e9) / 1e9));
+  }
+  return { plates, packed, revision: 0, cells, cols, rows, spacing, halfX, halfZ };
+}
+
+function iceOutsideShelf(x, z, { halfX, halfZ }) {
+  return Math.abs(x) > halfX || Math.abs(z) > halfZ;
+}
+
+function icePlateAt(x, z) {
+  const shelf = sim.ice;
+  if (!shelf || iceOutsideShelf(x, z, shelf)) return null;
+  const { cells, cols, rows, spacing, halfX, halfZ } = shelf;
+  const col = Math.min(cols - 1, Math.floor((x + halfX) / spacing));
+  const row = Math.min(rows - 1, Math.floor((z + halfZ) / spacing));
+  // The nearest seed owns the point by construction. Seeds more than one
+  // tile away are farther than the seed in this tile even at its corners.
+  let closest = null, best = Infinity;
+  for (let r = Math.max(0, row - 1); r <= Math.min(rows - 1, row + 1); r++) {
+    for (let c = Math.max(0, col - 1); c <= Math.min(cols - 1, col + 1); c++) {
+      const cell = cells[r * cols + c], distance = combatDist2(x, z, cell.x, cell.z);
+      if (distance < best) {
+        closest = cell;
+        best = distance;
+      }
+    }
+  }
+  return closest?.capacity === Infinity ? null : closest;
 }
 
 // A visibility graph per body size. Stand slightly off the corners so a
@@ -6682,8 +7314,138 @@ function trialAward(id, n = 1) {
 trialLoad();
 trialReset();
 
+const iceWaterSpeed = .40;
+const iceDashCarry = 10;
+const iceStillSpeed = .05;
+const iceRefreezeWaves = 10;
+
+function iceInWater({ x, z }) {
+  if (sim.ice && iceOutsideShelf(x, z, sim.ice)) return true;
+  const plate = icePlateAt(x, z);
+  return plate?.remaining === 0 && plate.collapseAt === null;
+}
+
+function iceWalk(p, mx, mz, pace, dt, dashing) {
+  const water = iceInWater(p);
+  const steer = Math.hypot(mx, mz);
+  const target = steer ? pace * (water ? iceWaterSpeed : 1) / steer : 0;
+  const carry = iceDashCarry * (water ? iceWaterSpeed : 1);
+  const vx = dashing ? Math.sin(combat.dashAngle) * carry : p.vx;
+  const vz = dashing ? Math.cos(combat.dashAngle) * carry : p.vz;
+  const countersteer = vx * mx + vz * mz < 0;
+  const response = water ? 14 : countersteer ? 11 : steer ? 5.5 : 1.7;
+  const mix = 1 - Math.exp(-response * dt);
+  const nextX = vx + (mx * target - vx) * mix;
+  const nextZ = vz + (mz * target - vz) * mix;
+  if (!steer && Math.hypot(nextX, nextZ) < iceStillSpeed) return;
+  canyonMove(p, p.x + nextX * dt, p.z + nextZ * dt);
+}
+
+function iceLimitDashCarry(p) {
+  const carry = iceDashCarry * (iceInWater(p) ? iceWaterSpeed : 1);
+  const speed = Math.hypot(p.vx, p.vz);
+  if (speed <= carry) return;
+  p.vx *= carry / speed;
+  p.vz *= carry / speed;
+}
+
+function iceRecordCrossing(x, z, xx, zz, load) {
+  if (x !== xx || z !== zz) sim.ice.crossings?.push({ x, z, xx, zz, load });
+}
+
+function iceSpendPasses(plate, load) {
+  if (!plate?.remaining) return;
+  plate.remaining = Math.max(0, plate.remaining - load);
+  plate.refreezeAtWave = combat.wave + iceRefreezeWaves;
+  sim.ice.revision++;
+  if (plate.remaining === 0) {
+    plate.collapseAt = sim.time + .75;
+    noise(.15, .09, 1900);
+  }
+}
+
+function iceResolveCrossings() {
+  for (const { x, z, xx, zz, load } of sim.ice.crossings) {
+    const dx = xx - x, dz = zz - z;
+    const left = Math.min(x, xx), right = Math.max(x, xx);
+    const top = Math.min(z, zz), bottom = Math.max(z, zz);
+    const cuts = [1];
+    // A push or charge can cross an entire plate in one step. Check the
+    // intervals between edge intersections as well as the end position.
+    for (const { points } of sim.ice.plates) {
+      for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+        const [ax, az] = points[j], [bx, bz] = points[i];
+        if (Math.max(ax, bx) < left || Math.min(ax, bx) > right ||
+            Math.max(az, bz) < top || Math.min(az, bz) > bottom) continue;
+        const ex = bx - ax, ez = bz - az, cross = dx * ez - dz * ex;
+        if (Math.abs(cross) < 1e-10) continue;
+        const t = ((ax - x) * ez - (az - z) * ex) / cross;
+        const edge = ((ax - x) * dz - (az - z) * dx) / cross;
+        if (t > 0 && t < 1 && edge >= 0 && edge <= 1) cuts.push(t);
+      }
+    }
+    cuts.sort((a, b) => a - b);
+    let previous = icePlateAt(x, z), start = 0;
+    for (const end of cuts) {
+      if (end - start <= 1e-8) continue;
+      const t = (start + end) / 2;
+      const plate = icePlateAt(x + dx * t, z + dz * t);
+      if (plate !== previous) iceSpendPasses(plate, load);
+      previous = plate;
+      start = end;
+    }
+    const entered = icePlateAt(xx, zz);
+    if (entered !== previous) iceSpendPasses(entered, load);
+  }
+  sim.ice.crossings.length = 0;
+}
+
+function iceCollapse(quiet) {
+  for (const plate of sim.ice.plates) {
+    if (plate.collapseAt === null || plate.collapseAt > sim.time + 1e-8) continue;
+    plate.brokenAt = sim.time;
+    plate.collapseAt = null;
+    sim.ice.revision++;
+    if (!quiet) noise(.32, .13, 510);
+  }
+}
+
+function iceRefreeze(wave) {
+  for (const plate of sim.ice.plates) {
+    if (plate.refreezeAtWave === null || wave < plate.refreezeAtWave) continue;
+    plate.remaining++;
+    plate.refreezeAtWave = plate.remaining < plate.capacity ? wave + iceRefreezeWaves : null;
+    plate.collapseAt = plate.brokenAt = null;
+    sim.ice.revision++;
+  }
+}
+
+function iceWaterDamageDue(body, submerged) {
+  if (!submerged) {
+    body.iceWaterHitAt = null;
+    return false;
+  }
+  body.iceWaterHitAt ??= sim.time + 1.5;
+  return body.iceWaterHitAt <= sim.time + 1e-8;
+}
+
+function iceWaterDamage() {
+  const { p } = sim;
+  if (iceWaterDamageDue(p, iceInWater(p)) && p.inv === 0 && p.hp > 0) {
+    p.iceWaterHitAt = sim.time + 3;
+    combatImpact(p);
+  }
+  for (const e of sim.enemies) {
+    if (!e.bossId || e.hp <= 0 || !iceWaterDamageDue(e, !e.burrowed && iceInWater(e))) continue;
+    e.iceWaterHitAt = sim.time + 3;
+    combatDamage(e, e.maxHP * .10, false, true, 'water');
+  }
+}
+
 function resetCombat(site = 'range') {
   sim.site = Object.hasOwn(combatSites, site) ? combatSites[site] : combatSites.range;
+  sim.ice = sim.site === combatSites.ice ? iceShelf() : null;
+  sim.p.iceWaterHitAt = null;
   for (const graph of canyonGraphs.values()) graph.flows.delete(sim.p);
   sim.landmarks = sim.site === combatSites.flats ? {
     mastReady: 0, drumsSpent: flatsDrumRacks.map(() => false), shieldUntil: 0, gantryReady: 0,
@@ -6916,6 +7678,7 @@ function combatStartWave(wave) {
     spawn: .15, event: null, bossEntered: false, bossEntries: 0, bossAttackAt: sim.time });
   trialRun.centered = trialInCenter(sim.p);
   trialRun.dashed = false;
+  if (sim.ice) iceRefreeze(wave);
   // The title screen initializes wave 1 without actually deploying.
   if (wave > 0) trialAward('endurance', wave + 1);
 }
@@ -7365,7 +8128,7 @@ function combatBoardPhase(e) {
   for (const unit of sim.enemies) if (unit.bossOwner === e) unit.hp = 0;
 }
 
-function combatDamage(e, damage, arc = false, continuous = false) {
+function combatDamage(e, damage, arc = false, continuous = false, source = 'weapon') {
   if (e.hp <= 0) return false;
   // Only actual impacts consume a stamp or execute, not per-tick status damage.
   if (!continuous && fieldMods.length) {
@@ -7380,8 +8143,8 @@ function combatDamage(e, damage, arc = false, continuous = false) {
   }
   if (e.mutations?.includes('armored')) damage *= .66;
   if (e.ridgeTell === 'tracking') damage *= .75;
-  if (e.bossId && damage > 0) {
-    // Sustained damage stays effective, but a volley can't skip the encounter.
+  if (e.bossId && damage > 0 && source !== 'water') {
+    // Limit weapon volleys, not the hull-scaled cost of sustained immersion.
     const tier = e.bossProfile?.tier ?? 1;
     const exposed = e.bossId === 'board' && e.bossPhase === 5;
     const refill = exposed ? 1.18 : [0, combatBossDamageRefill, .95, .91, 1.05][tier];
@@ -7443,7 +8206,9 @@ function combatPull(e, x, z, strength) {
   const distance = Math.hypot(x - e.x, z - e.z);
   if (distance === 0) return;
   const part = Math.min(1, strength / distance);
-  canyonMove(e, e.x + (x - e.x) * part, e.z + (z - e.z) * part);
+  const { x: startX, z: startZ } = e;
+  canyonMove(e, startX + (x - startX) * part, startZ + (z - startZ) * part);
+  if (sim.ice && e === sim.p) iceRecordCrossing(startX, startZ, e.x, e.z, 1);
 }
 
 function combatLightningDamage(e, x, z, damage) {
@@ -7799,11 +8564,12 @@ function combatMovePlayer(dt, quiet = false) {
   if (dashing) {
     const dashStep = Math.min(dt, combat.dash);
     combat.dash -= dashStep;
-    const dashSpeed = activeProtocol === 'locomotive' ? 32.5 : 25;
+    const dashSpeed = (activeProtocol === 'locomotive' ? 32.5 : 25) *
+      (sim.ice && iceInWater(p) ? iceWaterSpeed : 1);
     canyonMove(p, p.x + Math.sin(combat.dashAngle) * dashSpeed * dashStep,
       p.z + Math.cos(combat.dashAngle) * dashSpeed * dashStep);
-    // Save the split between the dash and any walking for both landmarks.
-    if (!quiet && sim.landmarks) {
+    // Separate dash from walking for crossing loads and landmarks.
+    if (sim.ice || !quiet && sim.landmarks) {
       dashEndX = combatX(p.x);
       dashEndZ = combatZ(p.z);
     }
@@ -7838,10 +8604,13 @@ function combatMovePlayer(dt, quiet = false) {
   const layingWire = !quiet && walking && activeProtocol === 'mobility';
   const walkX = layingWire ? combatX(p.x) : 0, walkZ = layingWire ? combatZ(p.z) : 0;
   const running = combatRunningSpeed(mx, mz, dt, walking);
-  if (walking) {
+  if (walking || sim.ice && dt > 0) {
     const glide = sim.time < experiments.glide ? combatModStats('afterburn')?.speed ?? 1 : 1;
-    const walk = 7.0 * dt / Math.hypot(mx, mz) * speed * running * glide;
-    canyonMove(p, p.x + mx * walk, p.z + mz * walk);
+    if (sim.ice) iceWalk(p, mx, mz, 7.0 * speed * running * glide, dt, dashing);
+    else {
+      const walk = 7.0 * dt / Math.hypot(mx, mz) * speed * running * glide;
+      canyonMove(p, p.x + mx * walk, p.z + mz * walk);
+    }
   }
   p.x = combatX(p.x);
   p.z = combatZ(p.z);
@@ -7855,15 +8624,22 @@ function combatMovePlayer(dt, quiet = false) {
         canyonHit(startX, startZ, p.x, startZ, canyonRadius(p)) === 1) p.z = dashEndZ = startZ;
     else { p.x = dashEndX = startX; p.z = dashEndZ = startZ; }
   }
+  if (sim.ice) {
+    if (dashing) iceRecordCrossing(startX, startZ, dashEndX, dashEndZ, 2);
+    iceRecordCrossing(dashEndX, dashEndZ, p.x, p.z, 1);
+  }
   if (checkDrums) combatDashDrums(startX, startZ, dashEndX, dashEndZ);
   trialTrackPosition(p, quiet);
   p.vx = (p.x - startX) / frameTime;
   p.vz = (p.z - startZ) / frameTime;
+  if (sim.ice && dashing && combat.dash === 0) iceLimitDashCarry(p);
+  const iceMoving = sim.ice && Math.hypot(p.vx, p.vz) >= iceStillSpeed;
   if (!quiet && sim.landmarks) {
     combatEnterGantry(startX, startZ, p);
     if (walking) combatEnterRecharge(dashEndX, dashEndZ, p);
   }
-  if (activeProtocol === 'architect' && (walking || dashing)) protocolField.stationarySince = sim.time;
+  if (activeProtocol === 'architect' && (sim.ice ? iceMoving : walking || dashing))
+    protocolField.stationarySince = sim.time;
   if (layingWire) combatProtocolWire(walkX, walkZ, p);
   const mines = !quiet && combatModStats('scatter-cache');
   if (mines) {
@@ -7873,7 +8649,7 @@ function combatMovePlayer(dt, quiet = false) {
       combatMine(p, mines);
     }
   }
-  if (p.x !== startX || p.z !== startZ) {
+  if (sim.ice ? iceMoving : p.x !== startX || p.z !== startZ) {
     const bunker = combatModStats('bunker');
     if (bunker) experiments.bunker = sim.time + bunker.period;
   }
@@ -9243,6 +10019,189 @@ function combatSidestep(e, x, z, ax, az, width, dt) {
   return combatSteerTo(e, xx, zz, dt);
 }
 
+const icePursuitGrids = new WeakMap();
+
+function iceTravelWeight(plate) {
+  if (!plate || plate.remaining === plate.capacity) return 1;
+  if (plate.remaining === 0 && plate.collapseAt === null) return 8;
+  return plate.remaining <= 1 ? 2 : 1.5;
+}
+
+function iceTravelCost(from, to) {
+  const dx = to.x - from.x, dz = to.z - from.z, length = Math.hypot(dx, dz);
+  const samples = Math.ceil(length / .28);
+  let weight = 0;
+  for (let i = 0; i < samples; i++) {
+    const t = (i + .5) / samples;
+    weight += iceTravelWeight(icePlateAt(from.x + dx * t, from.z + dz * t));
+  }
+  return samples ? length * weight / samples : 0;
+}
+
+function icePursuitGrid(grid) {
+  const { halfX, halfZ } = sim.site;
+  const cols = Math.ceil(2 * halfX / 1.5) + 1, rows = Math.ceil(2 * halfZ / 1.5) + 1;
+  const dx = 2 * halfX / (cols - 1), dz = 2 * halfZ / (rows - 1);
+  const nodes = [], edges = [], directions = [[1, 0], [-1, 1], [0, 1], [1, 1]];
+  for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
+    nodes.push({ x: col * dx - halfX, z: row * dz - halfZ, id: nodes.length, links: [] });
+  }
+  // Cache the geometry, not its changing costs. Sample the interior of each
+  // edge, not just its endpoints: a diagonal can cut across a plate tip.
+  for (let row = 0; row < rows; row++) for (let col = 0; col < cols; col++) {
+    const a = nodes[row * cols + col];
+    for (const [dc, dr] of directions) {
+      if (col + dc < 0 || col + dc >= cols || row + dr >= rows) continue;
+      const b = nodes[(row + dr) * cols + col + dc];
+      const length = Math.hypot(b.x - a.x, b.z - a.z), plates = [];
+      const samples = Math.ceil(length / .28);
+      for (let i = 0; i < samples; i++) {
+        const t = (i + .5) / samples;
+        plates.push(icePlateAt(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t));
+      }
+      const edge = { a: a.id, b: b.id, length, plates, cost: 0 };
+      edges.push(edge);
+      a.links.push(edge);
+      b.links.push(edge);
+    }
+  }
+  Object.assign(grid, { nodes, edges, cols, rows, dx, dz, halfX, halfZ });
+}
+
+function iceNearbyNodes(grid, point, visit) {
+  const { cols, rows, halfX, halfZ, dx, dz, nodes } = grid;
+  const col = Math.max(0, Math.min(cols - 1, Math.round((point.x + halfX) / dx)));
+  const row = Math.max(0, Math.min(rows - 1, Math.round((point.z + halfZ) / dz)));
+  for (let r = Math.max(0, row - 1); r <= Math.min(rows - 1, row + 1); r++) {
+    for (let c = Math.max(0, col - 1); c <= Math.min(cols - 1, col + 1); c++) visit(nodes[r * cols + c]);
+  }
+}
+
+function icePursuitFlow(grid, x, z, weight) {
+  const goal = { x, z }, { nodes } = grid;
+  const costs = new Float64Array(nodes.length).fill(Infinity);
+  const next = new Int32Array(nodes.length).fill(-1), queue = [];
+  const enqueue = (id, cost) => {
+    let i = queue.length;
+    queue.push(null);
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (queue[parent].cost <= cost) break;
+      queue[i] = queue[parent];
+      i = parent;
+    }
+    queue[i] = { id, cost };
+  };
+  // Start reverse Dijkstra at the exact goal, with connections from several
+  // directions. When the rig is in water, approaching its nearest shore can win.
+  iceNearbyNodes(grid, goal, node => enqueue(node.id, costs[node.id] = iceTravelCost(node, goal)));
+  while (queue.length) {
+    const { id, cost } = queue[0], tail = queue.pop();
+    if (queue.length) {
+      let i = 0;
+      while (2 * i + 1 < queue.length) {
+        let child = 2 * i + 1;
+        if (child + 1 < queue.length && queue[child + 1].cost < queue[child].cost) child++;
+        if (queue[child].cost >= tail.cost) break;
+        queue[i] = queue[child];
+        i = child;
+      }
+      queue[i] = tail;
+    }
+    if (cost !== costs[id]) continue;
+    for (const edge of nodes[id].links) {
+      const from = edge.a === id ? edge.b : edge.a, total = cost + edge.cost;
+      if (total >= costs[from]) continue;
+      costs[from] = total;
+      next[from] = id;
+      enqueue(from, total);
+    }
+  }
+  return { goal, weight, costs, next };
+}
+
+function iceRouteWaypoint(grid, flow, from, target, reached) {
+  const { nodes } = grid, { costs, next } = flow;
+  let waypoint, best = Infinity;
+  const consider = node => {
+    const total = iceTravelCost(from, node) + costs[node.id];
+    if (total < best) { best = total; waypoint = node; }
+  };
+  // Continue down the field after reaching a waypoint. Reattach from the
+  // actual position on invalidation, including from inside open water.
+  if (reached !== undefined) {
+    if (next[reached] < 0) return null;
+    consider(nodes[next[reached]]);
+  } else {
+    iceNearbyNodes(grid, from, node => {
+      if (combatDist2(from.x, from.z, node.x, node.z) > .025 ** 2) consider(node);
+      else if (next[node.id] >= 0) consider(nodes[next[node.id]]);
+    });
+  }
+  const targetDistance2 = combatDist2(from.x, from.z, target.x, target.z);
+  if (!waypoint || (targetDistance2 <= 12 ** 2 && iceTravelCost(from, target) <= best + .04)) return null;
+  // Skip grid turns only when the actual diagonal costs no more than the path.
+  let farther = next[waypoint.id];
+  for (let i = 0; i < 3 && farther >= 0; i++, farther = next[farther]) {
+    const node = nodes[farther];
+    if (iceTravelCost(from, node) + costs[farther] > best + .04) break;
+    waypoint = node;
+  }
+  return waypoint;
+}
+
+function icePursuit(e, target, dt) {
+  const { ice, site } = sim;
+  if (!ice || dt <= 0 || Math.abs(e.x) > site.halfX + 3 || Math.abs(e.z) > site.halfZ + 3 ||
+      iceOutsideShelf(target.x, target.z, ice)) return Infinity;
+  if (iceOutsideShelf(e.x, e.z, ice)) {
+    // Enter the shelf before following its flow field. An inset endpoint
+    // crosses the shore instead of letting swimmers follow it from outside.
+    return combatSteerTo(e, combatClamp(e.x, ice.halfX - .05), combatClamp(e.z, ice.halfZ - .05), dt);
+  }
+  let grid = icePursuitGrids.get(ice);
+  if (!grid) icePursuitGrids.set(ice, grid = {});
+  if (grid.revision !== ice.revision) {
+    grid.revision = ice.revision;
+    grid.flow = null;
+    grid.weighted = ice.plates.some(plate => iceTravelWeight(plate) !== 1);
+    if (grid.weighted) {
+      if (!grid.nodes) icePursuitGrid(grid);
+      for (const edge of grid.edges) {
+        let sum = 0;
+        for (const plate of edge.plates) sum += iceTravelWeight(plate);
+        edge.cost = sum * edge.length / edge.plates.length;
+      }
+    }
+  }
+  if (!grid.weighted) return Infinity;
+  // Share the field until the rig moves about a grid step, changes surface
+  // class, or the terrain revision changes.
+  if (grid.targetX !== target.x || grid.targetZ !== target.z || !grid.flow) {
+    const weight = iceTravelWeight(icePlateAt(target.x, target.z));
+    const flow = grid.flow;
+    if (!flow || weight !== flow.weight || combatDist2(flow.goal.x, flow.goal.z, target.x, target.z) >= 1.5 ** 2)
+      grid.flow = icePursuitFlow(grid, target.x, target.z, weight);
+    grid.targetX = target.x;
+    grid.targetZ = target.z;
+  }
+  const { flow } = grid;
+  let leg = e.iceLeg;
+  const sameFlow = leg?.flow === flow;
+  const waypoint = sameFlow ? leg.waypoint : null;
+  const reached = waypoint && combatDist2(e.x, e.z, waypoint.x, waypoint.z) <= .025 ** 2;
+  // Commit to each leg instead of switching directions at the shore. Reattach
+  // after external displacement, and recheck a direct path if the rig moves.
+  const end = sameFlow && (waypoint ?? leg.target);
+  const displaced = end && combatEscortClearance(leg, e, end.x, end.z) > .45 ** 2;
+  if (!sameFlow || reached || displaced || (!waypoint &&
+      combatDist2(leg.target.x, leg.target.z, target.x, target.z) > .35 ** 2)) {
+    leg = e.iceLeg = { flow, waypoint: iceRouteWaypoint(grid, flow, e, target, reached ? waypoint.id : undefined),
+      x: e.x, z: e.z, target: { x: target.x, z: target.z } };
+  }
+  return leg.waypoint ? combatSteerTo(e, leg.waypoint.x, leg.waypoint.z, dt) : Infinity;
+}
+
 function combatLocalPursuit(e, p, distance, dt, bodyVisible) {
   const exterior = Math.abs(e.x) > sim.site.halfX || Math.abs(e.z) > sim.site.halfZ;
   if (e.kind === 'shepherd' && combat.deployment.remaining > 0 && distance > .01) {
@@ -9337,14 +10296,18 @@ function combatMoveEnemies(dt, wave, view) {
     if (e.hp <= 0) continue;
     const distance = Math.hypot(p.x - e.x, p.z - e.z);
     const eliteHold = combatStepElite(e, distance, dt);
-    const bossHold = e.bossId && (distance < 4.5 && onCamera(e) ||
+    const submergedBoss = e.bossId && sim.ice && !e.burrowed && iceInWater(e);
+    // Proximity can hold a boss on solid ice, but must not stop its escape
+    // from water. An active attack still owns the boss's movement.
+    const bossHold = e.bossId && (!submergedBoss && distance < 4.5 && onCamera(e) ||
       sim.strikes.some(s => s.owner === e && !s.source && !s.ambient)) && hasSightline(e);
     const auxSpeed = e.bossAux ? combatBossAuxStep(e, distance) : null;
     if (e.hp <= 0) continue;
     e.timer -= dt;
     e.chargeCD -= dt;
     if (e.bending && (distance < 8 || combatDist2(e.x, e.z, e.bendX, e.bendZ) < 1)) e.bending = false;
-    const pursuing = e.phase === 'pursue' && distance > .01;
+    const swimmingPursuit = submergedBoss && e.phase === 'pursue' && !e.bending;
+    const pursuing = e.phase === 'pursue' && (distance > .01 || swimmingPursuit && distance > 0);
     const decoy = pursuing && hasDecoys && !e.bossId && !e.bossAux ? combatDecoyAt(e) : undefined;
     const target = decoy ?? (e.bossAux === 'repair' ? e.bossOwner : p);
     if (pursuing) {
@@ -9405,19 +10368,39 @@ function combatMoveEnemies(dt, wave, view) {
     if (entrenched || emerging || eliteHold) speed = 0;
     if (e.snaredUntil > sim.time) speed = 0;
     if (e.chill > 0 || e.cooledUntil > sim.time) speed *= 0.54;
-    const approach = canyon && pursuing && speed ? canyonPursuit(e, target, dt) : Infinity;
-    if (approach < Infinity) speed = Math.min(speed, approach);
-    else if (speed && !decoy && !e.bending && !e.bossId && !e.bossAux &&
-        (e.kind === 'shepherd' || e.kind === 'broodmother' || e.kind === 'splitter' || e.kind === 'mite')) {
-      speed = Math.min(speed, combatLocalPursuit(e, p, distance, dt, bodyVisible));
-    }
-    let vx = speed ? Math.sin(e.angle) * speed : 0, vz = speed ? Math.cos(e.angle) * speed : 0;
     const locked = combatPositionLocked(e);
+    const swim = sim.ice && !locked && !e.burrowed && e.kind !== 'artillery' && iceInWater(e)
+      ? (e.bossId ? .35 : .85) : 1;
+    let approach = canyon && pursuing && speed ? canyonPursuit(e, target, dt) : Infinity;
+    if (approach === Infinity && speed && !decoy && !e.bending && !e.bossId && !e.bossAux &&
+        (e.kind === 'shepherd' || e.kind === 'broodmother' || e.kind === 'splitter' || e.kind === 'mite')) {
+      approach = combatLocalPursuit(e, p, distance, dt, bodyVisible);
+    }
+    let iceWaypoint = false;
+    if (approach === Infinity && sim.site === combatSites.ice && speed && pursuing && e.phase === 'pursue' &&
+        !decoy && !e.bending && !e.bossAux && !locked) {
+      approach = icePursuit(e, p, dt * swim);
+      iceWaypoint = approach < Infinity;
+    }
+    // If the rig is also in water, a direct pursuit can end at its position
+    // without swimming back and forth across it.
+    if (approach === Infinity && swimmingPursuit && dt > 0) approach = distance / (dt * swim);
+    if (approach < Infinity) speed = Math.min(speed, approach);
+    let vx = speed ? Math.sin(e.angle) * speed : 0, vz = speed ? Math.cos(e.angle) * speed : 0;
     const separation = entrenched || emerging || locked ? 0 : e.phase === 'charge' ? .15 : 1;
-    // Keep a queue moving even when the front rank is rounding a tight turn.
-    const limit = canyon && pursuing && speed ? Math.min(3, speed * .45) : 3;
-    vx += combatClamp(e.sx, limit) * separation;
-    vz += combatClamp(e.sz, limit) * separation;
+    if (iceWaypoint) {
+      // As waypoint steering slows for arrival, reduce separation with it.
+      // A crowd can spread out, but can't balance against the approach.
+      const repel = Math.hypot(e.sx, e.sz);
+      const scale = repel > 0 ? Math.min(1, 3 / repel, speed * .45 / repel) : 1;
+      vx += e.sx * separation * scale;
+      vz += e.sz * separation * scale;
+    } else {
+      // Keep the Narrows queue moving when the front rank rounds a tight turn.
+      const limit = canyon && pursuing && speed ? Math.min(3, speed * .45) : 3;
+      vx += combatClamp(e.sx, limit) * separation;
+      vz += combatClamp(e.sz, limit) * separation;
+    }
     for (const zone of sim.zones) {
       if (zone.kind === 'fire') continue;
       const dx = zone.x - e.x, dz = zone.z - e.z, d2 = dx * dx + dz * dz;
@@ -9429,7 +10412,7 @@ function combatMoveEnemies(dt, wave, view) {
       vx = vx * scale + dx * pull; vz = vz * scale + dz * pull;
     }
     const { x, z } = e;
-    const hitRock = !locked && canyonMove(e, combatFieldX(x + vx * dt), combatFieldZ(z + vz * dt),
+    const hitRock = !locked && canyonMove(e, combatFieldX(x + vx * dt * swim), combatFieldZ(z + vz * dt * swim),
       canyonRadius(e), e.phase !== 'charge');
     if (hitRock && e.phase === 'charge') {
       e.phase = 'rest';
@@ -10070,6 +11053,7 @@ function combatCheckClear() {
   sim.zones.length = sim.strikes.length = sim.mines.length = 0;
   experiments.wires.length = experiments.decoys.length = 0;
   experiments.dashStart = sim.lock = null;
+  if (sim.ice && combat.dash > 0) iceLimitDashCarry(sim.p);
   combat.dash = shake = 0;
   ledger.clear = combatClearPause;
   if (trialRun.centered) trialAward('stand');
@@ -10097,8 +11081,17 @@ function stepCombat(dt) {
   const ledger = combat.deployment;
   if (combat.wave === 0 && ledger.elapsed === 0) trialAward('endurance', 1);
   ledger.elapsed += dt;
+  if (sim.ice) {
+    iceCollapse(ledger.clear > 0);
+    sim.ice.crossings = [];
+  }
   if (ledger.clear > 0) {
     combatStepClear(dt);
+    if (sim.ice) {
+      iceResolveCrossings();
+      sim.ice.crossings = null;
+      sim.p.iceWaterHitAt = null;
+    }
     return;
   }
   const { id, elapsed, start, end } = combatWaveEvent();
@@ -10155,6 +11148,10 @@ function stepCombat(dt) {
     combatStepOrdnance(dt);
     trialTrackPosition(sim.p);
   }
+  if (sim.ice) {
+    iceResolveCrossings();
+    iceWaterDamage();
+  }
   if (activeProtocol === 'thermal') combatSpreadMark();
   combatDeaths();
   combatBreed();
@@ -10166,6 +11163,10 @@ function stepCombat(dt) {
       && combatDist2(p.x, p.z, e.x, e.z) < (e.bossId ? 1.22 : e.charger ? .99 : e.kind === 'mite' ? .57 : .81) ** 2
       && canyonHit(p.x, p.z, e.x, e.z) === 1);
     if (impact) combatImpact(p);
+  }
+  if (sim.ice) {
+    iceResolveCrossings(); // Death reactions and contact defense can also shove a boss.
+    sim.ice.crossings = null;
   }
   if (p.hp <= 0) {
     combat.done = true;
@@ -10986,7 +11987,7 @@ function paintGarageInspect() {
   readout('garage-preview-label', `Preview · ${name} / ${garageRanks[rank]}`);
   readout('garage-item-condition', trial
     ? `${trial.name}: ${garageGoal(trial, rank)}. ${garageProgress(trial)}.`
-    : `Earn all five Golds at ${combatSites[site].name}. ${garageGoldCount(site)} / 5 Golds earned.`);
+    : `Earn Gold in every trial at ${combatSites[site].name}. ${garageGoldCount(site)} / ${garageFieldTrials(site).length} Golds earned.`);
   readout('garage-item-equipped', `Installed ${garageSlots[slot].toLowerCase()}: ${active
     ? `${active.name} (${garageRanks[active.rank]})` : 'Stock'}`);
   $('garage-equip').disabled = !unlocked || equipped;
@@ -11057,22 +12058,14 @@ function paintGarageTrials() {
     button.setAttribute('aria-pressed', String(button.dataset.site === garageSite));
   }
   const entries = garageFieldTrials(garageSite);
+  $('garage-trial-cue').hidden = !entries.length;
+  const board = $('garage-dispatches');
+  board.scrollTop = 0;
+  if (!entries.length) {
+    board.replaceChildren(fieldText('p', 'No Field Trials or mastery finish are available at this field.', 'protocol-note'));
+    return;
+  }
   const reward = trialItems().find(item => item.site === garageSite && item.rank === 4);
-  const mastery = fieldText('section', '', 'garage-mastery');
-  const copy = document.createElement('div');
-  copy.append(fieldText('h4', `${reward.name} · Mastery finish`),
-    fieldText('p', 'Earn Gold in all five trials at this field. '));
-  copy.lastElementChild.append(fieldText('strong', `${garageGoldCount(garageSite)} / 5 Golds`));
-  const preview = garageControl('Preview finish');
-  preview.addEventListener('click', () => {
-    garageSlot = 'finish';
-    garageItem = reward;
-    showGarageTab('fitting');
-    paintGarageRack();
-    scrollToGarageItem();
-    $('garage-item-name').focus({ preventScroll: true });
-  });
-  mastery.append(copy, preview);
   const dispatches = entries.map(trial => {
     const rank = trialRank(trial.id);
     const dispatch = fieldText('article', '', 'garage-dispatch');
@@ -11091,8 +12084,25 @@ function paintGarageTrials() {
     dispatch.append(overview, goals);
     return dispatch;
   });
-  $('garage-dispatches').replaceChildren(mastery, ...dispatches);
-  $('garage-dispatches').scrollTop = 0;
+  if (reward) {
+    const mastery = fieldText('section', '', 'garage-mastery');
+    const copy = document.createElement('div');
+    copy.append(fieldText('h4', `${reward.name} · Mastery finish`),
+      fieldText('p', 'Earn Gold in every trial at this field. '));
+    copy.lastElementChild.append(fieldText('strong', `${garageGoldCount(garageSite)} / ${entries.length} Golds`));
+    const preview = garageControl('Preview finish');
+    preview.addEventListener('click', () => {
+      garageSlot = 'finish';
+      garageItem = reward;
+      showGarageTab('fitting');
+      paintGarageRack();
+      scrollToGarageItem();
+      $('garage-item-name').focus({ preventScroll: true });
+    });
+    mastery.append(copy, preview);
+    dispatches.unshift(mastery);
+  }
+  board.replaceChildren(...dispatches);
 }
 
 function showGarageTab(key) {
@@ -11229,6 +12239,8 @@ function paintPausedTrials() {
     stops = trialZones.survey;
     visited = trialRun.visited;
     copy = `Canyon Surveyor: ${visited.size} / ${stops.length} teal circles visited. Map: north is up. Chokepoint: ${garageProgress(trialCatalog.find(trial => trial.id === 'choke'))} in the dashed CUT zones.`;
+  } else if (site === combatSites.ice) {
+    copy = 'No Field Trials at this field. Follow packed ice for a route that won’t break.';
   } else {
     const where = Math.hypot(sim.p.x, sim.p.z) <= trialZones.center ? 'inside' : 'outside';
     copy = `Stand Your Ground: ${where} the HOLD circle. Stay inside for a full wave. Flawless boss streak this deployment: ${trialRun.streak}.`;
@@ -11239,8 +12251,15 @@ function paintPausedTrials() {
 
 function paintDebriefTrials() {
   const site = Object.keys(combatSites).find(key => sim.site === combatSites[key]);
+  const entries = garageFieldTrials(site);
+  const list = $('over-trial-list');
+  if (!entries.length) {
+    readout('over-trial-status', 'No Field Trials at this field.');
+    list.replaceChildren();
+    return;
+  }
   const earned = garageGoldCount(site);
-  const rows = garageFieldTrials(site).flatMap(trial => {
+  const rows = entries.flatMap(trial => {
     const count = trialRun.earned.get(trial.id) ?? 0;
     const rank = trial.goals.findLastIndex((_, i) => trialRun.unlocked.has(`${trial.id}-${i + 1}`)) + 1;
     if (!count && !rank) return [];
@@ -11251,12 +12270,12 @@ function paintDebriefTrials() {
       fieldText('span', detail));
     return [row];
   });
-  const mastery = trialRun.unlocked.has(`${site}-master`)
-    ? `${trialItemById.get(`${site}-master`).name} mastery finish unlocked. `
-    : '';
-  readout('over-trial-status', `${mastery}${rows.length ? '' : 'No new trial progress. '}${earned} / 5 Golds at this field. ${FIXED_SEED
+  const masteryId = `${site}-master`;
+  const reward = trialItemById.get(masteryId);
+  const mastery = reward && trialRun.unlocked.has(masteryId) ? `${reward.name} mastery finish unlocked. ` : '';
+  readout('over-trial-status', `${mastery}${rows.length ? '' : 'No new trial progress. '}${earned} / ${entries.length} Golds at this field. ${FIXED_SEED
     ? 'Sandbox only.' : 'Review conditions in Garage [G].'}`);
-  $('over-trial-list').replaceChildren(...rows);
+  list.replaceChildren(...rows);
 }
 
 function bindBench() {
@@ -11729,6 +12748,7 @@ function build() {
       range: 'Compact test bay · fixed view',
       flats: 'Open salt yard · scrolling view · directional speed pads',
       narrows: 'Winding corridors between ridges. Rock blocks movement and direct fire. Mortars, orbitals, and artillery cross rock. No pads or buffs.',
+      ice: 'Scrolling ice shelf · slippery packed routes · breakable ice plates',
     };
     readout('site-detail', detail[labSitePicker.value]);
   };
@@ -12068,6 +13088,9 @@ function paintHud() {
   readout('hud-chains', formatScore(sim.chains));
   readout('hud-dash', ready ? 'Ready' : `${(Math.ceil(sim.p.dashCD * 10) / 10).toFixed(1)}s`);
   $('hud-dash').dataset.ready = ready;
+  const onIceShelf = sim.site === combatSites.ice;
+  const inWater = onIceShelf && sim.ice && typeof iceInWater === 'function' && iceInWater(sim.p);
+  readout('hud-dash-note', inWater ? 'In water' : onIceShelf ? 'P · Pause' : 'P · Trials');
   paintThreats();
 }
 

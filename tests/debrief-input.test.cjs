@@ -43,6 +43,9 @@ test('debrief input and Field preference in Chromium', {
         frame,
         lose() { sim.p.hp = 0; frame(); },
         siteName() { return sim.site.name; },
+        sceneStatus() {
+          return { scrolling: rangeArt.scrolling, drawCalls: renderer.info.render.calls };
+        },
       };
     </script>`));
     copyFileSync(join(root, '..', 'three.min.js'), join(run, 'three.min.js'));
@@ -209,6 +212,63 @@ test('debrief input and Field preference in Chromium', {
       await deployField('Test Range 07');
       await page.reload();
       await assertField('range', range);
+    }, '');
+
+    await check('The Ice Shelf renders, pauses, retries, and persists as the fourth Field', async ({
+      page, press, tick, playing, lose, retry,
+    }) => {
+      const sceneErrors = [];
+      page.on('console', message => {
+        if (message.type() === 'error') sceneErrors.push(message.text());
+      });
+      const picker = page.getByLabel('Field', { exact: true });
+      const assertIceScene = async () => {
+        await playing('The Ice Shelf must be in play');
+        assert.equal(await page.evaluate(() => window.debriefTest.siteName()), 'The Ice Shelf');
+        const { scrolling, drawCalls } = await page.evaluate(() => window.debriefTest.sceneStatus());
+        assert.equal(scrolling, true, 'The Ice Shelf uses the scrolling view');
+        assert.ok(drawCalls > 0, 'The renderer submits draw calls on The Ice Shelf');
+      };
+      const deployIce = async () => {
+        await page.locator('#deploy').click();
+        await tick();
+        await assertIceScene();
+      };
+
+      assert.deepEqual(await picker.locator('option').evaluateAll(options =>
+        options.map(option => [option.value, option.textContent.trim()])), [
+        ['range', 'Test Range 07'],
+        ['flats', 'Relay Flats'],
+        ['narrows', 'The Narrows'],
+        ['ice', 'The Ice Shelf'],
+      ], 'The existing Fields stay in order and The Ice Shelf follows The Narrows');
+
+      await picker.selectOption('narrows');
+      await picker.focus();
+      await press('ArrowDown');
+      assert.equal(await picker.inputValue(), 'ice', 'ArrowDown selects The Ice Shelf from The Narrows');
+      assert.ok(await page.locator('#title.show').isVisible(), 'Selecting a Field does not deploy');
+      await deployIce();
+      assert.equal(await page.evaluate(() => localStorage.getItem('omarchy-game:excessive-measures:field')),
+        JSON.stringify('ice'), 'Normal deployment stores the Ice Shelf ID');
+
+      await press('p');
+      assert.ok(await page.locator('#paused.show').isVisible(), 'P pauses the field');
+      assert.equal(await page.locator('#paused-site').textContent(), 'The Ice Shelf');
+      await press('p');
+      assert.equal(await page.locator('#paused.show').isVisible(), false, 'P resumes the field');
+      // The first fixed step after resuming drains the queued pause input without running combat.
+      await tick();
+      await lose();
+      assert.equal(await page.locator('#over-site').textContent(), 'The Ice Shelf');
+      await retry.click();
+      await tick();
+      await assertIceScene();
+
+      await page.reload();
+      assert.equal(await picker.inputValue(), 'ice', 'Reload restores The Ice Shelf');
+      await deployIce();
+      assert.deepEqual(sceneErrors, [], 'The Ice Shelf should not log browser errors');
     }, '');
 
     await check('compact Help remains open and scrolls with the keyboard', async ({ page, press }) => {

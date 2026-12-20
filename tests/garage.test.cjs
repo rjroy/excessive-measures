@@ -348,6 +348,35 @@ test('Garage preview, input, and career finishes in Chromium', {
       assert.notDeepEqual(locked.slice(2), tracking.slice(2), 'Lock differs from the tracking ring');
       assert.notDeepEqual(locked.slice(2), [0, 0], 'Lock has a ring phase signal independent of the arrow clip');
     });
+
+    await t.test('compact Field Trials hides the scroll cue on Ice and restores it on The Narrows', async () => {
+      await page.setViewportSize({ width: 390, height: 700 });
+      await page.reload();
+      await page.getByLabel('Field', { exact: true }).selectOption('ice');
+      await openGarage();
+      await garage.getByRole('tab', { name: 'Field Trials' }).click();
+
+      const panel = garage.getByRole('tabpanel', { name: 'Field Trials' });
+      assert.ok(await panel.isVisible(), 'The Field Trials panel must remain visible');
+      const cue = panel.getByText('Scroll for all five trials', { exact: true });
+      const board = panel.getByRole('region', { name: 'Trial requirements' });
+      const trials = board.getByRole('article');
+      const ice = panel.getByRole('button', { name: 'The Ice Shelf', exact: true });
+      assert.equal(await ice.getAttribute('aria-pressed'), 'true', 'Garage opens to the selected field');
+      assert.equal(await trials.count(), 0, 'The Ice Shelf has no trials');
+      assert.equal(await cue.isVisible(), false, 'The Ice Shelf must not suggest scrolling for trials');
+
+      const narrows = panel.getByRole('button', { name: 'The Narrows', exact: true });
+      await narrows.click();
+      assert.equal(await narrows.getAttribute('aria-pressed'), 'true', 'The field can still be changed in Garage');
+      assert.ok(await cue.isVisible(), 'Switching to The Narrows restores the compact scroll cue');
+      assert.equal(await trials.count(), 5, 'The Narrows still shows all five trials');
+      assert.equal(await board.getByRole('heading', { name: 'Canyon Surveyor' }).count(), 1);
+
+      await garage.getByRole('tab', { name: 'Fitting Bay' }).click();
+      await assertGarageOpen();
+      await closeGarage();
+    });
     assert.deepEqual(errors, []);
   } finally {
     try {
