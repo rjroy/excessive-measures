@@ -3577,16 +3577,22 @@ const RANGE_TRIAL_COLORS = {
   choke: ['#b98461', '#412b38', '#efbe91'],
   evade: ['#8c7867', '#433345', '#dfbd99'],
   survey: ['#9b7562', '#3d3746', '#f7c79a'],
+  gap: ['#ec7854', '#302943', '#ffe5ba'],
+  borrowed: ['#597fa5', '#18263e', '#d4efff'],
+  skipping: ['#237c91', '#183953', '#a2ffee'],
+  drift: ['#6976be', '#2b2857', '#e1e3ff'],
+  weight: ['#546b86', '#233449', '#cae5f2'],
   'range-master': ['#f7fdff', '#527295', '#69baff'],
   'flats-master': ['#f8bf24', '#373322', '#fff38c'],
   'narrows-master': ['#212127', '#48353a', '#ff8a39'],
+  'ice-master': ['#16294e', '#111b36', '#67d8de'],
 };
 const RANGE_TRIAL_SLOTS = {
-  finish: ['precision', 'drums', 'range-master', 'flats-master', 'narrows-master'],
-  armor: ['stand', 'shield', 'crash'],
-  equipment: ['endurance', 'circuit', 'indirect', 'survey'],
-  dash: ['minimal', 'pads', 'evade'],
-  destruction: ['chain', 'cold', 'choke'],
+  finish: ['precision', 'drums', 'weight', 'range-master', 'flats-master', 'narrows-master', 'ice-master'],
+  armor: ['stand', 'shield', 'crash', 'borrowed'],
+  equipment: ['endurance', 'circuit', 'indirect', 'survey', 'gap'],
+  dash: ['minimal', 'pads', 'evade', 'skipping'],
+  destruction: ['chain', 'cold', 'choke', 'drift'],
 };
 const RANGE_TRIAL_SIDES = [-1, 1];
 
@@ -3599,22 +3605,84 @@ function rangeTrialItem(id, slot) {
   return { id, family, rank: match ? Number(match[2]) : 3 };
 }
 
-function rangeTrialMaterials() { return { coatings: new Map(), support: rangeSolid('#263747', .34, .52) }; }
+function rangeTrialMaterials() {
+  return { coatings: new Map(), support: rangeSolid('#263747', .34, .52), auroraTime: { value: 0 } };
+}
 
-function rangeTrialCoating({ coatings }, { id, family, rank }) {
+// Use plate-space pigment so the aurora stays on the metal while the rig turns.
+function rangeTrialAurora(material, time, strength) {
+  const glow = {
+    emerald: { value: new THREE.Color('#41f9a1') },
+    turquoise: { value: new THREE.Color('#4edde9') },
+    violet: { value: new THREE.Color('#b285ff') },
+  };
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, glow, { auroraTime: time, auroraStrength: { value: strength } });
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vAuroraPlate;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvAuroraPlate = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>
+        varying vec3 vAuroraPlate;
+        uniform vec3 emerald, turquoise, violet;
+        uniform float auroraTime, auroraStrength;
+        float auroraRibbon(float height, float center, float width) {
+          return 1. - smoothstep(width * .16, width, abs(height - center));
+        }`)
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+        float ax = vAuroraPlate.x, az = vAuroraPlate.z;
+        // The diagonal carries the bands across both the top and the front of each plate.
+        float across = vAuroraPlate.y + az * .75;
+        float t = auroraTime * .36;
+        float sway = .22 * sin(ax * 3.3 + t) + .12 * sin(ax * 6.0 - t * .74);
+        float fold = .70 + .30 * cos(ax * 8.2 + az * 4.0 - t * 1.6);
+        float curtain = fract(across * .70 + sway + .47);
+        float e = auroraRibbon(curtain, .25, .15);
+        float q = auroraRibbon(curtain, .46 + .027 * sin(ax * 5. + t), .11);
+        float v = auroraRibbon(curtain, .68, .14);
+        vec3 ribbons = (emerald * e + turquoise * q + violet * v) * fold;
+        diffuseColor.rgb += ribbons * .34 * auroraStrength;
+        totalEmissiveRadiance += ribbons * .16 * auroraStrength;`);
+  };
+  return material;
+}
+
+function rangeTrialCoating({ coatings, auroraTime }, { id, family, rank }) {
   if (!coatings.has(id)) {
     const [body, frame, light] = RANGE_TRIAL_COLORS[family];
     const primary = new THREE.Color(body);
     if (family === 'precision') primary.lerp(new THREE.Color('#edfaff'), (rank - 1) * .36);
+    if (family === 'weight') primary.lerp(new THREE.Color('#b0d9ed'), (rank - 1) * .33);
     const dark = new THREE.Color(frame), pigment = new THREE.Color(light);
-    coatings.set(id, {
+    const coat = {
       body: rangeSolid(primary, family === 'precision' ? .38 + rank * .075 : .30, [.52, .36, .25][rank - 1]),
       frame: rangeSolid(dark, .32, .60),
-      edge: rangeSolid(primary.clone().lerp(pigment, rank === 3 ? .52 : .24), .30, .37),
+      edge: rangeSolid(primary.clone().lerp(pigment, family === 'ice-master' ? .08 : rank === 3 ? .52 : .24), .30, .37),
       light: rangeEmber(pigment, rank === 3 ? .83 : .42),
-    });
+    };
+    if (family === 'ice-master') {
+      rangeTrialAurora(coat.body, auroraTime, 1);
+      rangeTrialAurora(coat.edge, auroraTime, .84);
+      rangeTrialAurora(coat.frame, auroraTime, .48);
+    }
+    coatings.set(id, coat);
   }
   return coatings.get(id);
+}
+
+function rangeTrialPennant(parent, material, length, drop, swallowtail) {
+  const outline = new THREE.Shape();
+  outline.moveTo(0, 0);
+  outline.lineTo(length, -drop * .12);
+  if (swallowtail) {
+    outline.lineTo(length * .76, -drop * .41);
+    outline.lineTo(length * .94, -drop * .84);
+  }
+  outline.lineTo(0, -drop);
+  outline.closePath();
+  const flag = new THREE.Mesh(new THREE.ExtrudeGeometry(outline, { depth: .026, bevelEnabled: false }), material);
+  flag.rotation.x = .34;
+  parent.add(flag);
 }
 
 function rangeTrialModel(rig, library, item) {
@@ -3650,6 +3718,31 @@ function rangeTrialModel(rig, library, item) {
         const scan = section(rig.core, [0, 2.646, .08], (g, t) => { g.position.z = .08 + Math.sin(t * 3.1) * .10; });
         part(scan, light, [.37, .016, .036], [0, 0, 0]);
       }
+      break;
+    }
+    case 'weight': {
+      const p = section(rig.core);
+      // Compressed ice shelves: one broad crest, then two or three raised terraces.
+      for (const s of RANGE_TRIAL_SIDES) {
+        part(p, frame, [.63, .10, .61], [s * .75, 2.19, -.045], 'bevel', [0, 0, s * .10]);
+        for (let i = 0; i < rank; i++) {
+          const x = .67 + i * .14, y = 2.26 - i * .018, z = i * -.047;
+          const front = [s * (x - .13), y - .04, z + .25];
+          const crown = [s * (x + .035), y + .055, z + .06];
+          const back = [s * (x + .085), y - .015, z - .30];
+          part(p, i % 2 ? edge : body, [.18, .139, .52], [s * x, y, z],
+            'gem', [.10, s * .33, s * .34]);
+          rod(p, gold && i === 0 ? light : edge, front, crown, .063);
+          rod(p, edge, crown, back, .071);
+        }
+      }
+      if (silver) {
+        const center = [0, 2.003, .561];
+        for (const s of RANGE_TRIAL_SIDES)
+          rod(p, gold ? light : edge, [s * .48, 2.071, .481], center, .063);
+      }
+      if (gold) for (const s of RANGE_TRIAL_SIDES)
+        rod(p, edge, [s * .34, 1.98, .554], [0, 1.926, .568], .050);
       break;
     }
     case 'drums': {
@@ -3800,6 +3893,36 @@ function rangeTrialModel(rig, library, item) {
       }
       break;
     }
+    case 'borrowed': {
+      const p = section(rig.core);
+      for (const [i, s] of RANGE_TRIAL_SIDES.entries()) {
+        const shoulder = 1.96 + i * .04;
+        part(p, frame, [.32, .40, .46], [s * .92, shoulder - .09, -.055],
+          'bevel', [0, 0, s * .17]);
+        // The two slabs leave a staggered, dark fault between their facets.
+        part(p, body, [.27, .29, .49], [s * 1.01, shoulder, -.015],
+          'gem', [-.14, s * .30, s * .38]);
+        part(p, edge, [.25, .16, .39], [s * 1.057, shoulder - .155, .01],
+          'bevel', [.12, s * .20, s * -.34]);
+        if (silver) {
+          part(p, body, [.22, .31, .41], [s * .98, shoulder - .04, -.25],
+            'gem', [.25, s * -.29, s * -.42]);
+          rod(p, gold ? light : edge, [s * 1.06, shoulder + .09, .13],
+            [s * 1.156, shoulder - .037, -.06], .045);
+          const shin = section(rig.legs[i]);
+          part(shin, frame, [.31, .37, .21], [s * .075, -.34, .34], 'bevel', [.09, 0, s * .15]);
+          part(shin, edge, [.25, .31, .16], [s * .11, -.31, .43], 'gem', [.15, s * .2, s * -.32]);
+          if (gold) rod(shin, light, [s * .025, -.26, .507], [s * .185, -.36, .506], .052);
+        }
+        if (gold) {
+          part(p, edge, [.25, .19, .44], [s * 1.10, shoulder + .077, -.15],
+            'gem', [-.30, s * .52, s * .48]);
+          part(p, light, [.11, .11, .29], [s * 1.175, shoulder + .018, -.19],
+            'gem', [-.08, s * .48, s * .30]);
+        }
+      }
+      break;
+    }
     case 'endurance': {
       const p = section(rig.core);
       part(p, steel, [.64, .67, .31], [0, 1.64, -.83]);
@@ -3879,6 +4002,36 @@ function rangeTrialModel(rig, library, item) {
       }
       break;
     }
+    case 'gap': {
+      const p = section(rig.core);
+      part(p, steel, [.92, .16, .30], [0, 2.03, -.88]);
+      // One signal flag; two staggered flags; then a tall notched command pennant.
+      const mounts = gold ? [[-.51, 2.91, -.92, -.48], [.51, 2.83, -.90, .47], [.08, 3.15, -1.02, .59]]
+        : silver ? [[-.45, 2.84, -.96, -.44], [.42, 2.73, -.88, .43]] : [[-.42, 2.85, -.91, .58]];
+      for (const [i, [x, y, z, length]] of mounts.entries()) {
+        const s = Math.sign(length), drop = gold && i === 2 ? .33 : .27;
+        part(p, frame, [.23, .20, .24], [x * .75, 2.13, z + .04]);
+        rod(p, steel, [x * .75, 2.12, z + .06], [x, y + .035, z], .069);
+        part(p, light, [.106, .096, .106], [x, y + .027, z], 'gem');
+        const flag = section(rig.core, [x, y, z], (g, t) => {
+          g.rotation.set(.115 * Math.sin(t * 3.5 + i), .21 * s + .24 * Math.sin(t * 3.0 + i * 1.6), .045 * s);
+        });
+        rangeTrialPennant(flag, i === 1 ? edge : body, length, drop, silver);
+        rod(flag, light, [.077 * s, -.044, -.014], [.077 * s, -.183, -.061], .050);
+        if (silver) rod(flag, light, [.16 * s, -.044, .022], [.16 * s, -.14, -.010], .046);
+      }
+      break;
+    }
+    case 'skipping': {
+      for (const [i, s] of RANGE_TRIAL_SIDES.entries()) {
+        const p = section(rig.legs[i]), x = s * .24;
+        part(p, frame, [.29, .26, .32], [x, -.46, -.25]);
+        for (let j = 0; j < rank; j++)
+          part(p, j === 0 ? light : edge, [.085, .22 - j * .031, .34 - j * .028],
+            [x + s * j * .081, -.46 - j * .029, -.38], 'gem', [.24, s * (-.21 - j * .15), s * .23]);
+      }
+      break;
+    }
     case 'minimal':
     case 'pads':
     case 'evade': {
@@ -3906,6 +4059,17 @@ function rangeTrialModel(rig, library, item) {
             part(p, edge, [.24, .031, .052], [x, -.354 - j * .032, -.37 - j * .061], 'box', [0, s * -.22, 0]);
           if (gold) part(p, light, [.25, .053, .16], [x, -.49, -.55], 'gem', [.18, s * -.22, 0]);
         }
+      }
+      break;
+    }
+    case 'drift': {
+      const p = section(rig.core);
+      for (const s of RANGE_TRIAL_SIDES) {
+        const x = s * .48, y = 1.19;
+        part(p, frame, [.27, .32, .28], [x, y, -.49]);
+        for (let i = 0; i < rank; i++)
+          part(p, i ? edge : light, [.18 - i * .035, .38 - i * .053, .16],
+            [x + s * i * .071, y + i * .029, -.655], 'gem', [.24, 0, s * (-.26 - i * .33)]);
       }
       break;
     }
@@ -3971,6 +4135,7 @@ function rangeTrialDress(rig, protocol, loadout, library, time) {
     for (const tick of wear.active[slot].model?.motions ?? []) tick(time);
   }
   const finish = wear.active.finish.model?.item;
+  if (finish?.family === 'ice-master') library.auroraTime.value = time;
   if (wear.finish !== finish || wear.executive !== executivePlating) {
     wear.finish = finish;
     wear.executive = executivePlating;
@@ -3989,9 +4154,11 @@ const RANGE_TRIAL_FX_COLORS = {
   minimal: ['#4da0ff', '#97ddff', '#e4f7ff'],
   pads: ['#72c2bd', '#b2f8df', '#f1fff0'],
   evade: ['#ac826a', '#e7bc9a', '#fae4ca'],
+  skipping: ['#247bae', '#43ddcd', '#e0fff8'],
   chain: ['#ab6cca', '#edb2f2', '#fce0ff'],
   cold: ['#93c3d6', '#cbeaff', '#f2fbff'],
   choke: ['#9b614f', '#c08963', '#f2c594'],
+  drift: ['#5f70ce', '#94c5ff', '#f1e2ff'],
 };
 
 function rangeTrialEffects(parent) {
@@ -4033,7 +4200,7 @@ function rangeTrialEmit(pool, item, x, z, { yaw = 0, dx = 0, dz = 0, dash = fals
   event.t = 0;
   event.seed = pool.next % 113 * 1.889;
   event.left = event.duration = dash ? .52 :
-    item.family === 'cold' ? .86 : item.family === 'choke' ? .69 : .53;
+    item.family === 'cold' ? .86 : item.family === 'drift' ? .78 : item.family === 'choke' ? .69 : .53;
   return event;
 }
 
@@ -4060,6 +4227,60 @@ function rangeTrialStamp(pool, mesh, color, x, y, z, w, h, depth, rx = 0, ry = 0
   mesh.setColorAt(mesh.count++, color);
 }
 
+function rangeTrialPolarWake(pool, e, tint, rank, p) {
+  const { shard } = pool, sin = Math.sin(e.yaw), cos = Math.cos(e.yaw);
+  const count = rank + 2;
+  for (let i = 0; i < count; i++) {
+    const u = i / (count - 1), age = p - u * .26;
+    if (age < 0) continue;
+    const fade = Math.min(1, (1 - age) * 2), skip = Math.sin(Math.PI * age);
+    const x = e.x + e.dx * u - sin * (.25 + age * .60 + u * .33);
+    const z = e.z + e.dz * u - cos * (.25 + age * .60 + u * .33);
+    for (const s of RANGE_TRIAL_SIDES) {
+      const spread = s * (.18 + age * .65 + u * .12), y = .14 + skip * (.15 + i % 2 * .11);
+      const sx = x + cos * spread, sz = z - sin * spread;
+      rangeTrialStamp(pool, shard, tint[rank >= 2 && i % 2 ? 1 : 0], sx, y, sz,
+        .16 * fade, .08 * fade, (.45 + u * .20) * fade, skip * .24, e.yaw + s * .76);
+      if (i % 2 === 0) rangeTrialFleck(pool, sx, y + .05, sz, .17, tint[2], .63 * fade, 1);
+      if (rank >= 2) {
+        rangeTrialStamp(pool, shard, tint[2], sx - s * cos * .066, y + .041, sz + s * sin * .066,
+          .08 * fade, .065 * fade, .31 * fade, skip * .24, e.yaw + s * .76);
+        rangeTrialFleck(pool, sx, y + .11, sz, .21, tint[1], .58 * fade, 1);
+      }
+      if (rank === 3) {
+        const hop = .12 + .21 * skip;
+        rangeTrialStamp(pool, shard, tint[1], sx + s * cos * hop, y + hop, sz - s * sin * hop,
+          .094 * fade, .19 * fade, .096 * fade, skip * .47, e.yaw, -s * .70);
+        rangeTrialFleck(pool, sx + cos * spread * .28, .15, sz - sin * spread * .28,
+          .38, tint[0], .32 * (1 - age));
+      }
+    }
+  }
+}
+
+function rangeTrialCrystalBurst(pool, e, tint, rank, p, shrink) {
+  const { shard } = pool, count = 5 + (rank - 1) * 3;
+  for (let i = 0; i < count; i++) {
+    const angle = e.seed + i * RANGE_TAU / count, dx = Math.sin(angle), dz = Math.cos(angle);
+    const stride = .7 + (i * 7 % 9) * .08, r = .16 + p * stride * (1.27 + rank * .19);
+    const x = e.x + dx * r, z = e.z + dz * r;
+    const y = .20 + Math.sin(p * Math.PI) * stride * (.66 + rank * .12);
+    const ice = (.165 + .085 * stride) * shrink;
+    rangeTrialStamp(pool, shard, tint[rank >= 2 && i % 3 ? 1 : 0], x, y, z,
+      ice, ice * 2.8, ice * .74, .28 + p * 1.85, angle, Math.sin(i) * .29);
+    if (rank >= 2) {
+      rangeTrialFleck(pool, x - dx * .13, y + .12, z - dz * .13, .25, tint[2], .81 * (1 - p), 1);
+      if (i % 2 === 0)
+        rangeTrialStamp(pool, shard, tint[2], x - dz * .19, y * .81, z + dx * .19,
+          ice * .56, ice * 1.8, ice * .5, .43 + p * 2.1, angle + .59);
+    }
+    if (rank === 3) {
+      rangeTrialFleck(pool, x + dx * .2, .17, z + dz * .2, .50, tint[0], .39 * (1 - p));
+      rangeTrialFleck(pool, x + dz * .19, y + .19 + p * .26, z - dx * .19, .20, tint[2], .72 * (1 - p), 1);
+    }
+  }
+}
+
 function rangeTrialDrawFx(pool, dt, px) {
   if (!pool) return;
   const { block, shard, colors } = pool;
@@ -4071,6 +4292,14 @@ function rangeTrialDrawFx(pool, dt, px) {
     e.t += dt;
     e.left -= dt;
     const { family, rank } = e.item, tint = colors[family], gold = rank === 3;
+    if (family === 'skipping') {
+      rangeTrialPolarWake(pool, e, tint, rank, p);
+      continue;
+    }
+    if (family === 'drift') {
+      rangeTrialCrystalBurst(pool, e, tint, rank, p, shrink);
+      continue;
+    }
     if (family === 'minimal' || family === 'pads' || family === 'evade') {
       const sin = Math.sin(e.yaw), cos = Math.cos(e.yaw), count = 4 + rank * 2;
       const electric = family === 'pads', dusty = family === 'evade';
@@ -7067,9 +7296,19 @@ const trialCatalog = [
     'Start in sight when a direct boss warning appears. Use rock to block first contact. If the attack never reaches you, break sight for at least 50 ms straight before release.'],
   ['survey', 'narrows', 'Canyon Surveyor', 'equipment', 'Expedition rack', [1, 3, 10],
     'Visit all seven numbered basins in any order. Surveys can repeat in one deployment. Leave and re-enter the last basin to log it again.'],
+  ['gap', 'ice', 'Mind the Gap', 'equipment', 'Survey pennants', [10, 75, 300],
+    'Defeat an enemy while you’re both on the shelf’s ice, with at least one continuous unit of open water between you.'],
+  ['borrowed', 'ice', 'Borrowed Time', 'armor', 'Fracture plating', [3, 25, 100],
+    'Spend a plate’s last passage and stand on intact ice when the plate collapses.'],
+  ['skipping', 'ice', 'Skipping Stones', 'dash', 'Polar wake', [1, 10, 40],
+    'Start and land a dash on ice, crossing at least one continuous unit of open water without taking water damage.'],
+  ['drift', 'ice', 'Drift Budget', 'destruction', 'Ice crystal burst', [10, 75, 300],
+    'Defeat enemies while coasting on ice above three units per second, with steering released and outside a dash.'],
+  ['weight', 'ice', 'Weight Limit', 'finish', 'Pressure ridges', [1, 3, 8],
+    'Catch a living boss on a plate as it collapses. Each boss can count only once.'],
 ].map(([id, site, name, slot, reward, goals, description]) => ({ id, site, name, slot, reward, goals, description }));
 const trialById = new Map(trialCatalog.map(trial => [trial.id, trial]));
-const trialMasteries = Object.entries({ range: 'Project Zero', flats: 'High Voltage', narrows: 'Obsidian' })
+const trialMasteries = Object.entries({ range: 'Project Zero', flats: 'High Voltage', narrows: 'Obsidian', ice: 'Aurora' })
   .map(([site, name]) => ({ id: `${site}-master`, slot: 'finish', name, rank: 4, site, trialId: null }));
 const trialRewards = [
   ...trialCatalog.flatMap(({ id, slot, reward: name, site, goals }) => goals.map((_, i) => ({
@@ -7317,12 +7556,99 @@ trialReset();
 const iceWaterSpeed = .40;
 const iceDashCarry = 10;
 const iceStillSpeed = .05;
+const iceFastCoast = 3;
 const iceRefreezeWaves = 10;
+const iceTrialWaterWidth = 1;
+const iceEdgeEpsilon = 1e-8;
+const iceOpenPlate = plate => plate?.remaining === 0 && plate.collapseAt === null;
+const iceSteeringReleased = () => !isHeld('right') && !isHeld('left') && !isHeld('up') && !isHeld('down');
 
 function iceInWater({ x, z }) {
   if (sim.ice && iceOutsideShelf(x, z, sim.ice)) return true;
-  const plate = icePlateAt(x, z);
-  return plate?.remaining === 0 && plate.collapseAt === null;
+  return iceOpenPlate(icePlateAt(x, z));
+}
+
+function iceWaterSpan(x, z, xx, zz) {
+  const length = Math.hypot(xx - x, zz - z);
+  if (!length) return null;
+  const dx = (xx - x) / length, dz = (zz - z) / length;
+  const { cells, cols, rows, halfX, halfZ, spacing } = sim.ice;
+  // Only seeds in or adjacent to the segment's tiles can own its points.
+  const lowCol = Math.max(0, Math.floor((Math.min(x, xx) + halfX) / spacing) - 1);
+  const highCol = Math.min(cols - 1, Math.floor((Math.max(x, xx) + halfX) / spacing) + 1);
+  const lowRow = Math.max(0, Math.floor((Math.min(z, zz) + halfZ) / spacing) - 1);
+  const highRow = Math.min(rows - 1, Math.floor((Math.max(z, zz) + halfZ) / spacing) + 1);
+  const intervals = [];
+  for (let r = lowRow; r <= highRow; r++) {
+    cellsInRow: for (let c = lowCol; c <= highCol; c++) {
+      const plate = cells[r * cols + c];
+      if (!iceOpenPlate(plate)) continue;
+      let start = 0, end = length, alongEdge = false;
+      const { points } = plate;
+      // Clip the ray to this convex plate. Distances are in world units
+      // so even short dry breaks separate two stretches of open water.
+      for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+        const [ax, az] = points[j], [bx, bz] = points[i];
+        const ex = bx - ax, ez = bz - az;
+        const side = ex * (z - az) - ez * (x - ax);
+        const rate = ex * dz - ez * dx;
+        if (Math.abs(rate) < 1e-10) {
+          if (side < -iceEdgeEpsilon) continue cellsInRow;
+          if (side <= iceEdgeEpsilon) alongEdge = true;
+        } else if (rate > 0) start = Math.max(start, -side / rate);
+        else end = Math.min(end, -side / rate);
+        if (end - start <= iceEdgeEpsilon) continue cellsInRow;
+      }
+      if (alongEdge) {
+        // Following a shoreline isn't a crossing. A seam between two
+        // broken plates is open water on both sides.
+        const mid = (start + end) / 2;
+        const mx = x + dx * mid, mz = z + dz * mid;
+        const ox = dz * 1e-7, oz = dx * 1e-7;
+        if (!iceOpenPlate(icePlateAt(mx + ox, mz - oz)) ||
+            !iceOpenPlate(icePlateAt(mx - ox, mz + oz))) continue;
+      }
+      intervals.push([start, end]);
+    }
+  }
+  if (!intervals.length) return null;
+  intervals.sort((a, b) => a[0] - b[0]);
+  let [start, end] = intervals[0], leading = 0, longest = 0;
+  for (let i = 1; i < intervals.length; i++) {
+    const [nextStart, nextEnd] = intervals[i];
+    if (nextStart <= end + iceEdgeEpsilon) end = Math.max(end, nextEnd);
+    else {
+      if (start <= iceEdgeEpsilon) leading = end;
+      longest = Math.max(longest, end - start);
+      start = nextStart;
+      end = nextEnd;
+    }
+  }
+  if (start <= iceEdgeEpsilon) leading = end;
+  const trailing = end >= length - iceEdgeEpsilon ? end - start : 0;
+  return { leading, trailing, longest: Math.max(longest, end - start), length };
+}
+
+function iceTrackDash(x, z, xx, zz) {
+  const dash = sim.ice.trialDash;
+  if (!dash) return;
+  // A displacement between dash steps isn't part of the dash route.
+  if (x !== dash.x || z !== dash.z) {
+    sim.ice.trialDash = null;
+    return;
+  }
+  if (!dash.crossed && (x !== xx || z !== zz)) {
+    const span = iceWaterSpan(x, z, xx, zz);
+    if (!span) dash.water = 0;
+    else {
+      const joined = span.leading > 0 ? dash.water + span.leading : 0;
+      dash.crossed = Math.max(span.longest, joined) + iceEdgeEpsilon >= iceTrialWaterWidth;
+      dash.water = span.leading >= span.length - iceEdgeEpsilon ? joined : span.trailing;
+    }
+  }
+  dash.x = xx;
+  dash.z = zz;
+  if (combat.dash === 0) dash.landed = !iceInWater(dash);
 }
 
 function iceWalk(p, mx, mz, pace, dt, dashing) {
@@ -7333,7 +7659,8 @@ function iceWalk(p, mx, mz, pace, dt, dashing) {
   const vx = dashing ? Math.sin(combat.dashAngle) * carry : p.vx;
   const vz = dashing ? Math.cos(combat.dashAngle) * carry : p.vz;
   const countersteer = vx * mx + vz * mz < 0;
-  const response = water ? 14 : countersteer ? 11 : steer ? 5.5 : 1.7;
+  const fastCoast = !water && !dashing && !steer && Math.hypot(vx, vz) > iceFastCoast && iceSteeringReleased();
+  const response = water ? 14 : countersteer ? 11 : steer ? 5.5 : fastCoast ? .45 : 1.7;
   const mix = 1 - Math.exp(-response * dt);
   const nextX = vx + (mx * target - vx) * mix;
   const nextZ = vz + (mz * target - vz) * mix;
@@ -7349,23 +7676,24 @@ function iceLimitDashCarry(p) {
   p.vz *= carry / speed;
 }
 
-function iceRecordCrossing(x, z, xx, zz, load) {
-  if (x !== xx || z !== zz) sim.ice.crossings?.push({ x, z, xx, zz, load });
+function iceRecordCrossing(x, z, xx, zz, load, rig = false) {
+  if (x !== xx || z !== zz) sim.ice.crossings?.push({ x, z, xx, zz, load, rig });
 }
 
-function iceSpendPasses(plate, load) {
+function iceSpendPasses(plate, load, rig) {
   if (!plate?.remaining) return;
   plate.remaining = Math.max(0, plate.remaining - load);
   plate.refreezeAtWave = combat.wave + iceRefreezeWaves;
   sim.ice.revision++;
   if (plate.remaining === 0) {
+    plate.rigSpentLast = rig;
     plate.collapseAt = sim.time + .75;
     noise(.15, .09, 1900);
   }
 }
 
-function iceResolveCrossings() {
-  for (const { x, z, xx, zz, load } of sim.ice.crossings) {
+function iceResolveCrossings(quiet = false) {
+  for (const { x, z, xx, zz, load, rig } of sim.ice.crossings) {
     const dx = xx - x, dz = zz - z;
     const left = Math.min(x, xx), right = Math.max(x, xx);
     const top = Math.min(z, zz), bottom = Math.max(z, zz);
@@ -7390,23 +7718,39 @@ function iceResolveCrossings() {
       if (end - start <= 1e-8) continue;
       const t = (start + end) / 2;
       const plate = icePlateAt(x + dx * t, z + dz * t);
-      if (plate !== previous) iceSpendPasses(plate, load);
+      if (plate !== previous) iceSpendPasses(plate, load, rig && !quiet);
       previous = plate;
       start = end;
     }
     const entered = icePlateAt(xx, zz);
-    if (entered !== previous) iceSpendPasses(entered, load);
+    if (entered !== previous) iceSpendPasses(entered, load, rig && !quiet);
   }
   sim.ice.crossings.length = 0;
 }
 
 function iceCollapse(quiet) {
+  let collapsed = false, rigSpent = 0;
   for (const plate of sim.ice.plates) {
     if (plate.collapseAt === null || plate.collapseAt > sim.time + 1e-8) continue;
     plate.brokenAt = sim.time;
     plate.collapseAt = null;
     sim.ice.revision++;
-    if (!quiet) noise(.32, .13, 510);
+    if (plate.rigSpentLast) rigSpent++;
+    if (!quiet) {
+      collapsed = true;
+      noise(.32, .13, 510);
+    }
+  }
+  const { p } = sim;
+  // Resolve every simultaneous collapse before checking the rig's footing.
+  if (rigSpent && p.hp > 0 && !iceOutsideShelf(p.x, p.z, sim.ice) && icePlateAt(p.x, p.z)?.remaining !== 0)
+    trialAward('borrowed', rigSpent);
+  if (!collapsed) return;
+  for (const e of sim.enemies) {
+    if (!e.bossId || e.hp <= 0 || e.burrowed || e.trialCaughtInIce ||
+        icePlateAt(e.x, e.z)?.brokenAt !== sim.time) continue;
+    e.trialCaughtInIce = true;
+    trialAward('weight');
   }
 }
 
@@ -7432,8 +7776,15 @@ function iceWaterDamageDue(body, submerged) {
 function iceWaterDamage() {
   const { p } = sim;
   if (iceWaterDamageDue(p, iceInWater(p)) && p.inv === 0 && p.hp > 0) {
+    const hull = p.hp;
     p.iceWaterHitAt = sim.time + 3;
     combatImpact(p);
+    if (p.hp < hull) sim.ice.trialDash = null;
+  }
+  const dash = sim.ice.trialDash;
+  if (dash && combat.dash === 0) {
+    sim.ice.trialDash = null;
+    if (dash.landed && dash.crossed) trialAward('skipping');
   }
   for (const e of sim.enemies) {
     if (!e.bossId || e.hp <= 0 || !iceWaterDamageDue(e, !e.burrowed && iceInWater(e))) continue;
@@ -7614,6 +7965,14 @@ function trialBossDefeat(e) {
 function trialDefeat(e) {
   if (sim.site === combatSites.flats && e.cooledUntil > sim.time) trialAward('cold');
   if (sim.site === combatSites.narrows && trialZones.choke.some(zone => trialInCircle(e, zone))) trialAward('choke');
+  if (!sim.ice || combat.deployment.clear > 0 || sim.p.hp <= 0 || iceInWater(sim.p)) return;
+  const { p } = sim;
+  if (combat.dash === 0 && sim.ice.dashMovedAt !== sim.time && Math.hypot(p.vx, p.vz) > iceFastCoast &&
+      iceSteeringReleased()) trialAward('drift');
+  if (!e.burrowed && !iceInWater(e)) {
+    const span = iceWaterSpan(p.x, p.z, e.x, e.z);
+    if (span && span.longest + iceEdgeEpsilon >= iceTrialWaterWidth) trialAward('gap');
+  }
 }
 
 function trialWarningOccluded(strike) {
@@ -8208,7 +8567,7 @@ function combatPull(e, x, z, strength) {
   const part = Math.min(1, strength / distance);
   const { x: startX, z: startZ } = e;
   canyonMove(e, startX + (x - startX) * part, startZ + (z - startZ) * part);
-  if (sim.ice && e === sim.p) iceRecordCrossing(startX, startZ, e.x, e.z, 1);
+  if (sim.ice && e === sim.p) iceRecordCrossing(startX, startZ, e.x, e.z, 1, true);
 }
 
 function combatLightningDamage(e, x, z, damage) {
@@ -8536,6 +8895,7 @@ function combatMovePlayer(dt, quiet = false) {
     if (activeProtocol === 'flywheel') p.dashCD = Math.min(p.dashCD, 2);
     combat.dash = 0.23;
     combat.dashAngle = p.angle;
+    if (sim.ice) sim.ice.trialDash = iceInWater(p) ? null : { x: p.x, z: p.z, water: 0 };
     p.inv = Math.max(p.inv, 0.33);
     if (fieldMods.length) combatDashExperiments(p);
     if (activeProtocol === 'foundry') combatZone(usesCryo() ? 'frost' : 'fire', p.x, p.z, 2.65, 2.3, true);
@@ -8562,6 +8922,9 @@ function combatMovePlayer(dt, quiet = false) {
   const checkDrums = !quiet && dashing && sim.landmarks && !sim.landmarks.drumsSpent.every(Boolean);
   let dashEndX = startX, dashEndZ = startZ;
   if (dashing) {
+    // Ram, landing effects and the rest of this combat tick still see dash
+    // motion even when the timer runs out on this step.
+    if (sim.ice) sim.ice.dashMovedAt = sim.time;
     const dashStep = Math.min(dt, combat.dash);
     combat.dash -= dashStep;
     const dashSpeed = (activeProtocol === 'locomotive' ? 32.5 : 25) *
@@ -8625,8 +8988,11 @@ function combatMovePlayer(dt, quiet = false) {
     else { p.x = dashEndX = startX; p.z = dashEndZ = startZ; }
   }
   if (sim.ice) {
-    if (dashing) iceRecordCrossing(startX, startZ, dashEndX, dashEndZ, 2);
-    iceRecordCrossing(dashEndX, dashEndZ, p.x, p.z, 1);
+    if (dashing) {
+      iceRecordCrossing(startX, startZ, dashEndX, dashEndZ, 2, true);
+      if (!quiet) iceTrackDash(startX, startZ, dashEndX, dashEndZ);
+    }
+    iceRecordCrossing(dashEndX, dashEndZ, p.x, p.z, 1, true);
   }
   if (checkDrums) combatDashDrums(startX, startZ, dashEndX, dashEndZ);
   trialTrackPosition(p, quiet);
@@ -11053,7 +11419,10 @@ function combatCheckClear() {
   sim.zones.length = sim.strikes.length = sim.mines.length = 0;
   experiments.wires.length = experiments.decoys.length = 0;
   experiments.dashStart = sim.lock = null;
-  if (sim.ice && combat.dash > 0) iceLimitDashCarry(sim.p);
+  if (sim.ice && combat.dash > 0) {
+    iceLimitDashCarry(sim.p);
+    sim.ice.trialDash = null;
+  }
   combat.dash = shake = 0;
   ledger.clear = combatClearPause;
   if (trialRun.centered) trialAward('stand');
@@ -11088,7 +11457,7 @@ function stepCombat(dt) {
   if (ledger.clear > 0) {
     combatStepClear(dt);
     if (sim.ice) {
-      iceResolveCrossings();
+      iceResolveCrossings(true);
       sim.ice.crossings = null;
       sim.p.iceWaterHitAt = null;
     }
@@ -11389,6 +11758,11 @@ const garageUnits = {
   choke: ['passage kill', 'passage kills'],
   evade: ['direct boss warning evaded', 'direct boss warnings evaded'],
   survey: ['complete survey', 'complete surveys'],
+  gap: ['kill across open water', 'kills across open water'],
+  borrowed: ['collapse escaped', 'collapses escaped'],
+  skipping: ['dry dash across water', 'dry dashes across water'],
+  drift: ['coasting kill', 'coasting kills'],
+  weight: ['boss caught in a collapse', 'bosses caught in collapses'],
 };
 let garageSlot = 'all';
 let garageSite = 'range';
@@ -12240,7 +12614,7 @@ function paintPausedTrials() {
     visited = trialRun.visited;
     copy = `Canyon Surveyor: ${visited.size} / ${stops.length} teal circles visited. Map: north is up. Chokepoint: ${garageProgress(trialCatalog.find(trial => trial.id === 'choke'))} in the dashed CUT zones.`;
   } else if (site === combatSites.ice) {
-    copy = 'No Field Trials at this field. Follow packed ice for a route that won’t break.';
+    copy = `Ice Shelf Field Trials: ${garageGoldCount('ice')} / ${garageFieldTrials('ice').length} Golds. Try Skipping Stones: dash from ice to ice across open water. Review all five trials in the Garage.`;
   } else {
     const where = Math.hypot(sim.p.x, sim.p.z) <= trialZones.center ? 'inside' : 'outside';
     copy = `Stand Your Ground: ${where} the HOLD circle. Stay inside for a full wave. Flawless boss streak this deployment: ${trialRun.streak}.`;

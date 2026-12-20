@@ -106,9 +106,14 @@ const trials = [
   ['choke', 'narrows', 'Chokepoint', 'Sandstone fragments'],
   ['evade', 'narrows', 'Disappearing Act', 'Sandstorm trail'],
   ['survey', 'narrows', 'Canyon Surveyor', 'Expedition rack'],
+  ['gap', 'ice', 'Mind the Gap', 'Survey pennants'],
+  ['borrowed', 'ice', 'Borrowed Time', 'Fracture plating'],
+  ['skipping', 'ice', 'Skipping Stones', 'Polar wake'],
+  ['drift', 'ice', 'Drift Budget', 'Ice crystal burst'],
+  ['weight', 'ice', 'Weight Limit', 'Pressure ridges'],
 ];
 
-test('the approved trial lineup and all 48 garage rewards are previewable before unlock', () => {
+test('the approved trial lineup and all 64 Garage rewards are previewable before unlock', () => {
   const game = harness();
   const catalog = game.run('trialCatalog');
   assert.deepEqual(Array.from(catalog, ({ id, site, name, reward }) => [id, site, name, reward]), trials);
@@ -119,16 +124,27 @@ test('the approved trial lineup and all 48 garage rewards are previewable before
     assert.equal(game.rank(id), 0, `${id}: initial rank`);
     assert.equal(game.progress(id), 0, `${id}: initial progress`);
   }
+  assert.deepEqual(Array.from(catalog.filter(trial => trial.site === 'ice'), ({ id, slot, goals }) =>
+    [id, slot, Array.from(goals)]), [
+    ['gap', 'equipment', [10, 75, 300]],
+    ['borrowed', 'armor', [3, 25, 100]],
+    ['skipping', 'dash', [1, 10, 40]],
+    ['drift', 'destruction', [10, 75, 300]],
+    ['weight', 'finish', [1, 3, 8]],
+  ]);
 
   const items = game.items();
-  assert.equal(items.length, 48);
-  assert.equal(new Set(Array.from(items, item => item.id)).size, 48);
+  assert.equal(items.length, 64);
+  assert.equal(new Set(Array.from(items, item => item.id)).size, 64);
   for (const [site, finish] of [
-    ['range', 'Project Zero'], ['flats', 'High Voltage'], ['narrows', 'Obsidian'],
+    ['range', 'Project Zero'], ['flats', 'High Voltage'], ['narrows', 'Obsidian'], ['ice', 'Aurora'],
   ]) {
     const rewards = items.filter(item => item.site === site);
     assert.equal(rewards.length, 16, `${site}: three rewards per trial plus mastery`);
-    assert.ok(rewards.some(item => item.name === finish), `${site}: preview mastery finish`);
+    const mastery = rewards.find(item => item.id === `${site}-master`);
+    assert.equal(mastery?.name, finish, `${site}: preview mastery finish`);
+    assert.equal(mastery?.slot, 'finish');
+    assert.equal(mastery?.rank, 4);
   }
   const before = game.run('JSON.stringify(trialLoadout)');
   for (const item of items) {

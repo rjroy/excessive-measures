@@ -42,6 +42,7 @@ test('debrief input and Field preference in Chromium', {
       window.debriefTest = {
         frame,
         lose() { sim.p.hp = 0; frame(); },
+        award(id) { trialAward(id); return trialFlush(); },
         siteName() { return sim.site.name; },
         sceneStatus() {
           return { scrolling: rangeArt.scrolling, drawCalls: renderer.info.render.calls };
@@ -255,15 +256,27 @@ test('debrief input and Field preference in Chromium', {
       await press('p');
       assert.ok(await page.locator('#paused.show').isVisible(), 'P pauses the field');
       assert.equal(await page.locator('#paused-site').textContent(), 'The Ice Shelf');
+      assert.doesNotMatch(await page.locator('#paused-trial-status').textContent(), /no field trials/i);
       await press('p');
       assert.equal(await page.locator('#paused.show').isVisible(), false, 'P resumes the field');
       // The first fixed step after resuming drains the queued pause input without running combat.
       await tick();
+      assert.notEqual(await page.evaluate(() => window.debriefTest.award('skipping')), false);
       await lose();
       assert.equal(await page.locator('#over-site').textContent(), 'The Ice Shelf');
+      const status = page.locator('#over-trial-status');
+      const rows = page.locator('#over-trial-list li');
+      assert.match(await status.textContent(), /0 \/ 5 Golds at this field/);
+      assert.equal(await rows.count(), 1, 'Only the trial credited in this deployment gets a row');
+      const row = await rows.first().textContent();
+      assert.match(row, /Skipping Stones.*Bronze unlocked/);
+      assert.match(row, /\+1 this deployment/);
       await retry.click();
       await tick();
       await assertIceScene();
+      await lose();
+      assert.match(await status.textContent(), /No new trial progress.*0 \/ 5 Golds at this field/);
+      assert.equal(await rows.count(), 0, 'Retry does not inherit the previous deployment’s debrief row');
 
       await page.reload();
       assert.equal(await picker.inputValue(), 'ice', 'Reload restores The Ice Shelf');

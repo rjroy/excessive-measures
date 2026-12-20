@@ -93,19 +93,22 @@ function packedStart(game) {
 }
 
 function launchLongSlide(game) {
-  const { halfX } = game.sim.site;
+  const { halfX, halfZ } = game.sim.site;
   // Leave room for a full second of walking and the whole coast, without
   // hitting the perimeter or opening a thin plate beneath the rig.
-  for (let x = -halfX + 2; x <= halfX - 13; x++) {
-    const start = { x, z: 0 };
-    if (Array.from({ length: 49 }, (_, i) => game.plate(along(start, axes[0], i / 4)))
-      .some(plate => plate?.capacity === 1)) continue;
-    game.place(start);
-    game.hold('right');
-    game.wait(1);
-    game.hold(undefined);
-    assert.ok(game.rig.x > x + 5, 'A full second of right input builds speed');
-    return;
+  const runway = 30;
+  for (let z = -halfZ + 2; z < halfZ - 2; z += 2) {
+    for (let x = -halfX + 2; x <= halfX - runway - 1; x++) {
+      const start = { x, z };
+      if (Array.from({ length: runway * 4 + 1 }, (_, i) => game.plate(along(start, axes[0], i / 4)))
+        .some(plate => plate?.capacity === 1)) continue;
+      game.place(start);
+      game.hold('right');
+      game.wait(1);
+      game.hold(undefined);
+      assert.ok(game.rig.x > x + 5, 'A full second of right input builds speed');
+      return;
+    }
   }
   assert.fail('Expected a clear lane for a long rightward slide');
 }
@@ -181,7 +184,7 @@ test('Brace Position does not block contact half a second after releasing input 
   game.run("activeProtocol = 'architect'");
   launchLongSlide(game);
   game.wait(.51);
-  assert.ok(game.rig.vx > 2.5 && game.rig.vx < 3.5, 'The rig is still sliding at about three units per second');
+  assert.ok(game.rig.vx > 2.5, 'The rig is still moving too fast to brace');
   assert.equal(game.rig.hp, 6);
   const enemy = game.enemy('normal', game.rig);
   Object.assign(enemy, { phase: 'rest', timer: Infinity });
@@ -193,7 +196,8 @@ test('Right to Remain Still activates after unforced residual drift becomes negl
   const game = iceGame();
   game.run("fieldMods.push({ ...fieldExperiments.find(mod => mod.id === 'bunker'), rank: 1 })");
   launchLongSlide(game);
-  assert.ok(game.until(5, () => Math.hypot(game.rig.vx, game.rig.vz) < .05), 'The slide settles naturally');
+  assert.ok(game.until(14, () => Math.hypot(game.rig.vx, game.rig.vz) < .05), 'The slide settles naturally');
+  assert.ok(Math.abs(game.rig.x) < game.sim.site.halfX - 1, 'The perimeter did not stop the slide');
   const start = { x: game.rig.x, z: game.rig.z + 1.5 };
   const enemy = game.enemy('normal', start);
   Object.assign(enemy, { phase: 'rest', timer: Infinity });

@@ -46,6 +46,25 @@ test('Garage preview, input, and career finishes in Chromium', {
         award(id) { trialAward(id, 1); return trialFlush(); },
         flushTrials() { return trialFlush(); },
         finish() { return trialLoadout.finish; },
+        loadout() { return { ...trialLoadout }; },
+        previewDifference() {
+          const canvas = $('garage-preview');
+          const pixels = loadout => {
+            if (!rangeGarage?.screen) throw new Error('Garage preview did not initialize');
+            // Use the same pose and enough preview time for a dash or burst to appear.
+            rangeGarage.time = 0;
+            for (let i = 0; i < 4; i++) drawGaragePreview(canvas, loadout, .075, garageSpin);
+            return canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+          };
+          const stock = pixels({ ...garagePreviewLoadout, [garageItem.slot]: null });
+          const selected = pixels(garagePreviewLoadout);
+          let changed = 0;
+          for (let i = 0; i < stock.length; i += 4) {
+            if (Math.abs(stock[i] - selected[i]) + Math.abs(stock[i + 1] - selected[i + 1])
+              + Math.abs(stock[i + 2] - selected[i + 2]) > 12) changed++;
+          }
+          return changed;
+        },
         chargerLockCue() {
           resetCombat('narrows');
           combat.spawn = combat.fire = combat.special = Infinity;
@@ -349,7 +368,7 @@ test('Garage preview, input, and career finishes in Chromium', {
       assert.notDeepEqual(locked.slice(2), [0, 0], 'Lock has a ring phase signal independent of the arrow clip');
     });
 
-    await t.test('compact Field Trials hides the scroll cue on Ice and restores it on The Narrows', async () => {
+    await t.test('compact Field Trials lists Ice requirements and opens the locked Aurora preview', async () => {
       await page.setViewportSize({ width: 390, height: 700 });
       await page.reload();
       await page.getByLabel('Field', { exact: true }).selectOption('ice');
@@ -363,18 +382,53 @@ test('Garage preview, input, and career finishes in Chromium', {
       const trials = board.getByRole('article');
       const ice = panel.getByRole('button', { name: 'The Ice Shelf', exact: true });
       assert.equal(await ice.getAttribute('aria-pressed'), 'true', 'Garage opens to the selected field');
-      assert.equal(await trials.count(), 0, 'The Ice Shelf has no trials');
-      assert.equal(await cue.isVisible(), false, 'The Ice Shelf must not suggest scrolling for trials');
+      assert.deepEqual(await trials.getByRole('heading').allTextContents(), [
+        'Mind the Gap', 'Borrowed Time', 'Skipping Stones', 'Drift Budget', 'Weight Limit',
+      ]);
+      assert.ok(await cue.isVisible(), 'The Ice Shelf must show the compact scroll cue');
+      assert.match(await board.textContent(), /0 \/ 5 Golds/);
 
       const narrows = panel.getByRole('button', { name: 'The Narrows', exact: true });
       await narrows.click();
       assert.equal(await narrows.getAttribute('aria-pressed'), 'true', 'The field can still be changed in Garage');
-      assert.ok(await cue.isVisible(), 'Switching to The Narrows restores the compact scroll cue');
+      assert.ok(await cue.isVisible(), 'The compact scroll cue remains visible on The Narrows');
       assert.equal(await trials.count(), 5, 'The Narrows still shows all five trials');
       assert.equal(await board.getByRole('heading', { name: 'Canyon Surveyor' }).count(), 1);
 
-      await garage.getByRole('tab', { name: 'Fitting Bay' }).click();
+      await ice.click();
+      await board.getByRole('button', { name: 'Preview finish' }).click();
+      await tick();
       await assertGarageOpen();
+      assert.equal(await garage.getByRole('tab', { name: 'Fitting Bay' }).getAttribute('aria-selected'), 'true');
+      assert.equal(await garage.locator('[data-item="ice-master"]').getAttribute('aria-pressed'), 'true');
+      assert.equal(await garage.locator('#garage-item-name').textContent(), 'Aurora');
+      assert.ok(await equip.isDisabled(), 'The mastery preview must not unlock Aurora');
+      await closeGarage();
+    });
+
+    await t.test('all six locked Ice cosmetics visibly change the Fitting Bay preview', async () => {
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.reload();
+      await openGarage();
+      assert.equal(await garage.locator('#garage-item-count').textContent(), '64 rewards');
+      const before = await page.evaluate(() => window.garageTest.loadout());
+      for (const [id, name] of [
+        ['gap-3', 'Survey pennants'],
+        ['borrowed-3', 'Fracture plating'],
+        ['skipping-3', 'Polar wake'],
+        ['drift-3', 'Ice crystal burst'],
+        ['weight-3', 'Pressure ridges'],
+        ['ice-master', 'Aurora'],
+      ]) {
+        await garage.locator(`[data-item="${id}"]`).click();
+        await tick();
+        assert.equal(await garage.locator('#garage-item-name').textContent(), name);
+        assert.ok(await equip.isDisabled(), `${name} remains locked`);
+        const changed = await page.evaluate(() => window.garageTest.previewDifference());
+        assert.ok(changed >= 12, `${name} must render differently from stock (${changed} changed pixels)`);
+      }
+      assert.deepEqual(await page.evaluate(() => window.garageTest.loadout()), before,
+        'Visual previews must not change the installed career loadout');
       await closeGarage();
     });
     assert.deepEqual(errors, []);
