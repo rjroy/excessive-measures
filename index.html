@@ -4371,10 +4371,17 @@ const rangeFxFrag = `
       white=.38;
     }else if(mode<3.5){
       float front=fract(a*.9549+t*1.0);
-      float pointer=(1.-smoothstep(.014,.045,abs(abs(p.x)-(1.-p.y)*.72)))*smoothstep(.65,.86,p.y);
-      if(geometry.y>.5) pointer*=1.-smoothstep(geometry.x-.07,geometry.x,p.y);
-      alpha=(band(r,.83,.095)*step(.25,front)*.95+edge*.15+pointer)*life;
-      white=.44;
+       float pointer=(1.-smoothstep(.014,.045,abs(abs(p.x)-(1.-p.y)*.72)))*smoothstep(.65,.86,p.y);
+       if(geometry.z>.5) pointer=0.;
+       else if(geometry.y>.5) pointer*=1.-smoothstep(geometry.x-.07,geometry.x,p.y);
+       if(geometry.w>.5){
+         float rings=max(band(r,.61,.054),band(r,.88,.064));
+         alpha=rings*.96+(edge*.15+pointer)*life;
+         white=.78;
+       }else{
+         alpha=(band(r,.83,.095)*step(.25,front)*.95+edge*.15+pointer)*life;
+         white=.44;
+       }
     }else if(mode<4.5){
       float core=band(p.y,0.,.19*life+.035);
       float envelope=smoothstep(0.,.035,vUv.x)*(1.-smoothstep(.94,1.,vUv.x));
@@ -5614,7 +5621,7 @@ function rangeMachinePose(e, set, i, strike, pose, foot, matrix) {
   foot.rotation.order = 'XYZ';
 }
 
-function rangeDrawEnemyAbility(e, protector, body, hatch) {
+function rangeDrawEnemyAbility(e, protector, body, hatch, load) {
   const a = rangeArt, layer = a.enemyAbility, time = sim.time;
   const x = e.x, z = e.z, sin = Math.sin(e.angle), cos = Math.cos(e.angle);
   const blocked = 1 - rangeClamp((time - (e.guardHitAt ?? -Infinity)) / .24);
@@ -5650,7 +5657,7 @@ function rangeDrawEnemyAbility(e, protector, body, hatch) {
       charging ? (.50 - e.timer) * 6 : miteRun * 5, fade);
   }
   if (e.charger && e.phase === 'tell') {
-    const load = rangeClamp(1 - e.timer / .68), scale = body * .61;
+    const scale = body * .61;
     for (const side of [-1, 1]) {
       rangeEnemyFleck(x + (sin + cos * side * .84) * scale, .63 - load * .16,
         z + (cos - sin * side * .84) * scale, .38 + load * .22, a.tint.red, .32 + load * .65);
@@ -5704,7 +5711,11 @@ function rangeDrawEnemies(abilityQuiet) {
     const emerge = kind === 'mite' ? rangeClamp((sim.time - e.bornAt) / combatBirthTime) : 1;
     const hatch = kind === 'broodmother' ? rangeClamp(1 - (sim.time - (e.hatchedAt ?? -Infinity)) / .62) : 0;
     const ability = !abilityQuiet && !aux && !e.bossId && e.hp > 0;
-    const load = ability && e.charger && e.phase === 'tell' ? rangeClamp(1 - e.timer / .68) : 0;
+    const tracking = e.ridgeTell === 'tracking';
+    const load = ability && e.charger && e.phase === 'tell'
+      ? rangeClamp(1 - (e.timer + (tracking ? chargerLockTime : 0)) /
+        (e.ridgeTell ? chargerTrackTime + chargerLockTime : chargerTellTime))
+      : 0;
     const lunge = ability && e.charger && e.phase === 'charge' ? rangeClamp(e.timer / .34) : 0;
     pose.position.set(e.x, 0, e.z);
     pose.rotation.set(0, e.angle, 0);
@@ -5754,23 +5765,23 @@ function rangeDrawEnemies(abilityQuiet) {
       for (const mesh of a.guard) mesh.setMatrixAt(guards, pose.matrix);
       guards++;
     }
-    if (ability) rangeDrawEnemyAbility(e, protector, body, hatch);
+    if (ability) rangeDrawEnemyAbility(e, protector, body, hatch, load);
     if (e.warning) {
       const mesh = a.warnings[warnings] ?? (a.warnings[warnings] = rangeEffect(a.arena, 3, a.tint.hazard));
       const reach = 1.8; // Forward half of the body warning plane.
       warnings++;
       mesh.visible = true;
       mesh.position.set(e.x, .065, e.z);
-      mesh.rotation.z = Math.PI + e.angle;
+      mesh.rotation.z = tracking ? 0 : Math.PI + e.angle;
       mesh.scale.setScalar(2 * reach);
       const u = mesh.material.uniforms;
       u.t.value = sim.time;
       u.life.value = .73 + .27 * Math.sin(sim.time * 20);
-      const hit = a.inNarrows && e.charger
+      const hit = a.inNarrows && e.charger && !tracking
         ? canyonHit(e.x, e.z, e.x + Math.sin(e.angle) * reach, e.z + Math.cos(e.angle) * reach, .36)
         : 1;
-      // Clip only the commitment arrow, not the animated windup ring.
-      u.geometry.value.set(hit, Number(hit < 1), 0, 0);
+      // Clip the arrow independently of both ridge warning ring styles.
+      u.geometry.value.set(hit, Number(hit < 1), Number(tracking), Number(e.ridgeTell === 'locked'));
     }
     if (e.chill > 0) {
       const alpha = rangeClamp(e.chill * 4 + .18);
@@ -6212,6 +6223,14 @@ const combatFieldX = x => combatScrolling() ? x : combatX(x);
 const combatFieldZ = z => combatScrolling() ? z : combatZ(z);
 const canyonBodyRadius = .36, canyonBossRadius = 1.25;
 const canyonRadius = e => e === sim.p ? .5 : e.bossId ? canyonBossRadius : canyonBodyRadius;
+const chargerTellTime = .68, chargerTrackTime = .44, chargerLockTime = .32;
+
+function canyonNearRidge({ x, z }, reach) {
+  return narrowsWalls.some(w => {
+    const dx = Math.max(w.x1 - x, 0, x - w.x2), dz = Math.max(w.z1 - z, 0, z - w.z2);
+    return dx * dx + dz * dz <= reach * reach;
+  });
+}
 
 // Slab intersection against the same expanded rectangles for visibility,
 // pathfinding and motion. Bodies can slide tangentially along a face.
@@ -6407,7 +6426,7 @@ const trialCatalog = [
   ['cold', 'flats', 'Cold Storage', 'destruction', 'Cryogenic vapor', [15, 100, 500],
     'Kill enemies while they are slowed by a chiller.'],
   ['crash', 'narrows', 'Hard Stop', 'armor', 'Impact plating', [1, 10, 40],
-    'Make Chargers crash into rock mid-charge.'],
+    'Stand in sight near a ridge. When a Charger shows a warning ring, duck behind the ridge before its arrow locks. Make it hit rock mid-charge.'],
   ['indirect', 'narrows', 'Death From Above', 'equipment', 'Radar', [10, 75, 300],
     'Land a lethal indirect hit while rock blocks sight between the rig and the target.'],
   ['choke', 'narrows', 'Chokepoint', 'destruction', 'Sandstone fragments', [25, 150, 750],
@@ -7360,6 +7379,7 @@ function combatDamage(e, damage, arc = false, continuous = false) {
     damage *= .7;
   }
   if (e.mutations?.includes('armored')) damage *= .66;
+  if (e.ridgeTell === 'tracking') damage *= .75;
   if (e.bossId && damage > 0) {
     // Sustained damage stays effective, but a volley can't skip the encounter.
     const tier = e.bossProfile?.tier ?? 1;
@@ -8349,6 +8369,7 @@ function combatInterrupt(e, pause) {
   e.phase = 'rest';
   e.timer = pause;
   e.warning = false;
+  e.ridgeTell = undefined;
 }
 
 function combatJammer() {
@@ -9271,7 +9292,7 @@ function combatMoveEnemies(dt, wave, view) {
     if (!view && typeof flatsSpawnView === 'function') view = flatsSpawnView();
     return view?.bossVisible?.(e.x, e.z) ?? view?.(e.x, e.z, e) ?? true;
   };
-  let attackBoss;
+  let attackBoss, rigNearRidge;
   if (milestone) {
     for (const e of sim.enemies) if (e.bossId === 'board' && e.hp > 0) {
       combatBoardPhase(e);
@@ -9332,14 +9353,30 @@ function combatMoveEnemies(dt, wave, view) {
       e.angle = Math.atan2(aimX - e.x, aimZ - e.z);
     }
     if (e.charger) {
-      if (e.phase === 'pursue' && e.chargeCD <= 0 && distance > 2.4 && distance < 7.4 &&
-          !(milestone && sim.strikes.some(s => s.owner?.bossId)) && bodyVisible(e) &&
-          canyonHit(e.x, e.z, target.x, target.z, canyonRadius(e)) === 1) {
-        e.phase = 'tell';
-        e.timer = 0.68;
+      if (e.phase === 'pursue' && e.chargeCD <= 0 && distance > 2.4 && distance <= 9.4) {
+        const ridgeTell = canyon && e.kind === 'charger' && !e.mutations?.length && !decoy &&
+          (rigNearRidge ??= canyonNearRidge(p, 2.5));
+        if ((ridgeTell || distance < 7.4) && !(milestone && sim.strikes.some(s => s.owner?.bossId)) &&
+            bodyVisible(e) && canyonHit(e.x, e.z, target.x, target.z, canyonRadius(e)) === 1) {
+          e.phase = 'tell';
+          e.timer = ridgeTell ? chargerTrackTime : chargerTellTime;
+          if (ridgeTell) {
+            e.ridgeTell = 'tracking';
+            e.angle = Math.atan2(p.x - e.x, p.z - e.z);
+          }
+        }
+      } else if (e.phase === 'tell' && e.ridgeTell === 'tracking') {
+        const lure = hasDecoys && combatDecoyAt(e, true);
+        const aim = lure && canyonHit(e.x, e.z, lure.x, lure.z, canyonRadius(e)) === 1 ? lure : p;
+        e.angle = Math.atan2(aim.x - e.x, aim.z - e.z);
+        if (e.timer <= 0) {
+          e.ridgeTell = 'locked';
+          e.timer = chargerLockTime;
+        }
       } else if (e.phase === 'tell' && e.timer <= 0) {
         e.phase = 'charge';
         e.timer = 0.50;
+        e.ridgeTell = undefined;
       } else if (e.phase === 'charge' && e.timer <= 0) {
         e.phase = 'rest';
         e.timer = 0.40;
@@ -9349,7 +9386,7 @@ function combatMoveEnemies(dt, wave, view) {
       }
     }
     e.warning = e.phase === 'tell';
-    if (hasDecoys && e.warning) {
+    if (hasDecoys && e.warning && !e.ridgeTell) {
       const decoy = combatDecoyAt(e, true);
       if (decoy && canyonHit(e.x, e.z, decoy.x, decoy.z, canyonRadius(e)) === 1)
         e.angle = Math.atan2(decoy.x - e.x, decoy.z - e.z);

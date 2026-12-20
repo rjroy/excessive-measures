@@ -301,19 +301,92 @@ test('Narrows credits a live Charger ridge impact, not an enemy screened behind 
   assert.notEqual(screened.phase, 'tell', 'The ridge prevents a warning through rock');
   assert.equal(game.progress('crash'), 0);
 
-  Object.assign(game.rig, { x: 5.5, z: 0 });
-  const charger = game.add('charger', 1.5, 0);
+  game.place(3.9, 0);
+  const charger = game.add('charger', 1.4, 0);
   game.step();
-  assert.equal(charger.phase, 'tell');
+  assert.equal(charger.phase, 'tell', 'Away from rock the normal directional tell starts immediately');
+  assert.equal(charger.timer, .68);
   assert.ok(game.until(1, () => charger.phase === 'charge'));
   assert.equal(game.progress('crash'), 0, 'A charge alone is not an impact');
-  Object.assign(game.rig, { x: 5.5, z: 4 });
+  game.place(3.9, 4);
   assert.ok(game.until(.46, () => charger.phase === 'rest'), 'Rock ends the charge early');
   assert.ok(charger.x >= 5 && charger.x <= 7, 'The Charger comes to rest at the ridge face');
   assert.equal(game.progress('crash'), 1);
   assert.equal(game.rank('crash'), 1);
   game.wait(.25);
   assert.equal(game.progress('crash'), 1, 'Resting at the ridge cannot repeat the impact award');
+});
+
+test('Hard Stop extends Charger warning acquisition only near Narrows rock and with a clear lane', () => {
+  for (const [name, site, rig, start, warns] of [
+    ['inside both limits', 'narrows', [8.4, 12.4], [-.9, 12.4], true],
+    ['outside extended range', 'narrows', [8.4, 12.4], [-1.1, 12.4], false],
+    ['outside ridge proximity', 'narrows', [8.4, 12.6], [-.9, 12.6], false],
+    ['blocked lane', 'narrows', [8.4, 12.4], [4.5, 4], false],
+    ['Range', 'range', [5, 0], [-4.3, 0], false],
+    ['Flats', 'flats', [5, 0], [-4.3, 0], false],
+  ]) {
+    const game = harness(site);
+    game.stopSpawns();
+    game.place(...rig);
+    const charger = game.add('charger', ...start);
+    game.step();
+    assert.equal(charger.phase !== 'pursue', warns, name);
+    assert.equal(game.progress('crash'), 0, `${name}: acquisition alone does not count`);
+  }
+});
+
+test('Hard Stop: react to the windup, then bait the committed Charger into the ridge', () => {
+  const game = harness('narrows');
+  game.stopSpawns();
+  game.place(8.7, 11.64);
+  const charger = game.add('charger', 2.65, 8);
+  const hasShot = game.run('(a, b) => combatHasShot(a.x, a.z, b.x, b.z)');
+  const bearing = () => Math.atan2(game.rig.x - charger.x, game.rig.z - charger.z);
+  const now = () => game.run('sim.time');
+  const damage = game.run('(enemy, amount) => combatDamage(enemy, amount)');
+  const checkDamage = (expected, label) => {
+    const before = charger.hp;
+    assert.equal(damage(charger, .4), false);
+    assert.ok(Math.abs(before - charger.hp - expected) < 1e-9, label);
+  };
+  const hull = game.rig.hp;
+  assert.equal(hasShot(charger, game.rig), true);
+  game.step();
+  assert.notEqual(charger.phase, 'pursue', 'The visible Charger starts winding up');
+  const initialHeading = bearing();
+  const reaction = .3;
+  game.wait(reaction);
+  assert.notEqual(charger.phase, 'charge', 'The rig waits 300ms before reacting');
+  game.hold('up');
+  const windupFrames = Math.ceil(.44 / dt);
+  for (let i = Math.round(reaction / dt); i < windupFrames - 1; i++) game.step();
+  assert.equal(hasShot(charger, game.rig), false, 'The rig walks behind the corner before commitment');
+  checkDamage(.3, 'The last tracking frame reduces damage by 25%');
+  game.step();
+  const lockedAt = now();
+  const heading = charger.angle;
+  assert.ok(Math.abs(heading - initialHeading) > .1, 'The windup tracks the rig into cover');
+  assert.ok(Math.abs(heading - bearing()) < .025, 'The commitment points at the covered rig');
+  checkDamage(.4, 'Damage reduction is gone as soon as the heading locks');
+
+  game.hold('down');
+  assert.ok(game.until(.32 + 2 * dt, () => {
+    assert.equal(charger.angle, heading, 'The arrow does not steer after commitment');
+    return charger.phase === 'charge';
+  }), 'The committed Charger launches');
+  assert.ok(Math.abs(now() - lockedAt - .32) <= dt + 1e-9, 'The fixed heading warns for .32s');
+  game.hold(undefined);
+  assert.equal(hasShot(charger, game.rig), true, 'The rig moves back into sight without changing the aim');
+  checkDamage(.4, 'A live charge also takes full damage');
+  assert.equal(game.progress('crash'), 0, 'Launching does not count as a crash');
+  assert.ok(game.until(.45, () => charger.phase === 'rest'), 'The live charge ends early against rock');
+  assert.ok(charger.x > 6.3 && charger.x < 7 && charger.z < 10,
+    'The Charger reaches the west ridge face and cannot cross it');
+  assert.equal(game.rig.hp, hull, 'The rig avoids the charge without invulnerability');
+  assert.equal(game.progress('crash'), 1);
+  game.wait(.25);
+  assert.equal(game.progress('crash'), 1, 'Resting at the face cannot award again');
 });
 
 test('Narrows counts mortar kills through cover, but not exposed mortar or direct kills', () => {

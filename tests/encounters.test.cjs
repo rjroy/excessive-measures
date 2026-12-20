@@ -1490,12 +1490,12 @@ test('Narrows: a Charger waits behind a ridge face or clipped corner but warns i
 
 test('Narrows: a live Charger stops and rests early when its charge hits the ridge', () => {
   const game = movementFixture('narrows');
-  Object.assign(game.rig, { x: 5.5, z: 0 });
-  const charger = game.add('charger', 1.5, 0);
+  Object.assign(game.rig, { x: 3.9, z: 0 });
+  const charger = game.add('charger', 1.4, 0);
   game.step();
   assert.equal(charger.phase, 'tell', 'The charge starts with a clear warning lane');
   assert.ok(stepUntil(game, 1 / dt, () => charger.phase === 'charge'));
-  Object.assign(game.rig, { x: 5.5, z: 4 });
+  Object.assign(game.rig, { x: 3.9, z: 4 });
   assert.ok(stepUntil(game, 28, () => {
     assert.ok(charger.x <= 7 && !inFirstRidge(charger), 'The live charge cannot enter the rock');
     return charger.phase === 'rest';

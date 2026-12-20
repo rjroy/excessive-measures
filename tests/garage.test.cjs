@@ -46,6 +46,25 @@ test('Garage preview, input, and career finishes in Chromium', {
         award(id) { trialAward(id, 1); return trialFlush(); },
         flushTrials() { return trialFlush(); },
         finish() { return trialLoadout.finish; },
+        chargerLockCue() {
+          resetCombat('narrows');
+          combat.spawn = combat.fire = combat.special = Infinity;
+          Object.assign(sim.p, { x: 6.5, z: 11 });
+          const charger = combatAddEnemy(combat.tuning, 'charger', 6.5, 8.4);
+          const sample = () => {
+            rangeDrawEnemies(false);
+            const mesh = rangeArt.warnings[0];
+            if (!mesh?.visible) throw new Error('Expected a drawn Charger warning');
+            return mesh.material.uniforms.geometry.value.toArray();
+          };
+          stepCombat(STEP);
+          if (charger.ridgeTell !== 'tracking') throw new Error('Expected a tracking windup');
+          const tracking = sample();
+          sim.p.x = 7.55;
+          for (let i = 0; i < 60 && charger.ridgeTell === 'tracking'; i++) stepCombat(STEP);
+          if (charger.ridgeTell !== 'locked') throw new Error('Expected a committed heading');
+          return { tracking, locked: sample() };
+        },
       };
     </script>`));
     copyFileSync(join(root, '..', 'three.min.js'), join(run, 'three.min.js'));
@@ -317,6 +336,17 @@ test('Garage preview, input, and career finishes in Chromium', {
       await tick();
       assert.match(await garage.locator('#garage-item-name').textContent(), /Stabilizer legs/i);
       assert.ok(await equip.isEnabled(), 'The Bronze armor reward must remain unlocked after reload');
+    });
+    await t.test('a fully clipped Charger arrow still sends a distinct lock cue to the ring shader', async () => {
+      await page.reload();
+      await page.locator('#site-picker').selectOption('narrows');
+      await deploy();
+      const { tracking, locked } = await page.evaluate(() => window.garageTest.chargerLockCue());
+      // The clip fraction is relative to the 1.8u warning reach; the arrow starts at 1.17u.
+      assert.ok(locked[1] === 1 && locked[0] > 0 && locked[0] * 1.8 < 1.17,
+        'The fixture clips the arrow before its visible start');
+      assert.notDeepEqual(locked.slice(2), tracking.slice(2), 'Lock differs from the tracking ring');
+      assert.notDeepEqual(locked.slice(2), [0, 0], 'Lock has a ring phase signal independent of the arrow clip');
     });
     assert.deepEqual(errors, []);
   } finally {
