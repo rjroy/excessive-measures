@@ -6413,7 +6413,7 @@ const trialCatalog = [
   ['choke', 'narrows', 'Chokepoint', 'destruction', 'Sandstone fragments', [25, 150, 750],
     'Kill enemies inside any of the five marked passage cuts.'],
   ['evade', 'narrows', 'Disappearing Act', 'dash', 'Sandstorm trail', [1, 10, 30],
-    'Start a direct boss warning in sight, then put rock between the rig and the boss before impact. Lofted attacks do not count.'],
+    'Start in sight when a direct boss warning appears. Use rock to block first contact. If the attack never reaches you, break sight for at least 50 ms straight before release.'],
   ['survey', 'narrows', 'Canyon Surveyor', 'equipment', 'Expedition rack', [1, 3, 10],
     'Visit all seven numbered basins in any order. Surveys can repeat in one deployment. Leave and re-enter the last basin to log it again.'],
 ].map(([id, site, name, slot, reward, goals, description]) => ({ id, site, name, slot, reward, goals, description }));
@@ -6859,6 +6859,17 @@ function trialGroupWarnings(first) {
   }
 }
 
+function trialTrackWarningCover(strike) {
+  const warning = strike.trialWarning;
+  if (!warning?.exposed || warning.coveredDuringWarning || sim.time >= strike.at) return;
+  if (!trialWarningOccluded(strike)) {
+    warning.coverSince = undefined;
+    return;
+  }
+  warning.coverSince ??= sim.time;
+  if (sim.time - warning.coverSince >= .05 - 1e-9) warning.coveredDuringWarning = true;
+}
+
 function trialWarningContact(strike) {
   const warning = strike.trialWarning;
   if (warning && warning.occluded === undefined) {
@@ -6873,8 +6884,12 @@ function trialResolveWarning(strike, resolved) {
   const { attack } = warning;
   strike.trialWarning = null;
   attack.failed ||= !resolved || strike.hit;
-  attack.occluded ||= resolved && warning.occluded;
-  if (--attack.pending === 0 && !attack.failed && attack.occluded) trialAward('evade');
+  attack.contacted ||= warning.occluded !== undefined;
+  attack.occluded ||= warning.occluded;
+  attack.coveredDuringWarning ||= warning.coveredDuringWarning;
+  // Warning cover substitutes for screened first contact only on a complete miss.
+  if (--attack.pending === 0 && !attack.failed &&
+      (attack.contacted ? attack.occluded : attack.coveredDuringWarning)) trialAward('evade');
 }
 
 function combatStartWave(wave) {
@@ -9582,11 +9597,10 @@ function combatStepBossHazard(strike, dt) {
     inside = Math.abs(local.along) <= strike.length && Math.abs(local.across) <= r;
     if (rideAlong !== null) {
       inside &&= Math.abs(local.along - rideAlong) <= 1.15;
-      if (inside && strike.trialWarning) trialWarningContact(strike);
-      inside &&= canyonHit(owner.x, owner.z, p.x, p.z) === 1;
-    } else {
-      inside &&= canyonHit(strike.losX ?? x, strike.losZ ?? z, p.x, p.z) === 1;
     }
+    if (inside && strike.trialWarning) trialWarningContact(strike);
+    inside &&= rideAlong !== null ? canyonHit(owner.x, owner.z, p.x, p.z) === 1
+      : canyonHit(strike.losX ?? x, strike.losZ ?? z, p.x, p.z) === 1;
   } else if (shape === 'sweep') {
     inside = false;
     for (let i = 0; i < strike.arms; i++) {
@@ -9610,7 +9624,9 @@ function combatStepBossHazard(strike, dt) {
     }
     // Lofted attacks need no clear ray from the boss. Their local impact
     // still cannot reach the rig through rock.
-    inside = combatDist2(p.x, p.z, x, z) <= (strike.core ?? r) ** 2 && canyonHit(x, z, p.x, p.z) === 1 &&
+    inside = combatDist2(p.x, p.z, x, z) <= (strike.core ?? r) ** 2;
+    if (inside && strike.trialWarning) trialWarningContact(strike);
+    inside &&= canyonHit(x, z, p.x, p.z) === 1 &&
       (strike.losX == null || canyonHit(strike.losX, strike.losZ, p.x, p.z) === 1);
   }
   if (p.inv === 0 && !strike.hit && inside) {
@@ -9632,10 +9648,7 @@ function combatStepHostile(strike, dt) {
     return true;
   }
   if (strike.spent) return sim.time >= at + .16;
-  // Stationary warnings resolve at release. Moving attacks sample at their
-  // first overlap with the rig, before rock clips the hit.
-  if (strike.trialWarning && sim.time >= at && !strike.ride &&
-      strike.shape !== 'sweep' && kind !== 'flywheel') trialWarningContact(strike);
+  if (strike.trialWarning) trialTrackWarningCover(strike);
   if (strike.shape) return combatStepBossHazard(strike, dt);
   if (kind === 'collector' && sim.time >= strike.pullAt && sim.time < at) {
     const tail = combatBossEnd(strike, -strike.length * .94);
@@ -9670,6 +9683,7 @@ function combatStepHostile(strike, dt) {
     return sim.time >= at + strike.travel;
   }
   const inside = kind === 'shear' || kind === 'collector' ? combatHazardContains(strike, p) : d2 <= r ** 2;
+  if (inside && strike.trialWarning) trialWarningContact(strike);
   if (p.inv === 0 && inside && canyonHit(x, z, p.x, p.z) === 1) {
     if (strike.trialWarning) strike.hit = true;
     combatImpact(p);

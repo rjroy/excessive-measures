@@ -589,6 +589,114 @@ test('Disappearing Act credits a resolved direct warning screened by rock, not l
   }
 });
 
+for (const cover of ['sustained', 'flicker', 'initially hidden']) {
+  test(`Disappearing Act: ${cover} warning cover beyond Surveyor sweep reach`, () => {
+    const game = harness('narrows');
+    game.stopSpawns();
+    const exposedZ = 14.3, coveredZ = 13.8;
+    game.place(11.6, cover === 'initially hidden' ? coveredZ : exposedZ);
+    const boss = game.run(`() => {
+      const profile = combatBossById.get('surveyor');
+      if (combatEnterBoss(profile, () => false, 1) !== true) throw new Error('Surveyor did not enter');
+      const boss = sim.enemies.find(enemy => enemy.bossId === 'surveyor');
+      Object.assign(boss, { x: 2, z: 5.6, bossCycle: 0 });
+      combatBossTell(boss);
+      return boss;
+    }`)();
+    const strikes = game.run('sim.strikes');
+    const warning = strikes.find(strike => strike.owner === boss && strike.kind === 'survey-sweep');
+    const now = () => game.run('sim.time');
+    assert.ok(warning?.shape === 'sweep' && warning.at > now(), 'A real direct cue is pending');
+    const hasShot = game.run('(a, b) => combatHasShot(a.x, a.z, b.x, b.z)');
+    const exposed = () => hasShot(warning, game.rig);
+    const hull = game.rig.hp;
+    assert.equal(exposed(), cover !== 'initially hidden', 'Sightline when the cue appears');
+
+    game.wait(.2);
+    if (cover === 'sustained') {
+      game.walk('up', .5, () => !exposed());
+    } else if (cover === 'flicker') {
+      // Two sub-threshold breaks sum to more than 50ms but are not continuous.
+      for (let i = 0; i < 2; i++) {
+        game.place(11.6, coveredZ);
+        assert.equal(exposed(), false);
+        for (let tick = 0; tick < 2; tick++) {
+          game.step();
+          assert.equal(exposed(), false);
+          assert.ok(now() < warning.at);
+        }
+        game.place(11.6, exposedZ);
+        game.step();
+        assert.equal(exposed(), true);
+      }
+    }
+    if (cover !== 'flicker') {
+      const coveredAt = now();
+      while (now() - coveredAt < .05) {
+        game.step();
+        assert.equal(exposed(), false, 'Rock continuously blocks the cue origin');
+        assert.ok(now() < warning.at, 'All qualifying cover is sampled before release');
+      }
+    }
+    assert.equal(game.progress('evade'), 0, 'Do not credit a pending attack');
+
+    assert.ok(game.until(3, () => {
+      if (now() >= warning.at) {
+        assert.ok(Math.hypot(game.rig.x - warning.x, game.rig.z - warning.z) >
+          Math.hypot(warning.length, warning.r), 'No sweep pose can reach the rig, even without rock');
+      }
+      return !strikes.includes(warning);
+    }), 'The sweep resolves naturally');
+    assert.equal(game.rig.hp, hull);
+    assert.equal(warning.hit, undefined);
+    const expected = Number(cover === 'sustained');
+    assert.equal(game.progress('evade'), expected, 'Only sustained cover entered after the cue counts');
+    game.wait(.25);
+    assert.equal(game.progress('evade'), expected, 'The resolved attack can award only once');
+  });
+}
+
+test('Disappearing Act does not credit a screened Hydra link when its sibling hits', () => {
+  const game = harness('narrows');
+  game.stopSpawns();
+  const start = { x: 8.25, z: 12.3 };
+  game.place(start.x, start.z);
+  const boss = game.run(`() => {
+    const profile = combatBossById.get('hydra');
+    if (combatEnterBoss(profile, () => false, 1) !== true) throw new Error('Hydra did not enter');
+    const boss = sim.enemies.find(enemy => enemy.bossId === 'hydra');
+    Object.assign(boss, { x: 2, z: 5.6, bossCycle: 1 });
+    combatBossAux(boss, 'head', { x: 5.6, z: 8.6 });
+    combatBossAux(boss, 'head', { x: 12.5, z: 14.5 });
+    combatBossTell(boss);
+    return boss;
+  }`)();
+  const strikes = game.run('sim.strikes');
+  const links = strikes.filter(strike => strike.owner === boss && strike.kind === 'hydra-link');
+  assert.equal(links.length, 2, 'A single cue creates two direct links');
+  const [first, second] = links;
+  const now = () => game.run('sim.time');
+  const hasShot = game.run('(x, z) => combatHasShot(x, z, sim.p.x, sim.p.z)');
+  const hull = game.rig.hp;
+  assert.equal(hasShot(first.losX, first.losZ), true);
+  game.walk('up', .5, () => game.rig.z <= 11.2);
+  assert.ok(now() < first.at);
+  assert.equal(hasShot(first.losX, first.losZ), false);
+  const { along, across } = game.run('strike => combatHazardLocal(strike, sim.p)')(first);
+  assert.ok(Math.abs(along) <= first.length && Math.abs(across) <= first.r,
+    'The first link overlaps the rig but is screened by the ridge');
+  assert.ok(game.until(2, () => !strikes.includes(first)));
+  assert.equal(first.hit, undefined);
+  assert.equal(game.progress('evade'), 0, 'The sibling link is still pending');
+  assert.ok(strikes.includes(second) && !second.hit);
+  game.walk('down', .3, () => game.rig.z >= start.z - .05);
+  assert.equal(hasShot(second.losX, second.losZ), true);
+  assert.ok(game.until(1, () => !strikes.includes(second)));
+  assert.equal(second.hit, true);
+  assert.equal(game.rig.hp, hull - 1);
+  assert.equal(game.progress('evade'), 0, 'A damaging sibling disqualifies the grouped attack');
+});
+
 for (const coverTiming of ['before reach', 'after pass']) {
   test(`Disappearing Act: Surveyor sweep, break sight ${coverTiming}`, () => {
     const game = harness('narrows');
