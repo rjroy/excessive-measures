@@ -368,7 +368,7 @@ test('Garage preview, input, and career finishes in Chromium', {
       assert.notDeepEqual(locked.slice(2), [0, 0], 'Lock has a ring phase signal independent of the arrow clip');
     });
 
-    await t.test('compact Field Trials switches between Ice, Narrows, and Freight', async () => {
+    await t.test('compact Field Trials switches between Ice, Narrows, Freight, and the empty Scrapyard', async () => {
       await page.setViewportSize({ width: 390, height: 700 });
       await page.reload();
       await page.getByLabel('Field', { exact: true }).selectOption('ice');
@@ -422,15 +422,24 @@ test('Garage preview, input, and career finishes in Chromium', {
       await previewMastery('freight-master', 'Night Shift');
 
       await trialsTab.click();
+      const scrapyard = panel.getByRole('button', { name: 'The Scrapyard', exact: true });
+      await scrapyard.click();
+      assert.equal(await scrapyard.getAttribute('aria-pressed'), 'true', 'The Garage can select The Scrapyard');
+      assert.ok(await board.getByText(/no field trials or mastery finish/i).isVisible());
+      assert.equal(await trials.count(), 0, 'The Scrapyard must not retain Freight trial cards');
+      assert.equal(await board.getByRole('heading', { name: /mastery finish/i }).count(), 0);
+      assert.equal(await board.getByRole('button', { name: 'Preview finish' }).count(), 0);
+      assert.equal(await cue.isVisible(), false, 'The empty board must not advertise more trials');
+
       await ice.click();
-      assert.equal(await trials.count(), 5, 'Leaving Freight restores the Ice Shelf trial cards');
-      assert.ok(await cue.isVisible(), 'The compact scroll cue remains visible');
+      assert.equal(await trials.count(), 5, 'Leaving The Scrapyard restores the Ice Shelf trial cards');
+      assert.ok(await cue.isVisible(), 'The compact scroll cue returns with the Ice Shelf trials');
       await previewMastery('ice-master', 'Aurora');
       assert.deepEqual(await page.evaluate(() => window.garageTest.loadout()), before,
         'Browsing mastery finishes must not change the installed career loadout');
       await closeGarage();
       assert.equal(await page.getByLabel('Field', { exact: true }).inputValue(), 'ice',
-        'Browsing Freight records in the Garage must not change the deployment Field');
+        'Browsing other records in the Garage must not change the deployment Field');
     });
 
     for (const [field, viewport, rewards] of [

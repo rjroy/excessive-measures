@@ -55,6 +55,7 @@ Keep a field recognizable enough to learn. Change how players use space, time, a
 | The Narrows | Do I break sight behind rock, line enemies up in a cut, or fire over cover? |
 | The Ice Shelf | Do I stay on packed ice, spend a fragile crossing, or turn the resulting water into a moat? |
 | The Freight Terminal | Do I cross before the engine, let the train shield me, or lure something onto the line? |
+| The Scrapyard | Do I cut a firing lane through this pile now, or move around it and keep the shelter for a later wave? |
 
 Make prominent landmarks live up to what they suggest. Where possible, let a hazard become a tool. Apply the consequences consistently enough that players can predict the result of a combination they've never tried.
 

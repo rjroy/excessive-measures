@@ -994,6 +994,7 @@
         <option value="narrows">The Narrows</option>
         <option value="ice">The Ice Shelf</option>
         <option value="freight">The Freight Terminal</option>
+        <option value="scrapyard">The Scrapyard</option>
       </select>
       <span id="site-detail" aria-live="polite">Compact test bay · fixed view</span>
     </div>
@@ -1140,7 +1141,7 @@
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">?</td><td>This help</td></tr>
   </table>
-  <p>Choose Field in the lab: Test Range 07 is a compact fixed bay, Relay Flats is a scrolling salt yard, The Narrows is a scrolling canyon maze, The Ice Shelf has packed routes and breakable plates, and The Freight Terminal is a rail yard with moving trains.</p>
+  <p>Choose Field in the lab: Test Range 07 is a compact fixed bay, Relay Flats is a scrolling salt yard, The Narrows is a scrolling canyon maze, The Ice Shelf has packed routes and breakable plates, The Freight Terminal has moving trains, and The Scrapyard has destructible cover.</p>
   <p>At the bench, choose delivery, payload, defeat reaction and targeting. Save the build as a named prototype. Tab moves between controls; arrow keys change a focused component.</p>
   <p id="parts-help"></p>
   <p>Attacks aim automatically. Both presets use Proximity: the nearest enemy by default, but wells seek clusters and fire pools can follow them. Other targeting systems are in the Parts catalog.</p>
@@ -1149,6 +1150,7 @@
   <p><strong>The Narrows:</strong> Take the winding cuts between sandstone spines and look for another exit when a basin gets crowded. Rock stops movement, and direct fire needs a clear line of sight. Mortars and artillery arc over rock; orbitals strike from above. Move out of marked landing zones even when you’re behind cover. Worn survey markings are for navigation only. There are no pads or field buffs.</p>
   <p><strong>The Ice Shelf:</strong> Steer against a slide to brake. Packed routes are slippery but never break. Your rig and bosses wear down the surrounding plates; dashes and bosses take two passages instead of one. When a plate starts to fail, leave before it collapses. Water slows the rig and damages its hull if you stay in it. Keep steering or dash back onto intact ice. Broken plates refreeze slowly.</p>
   <p><strong>The Freight Terminal:</strong> Check both tracks before crossing. Look for warning lights and listen for bells and a horn from the approaching train. Get off the track and wait for the last car to clear. Trains can destroy rigs and hostiles, even during a dash. Containers and passing trains block direct fire.</p>
+  <p><strong>The Scrapyard:</strong> Scrap piles block movement and direct fire until destroyed. Direct fire aims at exposed hostiles first. If they are all behind cover, it targets the scrap pile blocking the shot. Blasts and charging hostiles can also destroy piles. Gaps stay open for the rest of the deployment.</p>
   <p><strong>Encounter warnings:</strong> Stampede sends chargers, Encirclement brings enemies from separate approaches, Breeding Season sends more Splitters and Broodmothers, and Barrage sends more batteries. The HUD warns before each event and shows time remaining.</p>
   <p><strong>Elites from Wave 4:</strong> Regular enemies and specialists can carry mutations. From Wave 8, some pair a defensive mutation with an attack mutation. Visors absorb part of each hit, and green ribs heal a quarter of maximum hull per second, even under fire. Ribbed bellies leave a double-ring blast after defeat. Red cracks warn of a one-time vent at 75% hull or lower; finish the enemy during the warning to cancel it. Horns warn of a shock when you come within five units. Split chevrons warn of a blink from up to twelve units away; the ground mark shows where it will arrive.</p>
   <p><strong>Bosses every fifth wave:</strong> Draws do not repeat within a run through Wave 95. Fight Tier 1 on Waves 5–20, Tier 2 on Waves 25–40, Tier 3 on Waves 45–55, and the Board on Wave 60. The remaining bosses appear on Waves 65–95. From Wave 100, each boss wave draws a distinct pair until all pairs have been seen.</p>
@@ -5336,7 +5338,7 @@ const rangeFxVert = `
 const rangeFxFrag = `
   uniform vec3 tint, hot;
   uniform vec4 geometry;
-  uniform float t, life, mode, seed;
+  uniform float t, life, mode, seed, inkBeam;
   varying vec2 vUv;
   float band(float v,float center,float w){return 1.-smoothstep(w*.26,w,abs(v-center));}
   void main(){
@@ -5379,8 +5381,18 @@ const rangeFxFrag = `
          white=.44;
        }
     }else if(mode<4.5){
-      float core=band(p.y,0.,.19*life+.035);
       float envelope=smoothstep(0.,.035,vUv.x)*(1.-smoothstep(.94,1.,vUv.x));
+      if(inkBeam>.5){
+        // On pale pavement, a dark spine carries the shot. Color lives on its shoulders.
+        float px=fwidth(p.y);
+        float spine=1.-smoothstep(.22,.28+px*.42,abs(p.y));
+        float shoulder=band(abs(p.y),.43,max(.16,px*.72));
+        vec3 ink=mix(mix(tint,hot,.16),mix(hot,tint,.10),spine);
+        gl_FragColor=vec4(ink,envelope*min(1.,life*3.)*max(spine,shoulder*.88*life));
+        #include <colorspace_fragment>
+        return;
+      }
+      float core=band(p.y,0.,.19*life+.035);
       float halo=pow(max(0.,1.-abs(p.y)),3.);
       alpha=(core*.96+halo*.48)*envelope*life;
       white=core;
@@ -5581,8 +5593,14 @@ const rangeFxFrag = `
       }
       float outline=edgeLine*mix(ticks*.86,1.,armed);
       vec3 ink=mix(tint,hot,clamp(max(outline*.78,pattern*.68+guide*.64),0.,1.));
-      gl_FragColor=vec4(mix(ink*.21,ink,clamp(outline+pattern+guide,0.,1.)),
-        clamp((outline*.99+pattern*.54+guide*.77+fill)*life,0.,1.));
+      vec3 pigment=mix(ink*.21,ink,clamp(outline+pattern+guide,0.,1.));
+      float opacity=clamp((outline*.99+pattern*.54+guide*.77+fill)*life,0.,1.);
+      if(inkBeam>.5 && mode>21.5 && mode<22.5){
+        float spine=(1.-smoothstep(.17,.25+fwidth(p.y)*.4,q.y))*step(q.x,edgeR);
+        pigment=mix(pigment,mix(hot,tint,.09),spine);
+        opacity=max(opacity,spine*min(1.,life*1.3));
+      }
+      gl_FragColor=vec4(pigment,opacity);
       #include <colorspace_fragment>
       return;
     }
@@ -5594,7 +5612,7 @@ const rangeFxFrag = `
 function rangeEffect(parent, mode, color) {
   const mat = new THREE.ShaderMaterial({
     uniforms: { tint: { value: color }, hot: { value: rangeArt.tint.pearl },
-      mode: { value: mode }, t: { value: 0 }, life: { value: 1 }, seed: { value: 0 },
+      mode: { value: mode }, t: { value: 0 }, life: { value: 1 }, seed: { value: 0 }, inkBeam: { value: 0 },
       geometry: { value: new THREE.Vector4() } },
     vertexShader: rangeFxVert, fragmentShader: rangeFxFrag,
     transparent: true, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, depthWrite: false,
@@ -6240,6 +6258,381 @@ function rangeFreightDraw(view, freight) {
   }
 }
 
+// Scrapyard: the pile footprint belongs to combat. Its folded skins, straps and
+// flying pieces are made from a separate, deterministic set of art rolls.
+const SCRAPYARD_X = 60, SCRAPYARD_Z = 42, SCRAP_BURSTS = 8, SCRAP_PER_BURST = 20;
+const scrapyardRoll = (seed, i) => {
+  let bits = Math.imul(seed ^ Math.imul(i + 1, 0x9e3779b9), 0x85ebca6b);
+  bits = Math.imul(bits ^ bits >>> 13, 0xc2b2ae35);
+  return ((bits ^ bits >>> 16) >>> 0) / 2 ** 32;
+};
+const scrapyardDeck = stage => 1.68 - stage * .22;
+const scrapyardTopY = (stage, x) => scrapyardDeck(stage) - stage * .126 * (x + .5);
+// The torn skin runs across the crown, not around the bounds like a warning.
+const SCRAPYARD_TEAR = [[-.101, -.363], [.054, -.248], [.021, -.096], [.166, .018],
+  [.114, .146], [.248, .252], [.203, .387]];
+const SCRAPYARD_TEAR_LIFT = .104;
+
+function scrapyardColors() {
+  const colors = {
+    ground: _light ? '#a09a91' : '#4c4b4d', distance: _light ? '#aaa399' : '#47464b',
+    seam: _light ? '#807b74' : '#3e3d40', paint: _light ? '#696762' : '#84817b',
+    apron: _light ? '#8b857d' : '#3e3d3e', rim: _light ? '#373a40' : '#262729',
+    rimPaint: _light ? '#e3dbc9' : '#bdb49f',
+    steel: '#656b6c', raw: '#a5a6a1', seamMetal: '#333638', rubber: '#25282b',
+    rust: '#795141', strap: '#373438', glass: '#2a4044', char: '#261d25',
+    hot: '#ffab51', spark: '#fff0ca',
+  };
+  const looks = [
+    ['#a58047', '#427d78', '#72948d', '#c5b99a'], // Municipal bodies
+    ['#557483', '#997369', '#b26555', '#c2b5a0'], // Delivery vans
+    ['#786f82', '#527876', '#687ea0', '#a3a394'], // Press offcuts
+  ];
+  return {
+    ...Object.fromEntries(Object.entries(colors).map(([key, hex]) => [key, new THREE.Color(hex)])),
+    looks: looks.map(look => look.map(hex => new THREE.Color(hex))),
+  };
+}
+
+// Bake material colors into the positions once. Each look and failure stage
+// then needs only one shared instanced draw, not a mesh per strap or wheel.
+function scrapyardGeometry(draw) {
+  const positions = [], pigments = [], v = new THREE.Vector3(), pose = new THREE.Object3D();
+  function tri(a, b, c, color) {
+    positions.push(...a, ...b, ...c);
+    for (let j = 0; j < 3; j++) pigments.push(color.r, color.g, color.b);
+  }
+  function part(color, pos, size, geometry = rangeArt.geo.box, rot = [0, 0, 0]) {
+    pose.position.set(...pos);
+    pose.scale.set(...size);
+    pose.rotation.set(...rot);
+    pose.updateMatrix();
+    const { index, attributes: { position } } = geometry;
+    for (let j = 0, n = index ? index.count : position.count; j < n; j++) {
+      v.fromBufferAttribute(position, index ? index.getX(j) : j).applyMatrix4(pose.matrix);
+      positions.push(v.x, v.y, v.z);
+      pigments.push(color.r, color.g, color.b);
+    }
+  }
+  draw(part, tri);
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(pigments, 3));
+  geo.computeVertexNormals();
+  return geo;
+}
+
+function scrapyardTear(tri, c, stage, heat = false) {
+  const strip = (left, right, lift, color) => {
+    const point = (i, offset) => {
+      const [x, z] = SCRAPYARD_TEAR[i], tip = i === 0 || i === SCRAPYARD_TEAR.length - 1;
+      const side = x + offset * (tip ? .36 : i % 2 ? 1 : .83);
+      return [side, scrapyardTopY(stage, side) + lift, z];
+    };
+    for (let i = 1; i < SCRAPYARD_TEAR.length; i++) {
+      const a = point(i - 1, left), b = point(i, left), e = point(i, right), d = point(i - 1, right);
+      const ink = typeof color === 'function' ? color(i) : color;
+      tri(a, b, e, ink);
+      tri(a, e, d, ink);
+    }
+  };
+  if (heat) {
+    strip(-.026, .038, SCRAPYARD_TEAR_LIFT + .013, i => i % 3 === 0 ? c.spark : c.hot);
+    return;
+  }
+  const width = stage === 2 ? .117 : .089;
+  strip(-width, width, SCRAPYARD_TEAR_LIFT, i => i % 2 ? c.raw : c.steel);
+  strip(-width * .63, width * .76, SCRAPYARD_TEAR_LIFT + .006, c.char);
+}
+
+function scrapyardBale(c, look, stage) {
+  return scrapyardGeometry((part, tri) => {
+    const paint = c.looks[look], deck = scrapyardDeck(stage), bevel = rangeArt.geo.bevel, piston = rangeArt.geo.piston;
+    const rim = [[-.472, -.5], [-.5, -.476], [-.5, .473], [-.478, .5],
+      [.473, .5], [.5, .475], [.5, -.475], [.472, -.5]];
+    const levels = [0, .14, .36, .42, .68, .74, 1];
+    const rings = levels.map((level, j) => rim.map(([x, z], i) => {
+      const upper = Math.max(0, level - .4), buckled = stage * upper * (x + .5);
+      const scale = [1, .984, .953, .986, .948, .978, .949][j];
+      const seam = j > 0 && j < 6 ? (scrapyardRoll(look + 1, i * 5 + j) - .5) * .115 : 0;
+      return [x * scale - .059 * buckled, deck * level + seam - .21 * buckled, z * scale];
+    }));
+    const layers = [c.seamMetal, paint[0], c.rust, paint[1], c.seamMetal, paint[2]];
+    for (let i = 0; i < rim.length; i++) {
+      const k = (i + 1) % rim.length;
+      for (let j = 1; j < rings.length; j++) {
+        const a = rings[j - 1], b = rings[j], color = layers[j - 1];
+        tri(a[i], a[k], b[k], rangeMix(color, c.rust, .05 + .24 * scrapyardRoll(look, i + j * 8)));
+        tri(a[i], b[k], b[i], color);
+      }
+      const top = rings.at(-1);
+      const skin = rangeMix(paint[2], stage === 2 ? c.char : c.rust, [.25, .43, .63][stage]);
+      tri(top[i], top[k], [-.06, deck - .055 * stage, .07], skin);
+    }
+    // Side-on clues: compressed door skins, glass seams and jagged bright metal.
+    for (let side = 0; side < 4; side++) {
+      const angle = side * Math.PI / 2, sin = Math.sin(angle), cos = Math.cos(angle);
+      const panel = (color, x, y, z, w, h, slope = 0) =>
+        part(color, [x * cos + z * sin, y, z * cos - x * sin], [w, h, .013], bevel, [0, angle, slope]);
+      panel(paint[3], -.10, deck * .34, .483, .52, .131, -.065);
+      panel(c.glass, -.12, deck * .59, .482, .40, .126, .08);
+      panel(paint[1], .21, deck * .57, .482, .26, .131, .20);
+      panel(c.rust, .15, deck * .25, .485, .33, .100, -.13);
+      panel(c.raw, -.16, deck * .72, .486, .22, .039, .11);
+      if (stage) {
+        const tear = (side % 2 ? 1 : -1) * .23;
+        panel(c.seamMetal, tear, deck * .84, .487, .22, .094, -.51);
+        panel(c.raw, tear - .04, deck * .86, .491, .17, .027, -.53);
+      }
+    }
+    const top = (color, x, y, z, w, h, d, angle = 0, shape = bevel) =>
+      part(color, [x, scrapyardTopY(stage, x) + y, z], [w, h, d], shape, [0, angle, 0]);
+    // The broad pale roof breaks into two displaced pieces, then loses its windshield.
+    if (!stage) {
+      top(c.rust, .22, .012, .06, .34, .12, .63, -.13);
+      top(paint[3], .23, .065, .04, .30, .105, .55, -.13);
+      top(c.glass, .222, .119, .16, .253, .031, .16, -.13);
+      top(paint[look === 1 ? 0 : 2], .25, .122, -.064, .27, .026, .255, -.13);
+      top(c.raw, .294, .14, -.064, .013, .009, .226, -.13);
+    } else if (stage === 1) {
+      top(paint[3], .258, .062, -.130, .264, .098, .326, -.33);
+      top(paint[2], .283, .122, -.157, .205, .031, .244, -.33);
+      top(c.rust, .317, .035, .216, .238, .087, .285, .26);
+      top(c.glass, .332, .087, .221, .186, .038, .193, .26);
+    } else {
+      top(c.rust, .311, .004, -.165, .235, .099, .263, -.35);
+      top(c.steel, .315, .047, -.166, .196, .073, .191, -.35);
+      top(c.raw, .344, .081, -.165, .113, .039, .16, -.35);
+    }
+    top(paint[1], -.07, .053, -.32, .44, .104, .18, .16);
+    top(c.rust, -.08, .107, -.33, .20, .013, .085, -.19);
+    // Exposed engine block with rocker covers, ribs and exhaust ports.
+    if (look !== 1) {
+      top(c.seamMetal, -.213, .063, -.127, .28, .18, .27);
+      top(c.steel, -.204, .13, -.12, .273, .13, .239);
+      for (const side of [-1, 1]) {
+        top(c.raw, -.204 + side * .077, .199, -.117, .066, .047, .211);
+        for (let i = 0; i < 3; i++) top(c.seamMetal, -.204 + side * .077, .224, -.182 + i * .064,
+          .028, .017, .031, 0, piston);
+      }
+      for (let i = 0; i < 4; i++) top(c.raw, -.302 + i * .066, .112, .005, .021, .082, .059);
+    }
+    const wheel = (x, z, size) => {
+      top(c.rubber, x, .08, z, size, .15, size * .91, .2, piston);
+      top(c.steel, x, .153, z, size * .72, .051, size * .64, .2, piston);
+      top(c.seamMetal, x, .181, z, size * .39, .013, size * .35, .2, piston);
+      for (let i = 0; i < 5; i++) {
+        const a = i * RANGE_TAU / 5;
+        top(c.raw, x + Math.cos(a) * size * .25, .187, z + Math.sin(a) * size * .21, .027, .017, .029, 0, piston);
+      }
+    };
+    wheel(-.215, .235, look === 2 ? .27 : .31);
+    if (look === 1) wheel(-.236, -.092, .29);
+    // Black press bands follow the footprint; a failed band leaves separated,
+    // curled tips with an exposed tear in the skin between them.
+    for (const side of [-1, 1]) {
+      const x = side * .082, split = stage > (side < 0 ? 1 : 0);
+      for (const end of [-1, 1]) {
+        const edge = scrapyardTopY(stage, x);
+        part(c.strap, [x, edge * .49, end * .49], [.023, edge * .97, .020]);
+        part(c.strap, [x, edge + .049, end * .477], [.023, .198, .016], bevel, [-end * .14, 0, 0]);
+        part(c.raw, [x, .13, end * .496], [.036, .11, .008]);
+      }
+      if (!split) {
+        top(c.strap, x, .145, -.021, .048, .029, .918);
+        top(c.steel, x, .164, -.277, .065, .029, .085);
+      } else {
+        top(c.strap, x - side * .044, .111, -.36, .054, .049, .218, side * .31);
+        top(c.strap, x - side * .084, .102, .340, .049, .041, .233, side * .42);
+        part(c.raw, [x - side * .104, scrapyardTopY(stage, x) + .123, .257],
+          [.082, .038, .046], bevel, [0, side * .45, -.49]);
+      }
+    }
+    if (stage) scrapyardTear(tri, c, stage);
+  });
+}
+
+function scrapyardScar(c) {
+  return scrapyardGeometry((part, tri) => {
+    const soot = rangeMix(c.ground, c.seam, .67), flake = rangeMix(c.ground, c.rust, .70);
+    for (let i = 0; i < 11; i++) {
+      const point = j => {
+        const a = j * RANGE_TAU / 11, r = .72 + .28 * scrapyardRoll(19, j % 11);
+        return [Math.cos(a) * r * .47, .011, Math.sin(a) * r * .41];
+      };
+      tri(point(i + 1), point(i), [-.04, .011, .06], soot);
+    }
+    for (let i = 0; i < 19; i++) {
+      const roll = n => scrapyardRoll(i + 133, n);
+      const color = i % 4 === 0 ? rangeMix(c.ground, c.raw, .28) : i % 3 === 0 ? soot : flake;
+      part(color, [(roll(0) - .5) * .75, .022, (roll(1) - .5) * .71],
+        [.028 + roll(2) * .092, .014, .016 + roll(3) * .057], rangeArt.geo.box, [0, roll(4) * 6, 0]);
+    }
+  });
+}
+
+function scrapyardPaving(root, c, piles) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#eeeeee';
+  ctx.fillRect(0, 0, 512, 512);
+  for (let i = 0; i < 4700; i++) {
+    const x = scrapyardRoll(301, i * 2), z = scrapyardRoll(301, i * 2 + 1);
+    ctx.fillStyle = i % 3 ? 'rgba(12,11,14,.06)' : 'rgba(255,255,255,.30)';
+    ctx.fillRect(x * 512, z * 512, 1 + i % 5, 1 + i % 3);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(49, 49);
+  const ground = new THREE.MeshStandardMaterial({ map, color: c.ground, roughness: .97 });
+  rangeFlat(root, ground, 0, -.018, 0, 520, 520).receiveShadow = true;
+  const markings = new THREE.Group(), seam = rangeInk(c.seam), paint = rangeInk(c.paint),
+    apron = rangeInk(c.apron), rim = rangeInk(c.rim), rimPaint = rangeInk(c.rimPaint);
+  for (let x = -50; x < SCRAPYARD_X; x += 10) {
+    rangeFlat(markings, seam, x, -.013, 0, .033, 2 * SCRAPYARD_Z);
+    for (let z = -35; z < SCRAPYARD_Z; z += 10)
+      rangeFlat(markings, seam, x - 5, -.012, z + (x % 20 ? 1.6 : -.93), 10, .036);
+  }
+  for (const side of [-1, 1]) {
+    // A continuous curb painted on the ground, not another collision object.
+    rangeFlat(markings, apron, 0, -.016, side * (SCRAPYARD_Z + 1.7), 2 * (SCRAPYARD_X + 3.4), 3.4);
+    rangeFlat(markings, apron, side * (SCRAPYARD_X + 1.7), -.016, 0, 3.4, 2 * SCRAPYARD_Z);
+    rangeFlat(markings, rim, 0, -.009, side * SCRAPYARD_Z, 2 * SCRAPYARD_X + .76, .76);
+    rangeFlat(markings, rim, side * SCRAPYARD_X, -.008, 0, .76, 2 * SCRAPYARD_Z);
+    rangeFlat(markings, rimPaint, 0, -.004, side * SCRAPYARD_Z, 2 * SCRAPYARD_X + .26, .26);
+    rangeFlat(markings, rimPaint, side * SCRAPYARD_X, -.003, 0, .26, 2 * SCRAPYARD_Z);
+    for (let x = -56; x <= 56; x += 8)
+      rangeFlat(markings, paint, x, -.008, side * (SCRAPYARD_Z - .69), x % 16 ? 2.1 : 5.7, .21);
+    for (let z = -36; z <= 36; z += 6)
+      rangeFlat(markings, paint, side * (SCRAPYARD_X - .69), -.008, z, .21, z % 12 ? 1.5 : 4.7);
+    for (const z of [-SCRAPYARD_Z, SCRAPYARD_Z]) {
+      rangeFlat(markings, rim, side * (SCRAPYARD_X - 2), -.006, z - Math.sign(z) * .69, 3, .31);
+      rangeFlat(markings, rim, side * (SCRAPYARD_X - .69), -.005, z - Math.sign(z) * 2, .31, 3);
+    }
+  }
+  root.add(rangeBake(markings));
+  const clear = (x, z, w, d) => !piles.some(({ bounds: [x0, z0, x1, z1] }) =>
+    x + w / 2 > x0 && x - w / 2 < x1 && z + d / 2 > z0 && z - d / 2 < z1);
+  const gate = [[0, 4.7], [0, -4.7], [-9, 4.7], [9, 4.7]].find(([x, z]) => clear(x, z, 12, 2.6));
+  if (gate) {
+    const [x, z] = gate;
+    root.add(rangeStencil('THE SCRAPYARD', c.paint, 11.4, 1.37, [x, .006, z]));
+    root.add(rangeStencil('METALS RECOVERY  /  06', c.paint, 8.6, .72, [x, .006, z + 1.05]));
+  }
+}
+
+function rangeScrapyardArena(yard) {
+  const root = new THREE.Group(), c = scrapyardColors(), pose = new THREE.Object3D();
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .84, metalness: .12 });
+  const heat = scrapyardGeometry((_, tri) => scrapyardTear(tri, c, 2, true));
+  const specs = c.looks.flatMap((_, look) => [0, 1, 2].map(stage => [scrapyardBale(c, look, stage), material, true]));
+  specs.push([scrapyardScar(c), material, false], [heat, new THREE.MeshBasicMaterial({ vertexColors: true }), false]);
+  const chips = new THREE.InstancedMesh(rangeArt.geo.bevel,
+    new THREE.MeshStandardMaterial({ roughness: .62, metalness: .17 }), SCRAP_BURSTS * SCRAP_PER_BURST);
+  chips.count = 0;
+  chips.frustumCulled = false;
+  chips.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  root.add(chips);
+  scrapyardPaving(root, c, yard.piles);
+  return { root, c, pose, specs, meshes: [], chips, sparks: rangeParticlePool(384, true, root), bursts: [], capacity: 0,
+    marker: new THREE.Vector3(), fog: new THREE.Fog(c.distance, FLATS_FOG_NEAR, FLATS_FOG_NEAR + FLATS_FOG_SPAN) };
+}
+
+function scrapyardBind(view, yard) {
+  view.source = yard.piles;
+  view.bursts.length = 0;
+  view.piles = yard.piles.map(({ bounds: [x0, z0, x1, z1] }) => {
+    const x = (x0 + x1) / 2, z = (z0 + z1) / 2, seed = Math.imul(Math.round(x * 100), 0x45d9f3b) ^ Math.round(z * 100);
+    const turn = Math.floor(scrapyardRoll(seed, 1) * 4), w = x1 - x0, d = z1 - z0;
+    const { pose } = view;
+    pose.position.set(x, 0, z);
+    pose.rotation.set(0, turn * Math.PI / 2, 0);
+    pose.scale.set(turn % 2 ? d : w, .88 + .32 * scrapyardRoll(seed, 2), turn % 2 ? w : d);
+    pose.updateMatrix();
+    return { x, z, w, d, seed, matrix: pose.matrix.clone(), stage: -1,
+      look: Math.floor(scrapyardRoll(seed, 3) * view.c.looks.length) };
+  });
+  if (view.capacity >= Math.max(1, view.piles.length)) return;
+  for (const mesh of view.meshes) { view.root.remove(mesh); mesh.dispose(); }
+  view.capacity = Math.max(1, view.piles.length);
+  view.meshes = view.specs.map(([geo, material, solid]) => {
+    const mesh = new THREE.InstancedMesh(geo, material, view.capacity);
+    mesh.count = 0;
+    mesh.castShadow = solid;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    view.root.add(mesh);
+    return mesh;
+  });
+}
+
+function scrapyardReadPiles(view, yard, time) {
+  const reset = view.source !== yard.piles || time < view.lastTime;
+  if (reset) scrapyardBind(view, yard);
+  view.lastTime = time;
+  let changed = reset;
+  for (let i = 0; i < view.piles.length; i++) {
+    const p = view.piles[i], { hp, maxHp } = yard.piles[i];
+    const stage = hp <= 0 ? 3 : hp <= maxHp * .35 ? 2 : hp < maxHp ? 1 : 0;
+    if (stage === p.stage) continue;
+    if (stage === 3 && p.stage >= 0 && view.bursts.length < SCRAP_BURSTS &&
+      (p.x - sim.p.x) ** 2 + (p.z - sim.p.z) ** 2 < 44 ** 2) view.bursts.push({ p, at: time });
+    p.stage = stage;
+    changed = true;
+  }
+  if (!changed) return;
+  const scar = view.meshes.length - 2, heat = view.meshes[scar + 1];
+  for (const mesh of view.meshes) mesh.count = 0;
+  for (const p of view.piles) {
+    const mesh = view.meshes[p.stage === 3 ? scar : p.look * 3 + p.stage];
+    mesh.setMatrixAt(mesh.count++, p.matrix);
+    if (p.stage === 2) heat.setMatrixAt(heat.count++, p.matrix);
+  }
+  for (const mesh of view.meshes) mesh.instanceMatrix.needsUpdate = mesh.count > 0;
+}
+
+function rangeScrapyardDraw(view, yard) {
+  const time = sim.time, { pose, chips, sparks, c, marker } = view;
+  view.bursts = view.bursts.filter(({ at }) => time - at < .90);
+  scrapyardReadPiles(view, yard, time);
+  let flecks = 0, count = 0;
+  const spark = (x, y, z, size, color, alpha) => {
+    if (alpha > 0 && flecks < sparks.capacity) rangeWriteFleck(sparks.arrays, flecks++, x, y, z, size, color, alpha, 1);
+  };
+  for (const { p, at } of view.bursts) for (let i = 0; i < SCRAP_PER_BURST; i++) {
+    const a = (i / SCRAP_PER_BURST + scrapyardRoll(p.seed, i) * .087) * RANGE_TAU;
+    const t = time - at, r = .29 + t * (2.6 + 3.8 * scrapyardRoll(p.seed, i + 43));
+    const x = p.x + Math.cos(a) * r * p.w / 5.6, z = p.z + Math.sin(a) * r * p.d / 5.6;
+    const y = .63 + t * (4 + 5 * scrapyardRoll(p.seed, i + 99)) - 11.8 * t * t;
+    if (y <= .045) continue;
+    const size = (.17 + .46 * scrapyardRoll(p.seed, i + 84)) * (1 - rangeClamp((t - .39) / .52));
+    pose.position.set(x, y, z);
+    pose.rotation.set(a + t * 9, a - t * 5, a * .82 + t * 7);
+    pose.scale.set(size, size * .16, size * .52);
+    pose.updateMatrix();
+    chips.setMatrixAt(count, pose.matrix);
+    chips.setColorAt(count++, i % 7 === 0 ? c.raw : i % 4 === 0 ? c.rust : c.looks[p.look][i % 4]);
+    if (i % 2 === 0 && t < .31) spark(x, y + .16, z, .16, i % 4 ? c.hot : c.spark, .94 * (1 - t / .31));
+  }
+  for (const p of view.piles) {
+    if (p.stage !== 2 || (p.x - sim.p.x) ** 2 + (p.z - sim.p.z) ** 2 >= 35 ** 2) continue;
+    for (let i = 0; i < 4; i++) {
+      const t = (time * 1.6 + .16 * i + scrapyardRoll(p.seed, 77)) % 1;
+      if (t >= .31) continue;
+      const [x, z] = SCRAPYARD_TEAR[i + 1];
+      marker.set(x, scrapyardTopY(2, x) + SCRAPYARD_TEAR_LIFT, z).applyMatrix4(p.matrix);
+      spark(marker.x + t * (i - 1.5), marker.y + t * (2.8 - 2.8 * t), marker.z + t * (i % 2 ? 1 : -1),
+        .191, i % 2 ? c.hot : c.spark, .94 * (1 - t / .31));
+    }
+  }
+  chips.count = count;
+  if (count) chips.instanceMatrix.needsUpdate = chips.instanceColor.needsUpdate = true;
+  rangeFlushParticles(sparks, flecks);
+}
+
 function resizeWorld() {
   const a = rangeArt;
   if (!a.built) return;
@@ -6251,7 +6644,8 @@ function resizeWorld() {
   a.inNarrows = !title && sim.site === combatSites.narrows;
   a.inIce = !title && sim.site === combatSites.ice;
   a.inFreight = !title && Boolean(sim.freight);
-  a.scrolling = a.inFlats || a.inNarrows || a.inIce || a.inFreight;
+  a.inScrapyard = !title && sim.site === combatSites.scrapyard && Boolean(sim.scrapyard);
+  a.scrolling = a.inFlats || a.inNarrows || a.inIce || a.inFreight || a.inScrapyard;
   if (a.inFlats && !a.flats) {
     a.flats = flatsArena();
     a.arena.add(a.flats);
@@ -6271,7 +6665,17 @@ function resizeWorld() {
     a.freight = rangeFreightArena(sim.freight);
     a.arena.add(a.freight.root);
   }
-  const fieldFog = a.inFlats ? a.flatsFog : a.inNarrows ? a.narrowsFog : a.inIce ? a.iceFog : a.inFreight ? a.freight.fog : a.fog;
+  if (a.inScrapyard && !a.scrapyard) {
+    a.scrapyard = rangeScrapyardArena(sim.scrapyard);
+    a.arena.add(a.scrapyard.root);
+  }
+  const fieldFog = a.inFlats ? a.flatsFog : a.inNarrows ? a.narrowsFog : a.inIce ? a.iceFog :
+    a.inFreight ? a.freight.fog : a.inScrapyard ? a.scrapyard.fog : a.fog;
+  if (a.scrapyard) {
+    a.scrapyard.root.visible = a.inScrapyard;
+    a.scrapyard.sparks.points.material.uniforms.px.value = innerHeight * renderer.getPixelRatio();
+    if (!a.inScrapyard) a.scrapyard.source = null;
+  }
   if (a.freight) a.freight.root.visible = a.inFreight;
   a.range.visible = !a.scrolling;
   if (a.flats) a.flats.visible = a.inFlats;
@@ -6439,6 +6843,10 @@ function fx(kind, x, z, r, x2, z2) {
   effect.z = z;
   effect.left = effect.max = RANGE_FX_TIME[kind] ?? .31;
   effect.ray = (beam || arc || frost || shard || payloadRay) && Number.isFinite(x2) && Number.isFinite(z2);
+  const inkBeam = _light && a.inScrapyard && beam && effect.ray;
+  u.inkBeam.value = Number(Boolean(inkBeam));
+  u.hot.value = inkBeam ? a.tint.base : a.tint.pearl;
+  effect.mesh.material.blending = inkBeam ? THREE.NormalBlending : THREE.AdditiveBlending;
   effect.mesh.position.set(x, .045, z);
   effect.mesh.rotation.set(-Math.PI / 2, 0, 0);
   u.mode.value = coldBlast ? 8 : kind === 'implosion' ? 12 : 5;
@@ -6571,6 +6979,7 @@ function rangeHostilePlane(mode, x, z, halfLength, halfWidth, angle, tint, time,
   u.mode.value = mode;
   u.tint.value = tint;
   u.hot.value = _light && (mode < 21 || a.scrolling) ? a.tint.base : a.tint.pearl;
+  u.inkBeam.value = 0;
   u.t.value = time;
   u.life.value = life;
   u.geometry.value.set(0, 0, 0, 0);
@@ -6601,7 +7010,10 @@ function rangeBossStrike(strike, time, windup) {
   const mark = (mode, xx, zz, halfLength, halfWidth, a0, style, guide = false, t = windup, alpha = life, overlay = false) => {
     const u = rangeHostilePlane(mode, xx, zz, halfLength / RANGE_TELL_EDGE, halfWidth / RANGE_TELL_EDGE,
       a0, tint, t, alpha, guide, overlay);
-    if (u) u.geometry.value.set(Number(active), style, Number(overlay), 0);
+    if (u) {
+      u.geometry.value.set(Number(active), style, Number(overlay), 0);
+      u.inkBeam.value = Number(Boolean(_light && a.inScrapyard && mode === 22 && style === 1 && !overlay));
+    }
   };
   const span = (a0, start, end, overlay = false) => {
     if (end <= start) return;
@@ -6624,13 +7036,14 @@ function rangeBossStrike(strike, time, windup) {
     return;
   }
   if (shape === 'sweep') {
+    const live = combatLiveCover();
     for (let i = 0; i < arms; i++) {
       const a0 = angle + i * RANGE_TAU / arms;
       const xx = x + Math.cos(a0) * length, zz = z + Math.sin(a0) * length;
-      const end = length * (a.inFreight ? combatShotFraction(x, z, xx, zz) : a.inNarrows ? canyonHit(x, z, xx, zz) : 1);
+      const end = length * (live ? combatShotFraction(x, z, xx, zz) : a.inNarrows ? canyonHit(x, z, xx, zz) : 1);
       span(a0, .8, end);
-      const guide = a.inFreight ? end : length;
-      if (!active && (!a.inFreight || guide > .8)) mark(25, x, z, guide, guide, a0, turn, true);
+      const guide = live ? end : length;
+      if (!active && (!live || guide > .8)) mark(25, x, z, guide, guide, a0, turn, true);
     }
     return;
   }
@@ -6654,7 +7067,7 @@ function rangeLegacyStrike(strike, t) {
   const tint = kind === 'elite-blink' ? a.tint.violet : kind === 'elite-shock' || kind === 'flywheel'
     ? a.tint.orbital : kind === 'elite-burst' ? a.tint.helio : a.tint.red;
   const life = strike.spent ? 1 - rangeClamp((sim.time - at) / .16) : .72 + .28 * t;
-  if (a.inFreight && (kind === 'shear' || kind === 'collector')) {
+  if (combatLiveCover() && (kind === 'shear' || kind === 'collector')) {
     const { length, angle } = strike;
     combatStripSpans(strike, strike, -length, length, (start, end) => {
       const mid = (start + end) / 2, half = (end - start) / 2;
@@ -6683,7 +7096,7 @@ function rangeBossSupportGuides() {
     const tether = unit.bossAux === 'head';
     const repairing = unit.bossAux === 'repair' && boss.hp < boss.maxHP &&
       combatDist2(unit.x, unit.z, boss.x, boss.z) < 6.5 ** 2;
-    if ((!tether && !repairing) || a.inNarrows && canyonHit(unit.x, unit.z, boss.x, boss.z) < 1) continue;
+    if ((!tether && !repairing) || (a.inNarrows || sim.scrapyard) && canyonHit(unit.x, unit.z, boss.x, boss.z) < 1) continue;
     // A blocked repair link transfers nothing, so don't paint even a partial connection.
     if (a.inFreight && repairing && !combatHasShot(unit.x, unit.z, boss.x, boss.z)) continue;
     if (tether) rangeHostileGuide(unit, boss, a.tint.orbital, .62);
@@ -7093,7 +7506,7 @@ function rangeDrawEnemies(abilityQuiet) {
       u.t.value = sim.time;
       u.life.value = .73 + .27 * Math.sin(sim.time * 20);
       let hit = 1;
-      if ((a.inNarrows || a.inFreight) && e.charger && !tracking) {
+      if ((a.inNarrows || combatLiveCover()) && e.charger && !tracking) {
         const xx = e.x + Math.sin(e.angle) * reach, zz = e.z + Math.cos(e.angle) * reach;
         hit = canyonHit(e.x, e.z, xx, zz, .36);
         // Static cover stops the body; train contact uses the center of the charge.
@@ -7187,6 +7600,7 @@ function drawWorld(dt) {
     }
     if (a.inIce) iceDraw(a.ice);
     if (a.inFreight) rangeFreightDraw(a.freight, sim.freight);
+    if (a.inScrapyard) rangeScrapyardDraw(a.scrapyard, sim.scrapyard);
     const p = sim.p, rig = a.rig, reset = sim.time < (a.lastSimTime ?? 0);
     if (reset || combat.deployment.clear > 0) {
       for (const e of a.effects) e.mesh.visible = false;
@@ -7347,6 +7761,7 @@ const combatSites = {
   narrows: { name: 'The Narrows', halfX: 60, halfZ: 42 },
   ice: { name: 'The Ice Shelf', halfX: 60, halfZ: 42 },
   freight: { name: 'The Freight Terminal', halfX: 60, halfZ: 42 },
+  scrapyard: { name: 'The Scrapyard', halfX: 60, halfZ: 42 },
 };
 // The outer wash connects both ends of every cut. The two northwest
 // spines meet in an elbow; all open gaps admit a boss with room to turn.
@@ -7519,7 +7934,7 @@ let fieldOffer = null;
 let fieldModRevision = 0;
 const sim = {
   p: { x: 0, z: 0, hp: fieldHull, inv: 0, dashCD: 0, angle: 0 },
-  site: combatSites.range, pad: null, boostPad: null, boost: 0, landmarks: null, freight: null,
+  site: combatSites.range, pad: null, boostPad: null, boost: 0, landmarks: null, freight: null, scrapyard: null,
   enemies: [], zones: [], strikes: [], mines: [], eliteBursts: [], time: 0, chains: 0, lock: null,
 };
 const observations = { gravity: 0, thermal: 0, electrical: 0, cryo: 0, chemical: 0,
@@ -7566,7 +7981,9 @@ function canyonNearRidge({ x, z }, reach) {
   });
 }
 
-const combatCover = () => sim.freight?.walls ?? (sim.site === combatSites.narrows ? narrowsCollisionWalls : null);
+const combatCover = () => sim.scrapyard?.walls ?? sim.freight?.walls ??
+  (sim.site === combatSites.narrows ? narrowsCollisionWalls : null);
+const combatLiveCover = () => Boolean(sim.freight || sim.scrapyard);
 
 // Slab intersection shared by permanent cover and the moving train bodies.
 function combatRectEntry(x, z, xx, zz, left, top, right, bottom, canSlide = false, face) {
@@ -7590,11 +8007,15 @@ function canyonHit(x, z, xx, zz, r = 0, contact) {
   if (!walls) return 1;
   const face = contact ? {} : null;
   let hit = 1;
-  for (const [left, top, right, bottom] of walls) {
+  for (const wall of walls) {
+    const [left, top, right, bottom] = wall;
     const entry = combatRectEntry(x, z, xx, zz, left - r, top - r, right + r, bottom + r, r || contact, face);
     if (entry > hit) continue;
     hit = entry;
-    if (contact) contact.vertical = face.vertical;
+    if (contact) {
+      contact.vertical = face.vertical;
+      if (sim.scrapyard) contact.wall = wall;
+    }
   }
   return hit;
 }
@@ -7603,7 +8024,7 @@ function canyonOpen(x, z, r = 0) {
   return canyonHit(x, z, x, z, r) === 1;
 }
 
-function canyonMove(e, xx, zz, r = canyonRadius(e), slide = true) {
+function canyonMove(e, xx, zz, r = canyonRadius(e), slide = true, impact = 0) {
   const face = combatCover() ? {} : null;
   const hit = face ? canyonHit(e.x, e.z, xx, zz, r, face) : 1;
   const t = face?.vertical === undefined ? 1 : Math.max(0, hit - 1e-6);
@@ -7633,9 +8054,63 @@ function canyonMove(e, xx, zz, r = canyonRadius(e), slide = true) {
   }
   e.x += (xx - e.x) * t;
   e.z += (zz - e.z) * t;
+  if (sim.scrapyard && impact > 0) scrapyardDamage(face.wall, impact);
   // The residual is axis-aligned; a second hit stops it completely.
   if (slide) canyonMove(e, face.vertical ? e.x : xx, face.vertical ? zz : e.z, r, false);
   return true;
+}
+
+const scrapyardRows = [
+  // The west loop wraps a long sorting bay.
+  [-53, -29, 6, 5], [-40, -31, 7, 4], [-28, -32, 5, 5], [-16, -27, 6, 5],
+  [-54, -16, 5, 7], [-42, -18, 6, 4], [-30, -17, 7, 4], [-18, -12, 5, 5],
+  [-50, -3, 6, 5], [-35, -4, 5, 6], [-22, 0, 6, 5], [-12, 4, 5, 5],
+  // Three staggered loading rows open onto the central drive.
+  [8, -34, 6, 5], [21, -30, 7, 5], [36, -34, 5, 6], [48, -29, 7, 4],
+  [12, -19, 5, 5], [25, -17, 6, 4], [39, -20, 7, 5], [51, -14, 5, 6],
+  [9, -7, 5, 5], [23, -5, 5, 7], [36, -7, 6, 4], [47, 0, 7, 4],
+  // The southern bays leave a cross aisle from rim to rim.
+  [-52, 14, 5, 6], [-39, 18, 7, 4], [-26, 15, 5, 6],
+  [-44, 31, 6, 4], [-30, 32, 7, 5], [-14, 29, 5, 5],
+  [10, 17, 7, 4], [26, 13, 5, 6], [41, 17, 7, 5],
+  [17, 31, 6, 5], [30, 28, 6, 4], [48, 32, 6, 5],
+];
+
+function scrapyardLayout() {
+  const piles = scrapyardRows.map(([x, z, w, d]) => {
+    const maxHp = 2.5 + w * d * .1;
+    return { bounds: [x, z, x + w, z + d], hp: maxHp, maxHp };
+  });
+  return { piles, walls: piles.map(pile => pile.bounds) };
+}
+
+// The wall list is stable for consumers. Routes and their visibility graph
+// are only invalidated when the topology actually changes.
+let scrapyardRevision = 0;
+function scrapyardDamage(wall, damage) {
+  const { piles, walls } = sim.scrapyard;
+  if (!wall || damage <= 0) return;
+  const pile = piles.find(pile => pile.bounds === wall);
+  if (!pile || pile.hp <= 0) return;
+  pile.hp = Math.max(0, pile.hp - damage);
+  if (pile.hp > 0) return;
+  const index = walls.indexOf(wall);
+  if (index >= 0) walls.splice(index, 1);
+  scrapyardRevision++;
+  canyonGraphs.delete(walls);
+}
+
+function scrapyardBlastPiles(x, z, radius, visit) {
+  for (const { bounds, hp } of sim.scrapyard.piles) {
+    if (hp <= 0) continue;
+    const [left, top, right, bottom] = bounds;
+    const dx = Math.max(left - x, 0, x - right), dz = Math.max(top - z, 0, z - bottom);
+    if (dx * dx + dz * dz <= radius * radius) visit(bounds);
+  }
+}
+
+function scrapyardBlast(x, z, radius, damage) {
+  if (sim.scrapyard) scrapyardBlastPiles(x, z, radius, wall => scrapyardDamage(wall, damage));
 }
 
 // Match the visible rail extent, not the rig's containment boundary.
@@ -7981,6 +8456,7 @@ function canyonPursuit(e, target, dt) {
   // Reuse the visible first leg until a turn, displacement or rig reversal.
   let route = e.route;
   if (!route?.waypoint || route.target !== target || combatDist2(route.x, route.z, target.x, target.z) > 1.5 ** 2 ||
+      sim.scrapyard && route.coverRevision !== scrapyardRevision ||
       combatDist2(e.x, e.z, route.waypoint.x, route.waypoint.z) < .03 ** 2 ||
       !route.waypoint.wall && canyonHit(route.waypoint.x, route.waypoint.z, target.x, target.z) < 1 ||
       route.flank && (sim.time >= route.until || combat.deployment.remaining <= 0) ||
@@ -7988,7 +8464,7 @@ function canyonPursuit(e, target, dt) {
     const flank = e.kind === 'splitter' && e.flankLeft === undefined && combat.deployment.remaining > 0;
     const leg = canyonRoute(e, target, r, flank);
     if (leg.flank) e.flankLeft = 0;
-    route = e.route = { ...leg, x: target.x, z: target.z, target, until: sim.time + 4.5 };
+    route = e.route = { ...leg, x: target.x, z: target.z, target, until: sim.time + 4.5, coverRevision: scrapyardRevision };
   }
   if (!route.waypoint) return Infinity;
   const dx = route.waypoint.x - e.x, dz = route.waypoint.z - e.z;
@@ -8547,6 +9023,8 @@ function resetCombat(site = 'range') {
   sim.site = Object.hasOwn(combatSites, site) ? combatSites[site] : combatSites.range;
   sim.ice = sim.site === combatSites.ice ? iceShelf() : null;
   sim.freight = sim.site === combatSites.freight ? freightYard() : null;
+  sim.scrapyard = sim.site === combatSites.scrapyard ? scrapyardLayout() : null;
+  scrapyardRevision = 0;
   sim.p.iceWaterHitAt = null;
   for (const graph of canyonGraphs.get(narrowsCollisionWalls)?.values() ?? []) graph.flows.delete(sim.p);
   sim.landmarks = sim.site === combatSites.flats ? {
@@ -9296,10 +9774,26 @@ function combatWeaponPointOpen(x, z) {
   return canyonOpen(x, z);
 }
 
-function combatTraceWeapon(effect, x, z, width, ax, az, length) {
-  length *= combatShotFraction(x, z, x + ax * length, z + az * length);
+function combatTraceFraction(x, z, xx, zz, contact) {
+  return contact ? canyonHit(x, z, xx, zz, 0, contact) : combatShotFraction(x, z, xx, zz);
+}
+
+function combatTraceWeapon(effect, x, z, width, ax, az, length, contact) {
+  const xx = x + ax * length, zz = z + az * length;
+  length *= combatTraceFraction(x, z, xx, zz, contact);
   if (length > 0) fx(effect, x, z, width, x + ax * length, z + az * length);
   return length;
+}
+
+function scrapyardDirectHit(source, target, damage, effect, width) {
+  if (!sim.scrapyard) return false;
+  const contact = {};
+  const { x, z } = source;
+  const hit = combatTraceFraction(x, z, target.x, target.z, contact);
+  if (!contact.wall) return false;
+  if (hit > 0) fx(effect, x, z, width, x + (target.x - x) * hit, z + (target.z - z) * hit);
+  scrapyardDamage(contact.wall, damage);
+  return true;
 }
 
 function combatZone(kind, x, z, r, life, auxiliary = false) {
@@ -9436,6 +9930,7 @@ function combatPulse(x, z, r, damage, profile) {
     if (profile?.snare) e.snaredUntil = Math.max(e.snaredUntil ?? 0, sim.time + profile.snare);
     if (combatDamage(e, damage) && combatDefeatCredit(e)) kills++;
   }
+  scrapyardBlast(x, z, r, damage);
   return kills;
 }
 
@@ -9872,9 +10367,9 @@ function combatMovePlayer(dt, quiet = false) {
 
 function combatRail(ax, az, length, damage, width = 1, mark = false, effect = 'beam') {
   const p = sim.p;
-  length = combatTraceWeapon(effect, p.x, p.z, .36 * width, ax, az, length);
-  if (!length) return;
-  for (const e of sim.enemies) {
+  const contact = sim.scrapyard ? {} : null;
+  length = combatTraceWeapon(effect, p.x, p.z, .36 * width, ax, az, length, contact);
+  if (length) for (const e of sim.enemies) {
     const dx = e.x - p.x, dz = e.z - p.z;
     const along = dx * ax + dz * az;
     if (e.hp <= 0 || along < 0 || along > length || Math.abs(dx * az - dz * ax) >= width * (e.charger ? 0.84 : 0.61) ||
@@ -9882,6 +10377,8 @@ function combatRail(ax, az, length, damage, width = 1, mark = false, effect = 'b
     if (mark) combatMark(e, usesCryo(), 1.35);
     combatDamage(e, damage);
   }
+  // Resolve the beam against the old wall, even when this hit opens the gap.
+  if (contact?.wall) scrapyardDamage(contact.wall, damage);
 }
 
 function combatNearest(x, z, limit = Infinity, excluded, direct = false) {
@@ -9901,6 +10398,7 @@ function combatBankShot(first) {
   const bank = combatModStats('bank-shot');
   const contacts = bank?.contacts ?? 3;
   for (let hit = 0; target && hit < contacts; hit++) {
+    if (scrapyardDirectHit({ x, z }, target, 1.50 - hit * .14, 'shard', .26)) break;
     fx('shard', x, z, 0.26, target.x, target.z);
     combatDamage(target, 1.50 - hit * 0.14);
     struck.add(target);
@@ -9914,9 +10412,14 @@ function combatBankShot(first) {
 
 function combatCryoFan(x, z, angle, length, damage, cone = .58) {
   const edge = cone * (.4 / .58);
+  const cover = sim.scrapyard ? new Set() : null, contact = cover ? {} : null;
   for (const offset of [-edge, 0, edge]) {
     const ray = angle + offset;
-    combatTraceWeapon('frost', x, z, .32, Math.sin(ray), Math.cos(ray), length);
+    combatTraceWeapon('frost', x, z, .32, Math.sin(ray), Math.cos(ray), length, contact);
+    if (contact?.wall) {
+      cover.add(contact.wall);
+      contact.wall = null;
+    }
   }
   const ax = Math.sin(angle), az = Math.cos(angle), minDot = Math.cos(cone);
   for (const e of sim.enemies) {
@@ -9927,6 +10430,7 @@ function combatCryoFan(x, z, angle, length, damage, cone = .58) {
     combatMark(e, true, 1.68);
     combatDamage(e, damage);
   }
+  if (cover) for (const wall of cover) scrapyardDamage(wall, damage);
 }
 
 function combatBranchFire(target, splash) {
@@ -9980,6 +10484,19 @@ function combatAim(mode, range, eligible, source = sim.p) {
     }
   }
   return target;
+}
+
+function scrapyardAimCover(mode, range, eligible, source = sim.p) {
+  if (!sim.scrapyard) return;
+  return combatAim(mode, range, e =>
+    (!eligible || eligible(e)) && !combatHasShot(source.x, source.z, e.x, e.z), null);
+}
+
+function scrapyardGroundAt(source, target) {
+  const dx = target.x - source.x, dz = target.z - source.z;
+  const hit = canyonHit(source.x, source.z, target.x, target.z);
+  const t = Math.max(0, hit - .04 / Math.hypot(dx, dz));
+  return { x: source.x + dx * t, z: source.z + dz * t };
 }
 
 function combatChainPotential(target) {
@@ -10059,7 +10576,8 @@ function combatScheduleStrike(kind, x, z, delay, r, damage, extra = {}) {
   // Reaction rebounds use no launch slots and expire in at most .64s.
   // Keep them separate so a crowded death reaction cannot block regular fire.
   if (kind !== 'rebound' && !combatStrikeRoom(1)) return null;
-  if (!combatWeaponPointOpen(combatFieldX(x), combatFieldZ(z))) return null;
+  const lofted = sim.scrapyard && (kind === 'mortar' || kind === 'orbital');
+  if (!lofted && !combatWeaponPointOpen(combatFieldX(x), combatFieldZ(z))) return null;
   const strike = { kind, x: combatFieldX(x), z: combatFieldZ(z), r, damage,
     start: sim.time, at: sim.time + delay, ...extra };
   sim.strikes.push(strike);
@@ -10070,12 +10588,13 @@ function combatBlastAt(x, z, r, damage, mark = false, pull = false, indirect = f
   let kills = 0;
   for (const e of sim.enemies) {
     if (e.hp <= 0 || combatDist2(x, z, e.x, e.z) > r ** 2) continue;
-    if (pull) combatPull(e, x, z, .68);
+    if (pull) combatPull(e, x, z, typeof pull === 'number' ? pull : .68);
     if (mark) combatMark(e, usesCryo(), 1.35);
     if (!combatDamage(e, damage) || !combatDefeatCredit(e)) continue;
     kills++;
     if (indirect && !combatHasShot(sim.p.x, sim.p.z, e.x, e.z)) trialAward('indirect');
   }
+  scrapyardBlast(x, z, r, damage);
   return kills;
 }
 
@@ -10102,7 +10621,7 @@ function combatCallStrike(target, mode, orbital, cadence) {
   for (const [side, forward, delay, r, damage] of plan) {
     const aim = combatGroundAim(target, mode, 15, delay, orbital ? 4.6 : 3.8, true);
     let xx = aim.x + ax * side - az * forward, zz = aim.z + az * side + ax * forward;
-    if (!combatWeaponPointOpen(combatFieldX(xx), combatFieldZ(zz))) ({ x: xx, z: zz } = aim);
+    if (!sim.scrapyard && !combatWeaponPointOpen(combatFieldX(xx), combatFieldZ(zz))) ({ x: xx, z: zz } = aim);
     combatScheduleStrike(orbital ? 'orbital' : 'mortar', xx, zz, delay, r, damage, { fromX: x, fromZ: z });
   }
   combatLock(combatGroundAim(target, mode, 15, plan[0][2], orbital ? 4.6 : 3.8, true));
@@ -10122,14 +10641,23 @@ function combatDronePosition(index, count) {
 
 function combatAimDrones(mode) {
   const count = combatDroneCount();
+  let firstMuzzle;
   for (let offset = 0; offset < count; offset++) {
     const muzzle = combatDronePosition((combat.droneShot + offset) % count, count);
     if (!combatWeaponPointOpen(muzzle.x, muzzle.z)) continue;
+    firstMuzzle ??= { muzzle, offset };
     const target = combatAim(mode, 15, null, muzzle);
     if (!target) continue;
     combat.droneShot += offset;
     combatPrimary(target, mode, muzzle);
     return;
+  }
+  if (sim.scrapyard && firstMuzzle) {
+    const target = scrapyardAimCover(mode, 15, null, firstMuzzle.muzzle);
+    if (target) {
+      combat.droneShot += firstMuzzle.offset;
+      combatPrimary(target, mode, firstMuzzle.muzzle);
+    }
   }
 }
 
@@ -10165,10 +10693,14 @@ function combatPrimary(target, mode, muzzle) {
     const escort = combatModStats('escort');
     const count = combatDroneCount();
     const index = combat.droneShot++ % count;
-    const { x, z } = muzzle ?? combatDronePosition(index, count);
-    fx('shard', x, z, 0.18, target.x, target.z);
-    combatDamage(target, escort?.damage ?? 1.16);
-    if (escort?.wing) {
+    const from = muzzle ?? combatDronePosition(index, count);
+    const { x, z } = from;
+    const blocked = scrapyardDirectHit(from, target, escort?.damage ?? 1.16, 'shard', .18);
+    if (!blocked) {
+      fx('shard', x, z, 0.18, target.x, target.z);
+      combatDamage(target, escort?.damage ?? 1.16);
+    }
+    if (!blocked && escort?.wing) {
       const [{ e } = {}] = combatContacts(target.x, target.z, 4.5, 1, e => e !== target && combatHasShot(x, z, e.x, e.z));
       if (e) {
         fx('shard', x, z, .18, e.x, e.z);
@@ -10200,16 +10732,19 @@ function combatPoolCovered(target) {
 
 function combatProjectFire(aim, contact) {
   combatLock(aim);
-  fx('beam', sim.p.x, sim.p.z, 0.12, aim.x, aim.z);
-  combatZone('fire', aim.x, aim.z, 2.35, 2.35);
-  if (contact && contact.hp > 0) {
-    contact.burn = 1.0;
-    combatDamage(contact, 0.44);
+  const blocked = scrapyardDirectHit(sim.p, aim, .44, 'beam', .12);
+  if (!blocked) {
+    fx('beam', sim.p.x, sim.p.z, 0.12, aim.x, aim.z);
+    combatZone('fire', aim.x, aim.z, 2.35, 2.35);
+    if (contact && contact.hp > 0) {
+      contact.burn = 1.0;
+      combatDamage(contact, 0.44);
+    }
   }
   combat.fire = 0.63;
   sound(98, 0.10, 'triangle', 58, 0.07);
   const splash = combatModStats('splash');
-  if (splash) combatBranchFire(aim, splash);
+  if (!blocked && splash) combatBranchFire(aim, splash);
 }
 
 function combatAcidHit(x, z, target, life = 2.1) {
@@ -10231,16 +10766,19 @@ function combatPayload(target, payload) {
   const { x, z } = sim.p;
   combatLock(target);
   if (payload === 'acid') {
-    combatAcidHit(x, z, target);
-    const etch = combatModStats('etch');
-    if (etch) {
-      for (const { e } of combatContacts(target.x, target.z, etch.range, etch.count,
-        e => e !== target && !(e.acidUntil > sim.time), false, true)) combatAcidHit(target.x, target.z, e, etch.life);
+    if (!scrapyardDirectHit(sim.p, target, .44, 'acid-shot', .24)) {
+      combatAcidHit(x, z, target);
+      const etch = combatModStats('etch');
+      if (etch) {
+        for (const { e } of combatContacts(target.x, target.z, etch.range, etch.count,
+          e => e !== target && !(e.acidUntil > sim.time), false, true)) combatAcidHit(target.x, target.z, e, etch.life);
+      }
     }
     combat.fire = 0.66;
     sound(360, 0.12, 'triangle', 158, 0.075);
   } else if (payload === 'charge') {
-    let contact = target, fromX = x, fromZ = z, last;
+    let contact = scrapyardDirectHit(sim.p, target, 1.13, 'arc', .36) ? null : target;
+    let fromX = x, fromZ = z, last;
     const struck = new Set();
     const current = combatModStats('return-current');
     for (let i = 0; i < (current?.contacts ?? 3) && contact; i++) {
@@ -10252,19 +10790,21 @@ function combatPayload(target, payload) {
       fromZ = endZ;
       contact = combatNearest(fromX, fromZ, 4.3, struck, true).enemy;
     }
-    if (last !== target && target.hp > 0 && current && combatHasShot(fromX, fromZ, target.x, target.z)) {
+    if (last && last !== target && target.hp > 0 && current && combatHasShot(fromX, fromZ, target.x, target.z)) {
       combatChargeHit(fromX, fromZ, target, current.damage);
       last = target;
     }
-    combatResidualVoltage(last.x, last.z, last);
+    if (last) combatResidualVoltage(last.x, last.z, last);
     combat.fire = 0.94;
     sound(540, 0.14, 'sawtooth', 890, 0.08);
   } else {
-    const strike = combatScheduleStrike('unstable', target.x, target.z, 0.82, 2.55, 1.72, { host: target });
-    if (!strike) return;
-    target.fuse = strike;
-    fx('fuse-shot', x, z, 0.22, target.x, target.z);
-    combatDamage(target, 0.32);
+    if (!scrapyardDirectHit(sim.p, target, .32, 'fuse-shot', .22)) {
+      const strike = combatScheduleStrike('unstable', target.x, target.z, 0.82, 2.55, 1.72, { host: target });
+      if (!strike) return;
+      target.fuse = strike;
+      fx('fuse-shot', x, z, 0.22, target.x, target.z);
+      combatDamage(target, 0.32);
+    }
     combat.fire = 0.87;
     sound(280, 0.09, 'square', 490, 0.05);
   }
@@ -10289,7 +10829,7 @@ function combatWeapons(dt) {
   let closest, best;
   if (proximity) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z, Infinity, null, true));
   if (cold && combat.fire <= 0) {
-    const target = proximity ? (best <= 10 ** 2 ? closest : null) : combatAim(mode, 10);
+    const target = (proximity ? (best <= 10 ** 2 ? closest : null) : combatAim(mode, 10)) ?? scrapyardAimCover(mode, 10);
     if (target) {
       combatLock(target);
       const angle = Math.atan2(target.x - p.x, target.z - p.z);
@@ -10304,7 +10844,7 @@ function combatWeapons(dt) {
   if (!cold && !trail && payload !== 'pool' && combat.fire <= 0) {
     // Let aimed payloads mark their targets before a simultaneous delivery shot can defeat them.
     const eligible = payload === 'unstable' ? e => !e.fuse : undefined;
-    const target = combatAim(mode, 14, eligible);
+    const target = combatAim(mode, 14, eligible) ?? scrapyardAimCover(mode, 14, eligible);
     if (target) combatPayload(target, payload);
     if (proximity && closest?.hp <= 0) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z, Infinity, null, true));
   }
@@ -10318,12 +10858,19 @@ function combatWeapons(dt) {
       if (target) {
         const aim = kit !== 0 ? target : proximity ? combatGravityFocus(target) : combatGroundAim(target, mode, 15);
         combatPrimary(aim, mode);
+      } else if (!indirect) {
+        const hidden = scrapyardAimCover(mode, 15);
+        if (hidden) combatPrimary(kit === 0 ? scrapyardGroundAt(p, hidden) : hidden, mode);
       }
     }
   }
   if (payload !== 'pool' || combat.fire > 0) return;
   if (proximity) {
-    if (!closest || best > 14 ** 2) return;
+    if (!closest || best > 14 ** 2) {
+      const hidden = scrapyardAimCover(mode, 14);
+      if (hidden) combatProjectFire(hidden, null);
+      return;
+    }
     // Stock fire keeps the pre-primary target and still prefers an occupied well.
     const well = sim.zones.find(z => z.kind === 'gravity' && !z.auxiliary && combatDist2(p.x, p.z, z.x, z.z) <= 14 ** 2 &&
       combatHasShot(p.x, p.z, z.x, z.z) && sim.enemies.some(e => e.hp > 0 && combatDist2(e.x, e.z, z.x, z.z) < z.r * z.r));
@@ -10336,8 +10883,13 @@ function combatWeapons(dt) {
   } else {
     const aim = target => combatGroundAim(target, mode, 14);
     // Reject covered impact points before scoring crowds, including when no shot is available.
-    const target = combatAim(mode, 14, enemy => !combatPoolCovered(aim(enemy)));
+    const eligible = enemy => !combatPoolCovered(aim(enemy));
+    const target = combatAim(mode, 14, eligible);
     if (target) combatProjectFire(aim(target), target);
+    else {
+      const hidden = scrapyardAimCover(mode, 14, eligible);
+      if (hidden) combatProjectFire(hidden, null);
+    }
   }
 }
 
@@ -10525,9 +11077,10 @@ function combatProtocolFire(id, p) {
     const dx = Math.sin(p.angle), dz = Math.cos(p.angle);
     const blades = id === 'shear' ? [-1.15, 1.15].map(side => {
       const x = p.x + dz * side, z = p.z - dx * side;
+      const contact = sim.scrapyard ? {} : null;
       const length = combatHasShot(p.x, p.z, x, z)
-        ? 9 * combatShotFraction(x, z, x + dx * 9, z + dz * 9) : 0;
-      return { x, z, length };
+        ? 9 * combatTraceFraction(x, z, x + dx * 9, z + dz * 9, contact) : 0;
+      return { x, z, length, wall: contact?.wall };
     }) : null;
     let fired = false;
     for (const e of sim.enemies) {
@@ -10546,8 +11099,10 @@ function combatProtocolFire(id, p) {
       }
       fired = true;
     }
-    if (fired && blades) for (const { x, z, length } of blades) {
-      if (length > 0) fx('research-beam', x, z, .42, x + dx * length, z + dz * length);
+    if (fired && blades) for (const { x, z, length, wall } of blades) {
+      if (length <= 0) continue;
+      fx('research-beam', x, z, .42, x + dx * length, z + dz * length);
+      if (wall) scrapyardDamage(wall, 1.65);
     }
     if (fired && id === 'collector') fx('implosion', p.x + dx * 2, p.z + dz * 2, 3.8);
     return fired;
@@ -10757,7 +11312,7 @@ function combatLegacyBossTell(e) {
   const strip = (x, z, r, extra = {}) => {
     const geometry = { x, z, angle, length };
     const clipped = combatCover()
-      ? combatBossClipLine(combatBossEnd(geometry, -length), combatBossEnd(geometry, length), false, .5)
+      ? combatBossClipLine(combatBossEnd(geometry, -length), combatBossEnd(geometry, length), false, .5, 0, Boolean(sim.scrapyard))
       : geometry;
     if (!clipped) return;
     const { x: xx, z: zz, ...lane } = clipped;
@@ -10799,7 +11354,7 @@ function combatBossRockFraction(from, to, clearance = 0) {
   return hit === 1 ? 1 : Math.max(0, hit - 1e-6);
 }
 
-function combatBossClipLine(from, to, keepApproach, pivot = 0, clearance = 0) {
+function combatBossClipLine(from, to, keepApproach, pivot = 0, clearance = 0, live = false) {
   const dx = to.x - from.x, dz = to.z - from.z;
   const point = t => ({ x: from.x + dx * t, z: from.z + dz * t });
   let start = 0, end = 1;
@@ -10816,7 +11371,7 @@ function combatBossClipLine(from, to, keepApproach, pivot = 0, clearance = 0) {
   // their centerline touches the playable rectangle only at a corner.
   if (keepApproach && start <= end + 1e-9) start = 0;
   if (end - start <= 1e-9) return null;
-  if (combatCover()) {
+  if (!live && combatCover()) {
     // Source-fired lines extend from their muzzle; centered cuts extend
     // both ways from their placement, but never resume beyond rock.
     const mid = Math.max(start, Math.min(end, pivot)), origin = point(mid);
@@ -10845,7 +11400,7 @@ function combatBossTools(e) {
   const aim = (source, target, past) =>
     offset(target, past, 0, Math.atan2(target.z - source.z, target.x - source.x));
   const tell = (kind, origin, r, delay, geometry) => {
-    if (!canyonOpen(origin.x, origin.z)) return null;
+    if (!(sim.scrapyard && geometry?.shape === 'strip') && !canyonOpen(origin.x, origin.z)) return null;
     return combatHostileTell(kind, origin.x, origin.z, r, delay, e, geometry);
   };
   const drift = (kind, from, to, r, delay, extra) => {
@@ -10868,13 +11423,14 @@ function combatBossTools(e) {
     return null;
   };
   const line = (kind, from, to, r, delay, { approach = false, pivot = 0, ...extra } = {}) => {
-    const strip = combatBossClipLine(from, to, approach && combatScrolling(), pivot, extra.ride ? canyonRadius(e) : 0);
+    const strip = combatBossClipLine(from, to, approach && combatScrolling(), pivot,
+      extra.ride ? canyonRadius(e) : 0, Boolean(sim.scrapyard));
     if (!strip || strip.length < 1e-9) return null;
     if (extra.ride && combatCover() && strip.length < .125) return null;
     const { x, z, ...geometry } = strip;
     const origin = pivot ? { x: (from.x + to.x) / 2, z: (from.z + to.z) / 2 } : from;
     const source = extra.source ?? origin;
-    if (canyonHit(source.x, source.z, x, z) < 1) return null;
+    if (!sim.scrapyard && canyonHit(source.x, source.z, x, z) < 1) return null;
     return tell(kind, { x, z }, r, delay, { shape: 'strip', ...geometry, ...extra,
       losX: source.x, losZ: source.z });
   };
@@ -10987,7 +11543,11 @@ function combatBossTierTwo(e, t) {
       const outbound = line('charge-track', e, offset(p, 3.8), .9, 1.10, { travel: .65, ride: true, approach: true });
       if (outbound) {
         const stop = offset(outbound, outbound.length, 0, outbound.angle);
-        const returnTrack = target => line('charge-track', stop, target, .83, 2.03, { travel: .58, ride: true });
+        const returnTrack = target => {
+          const track = line('charge-track', stop, target, .83, 2.03, { travel: .58, ride: true });
+          if (sim.scrapyard && track) outbound.returnTrack = track;
+          return track;
+        };
         if (!returnTrack(offset(p, -4, sign * 2.2)) && !returnTrack(offset(p, -4, -sign * 2.2))) {
           // Both offsets can point outside after a tangent corner approach.
           const inward = Math.atan2(-stop.z, -stop.x);
@@ -11667,7 +12227,7 @@ function combatMoveEnemies(dt, wave, view) {
     }
     const { x, z } = e;
     const hitRock = !locked && canyonMove(e, combatFieldX(x + vx * dt * swim), combatFieldZ(z + vz * dt * swim),
-      canyonRadius(e), e.phase !== 'charge');
+      canyonRadius(e), e.phase !== 'charge', e.phase === 'charge' ? speed * .22 : 0);
     if (hitRock && e.phase === 'charge') {
       e.phase = 'rest';
       e.timer = .4;
@@ -11710,11 +12270,14 @@ function combatSplinter(source, count, length = 7, damage = 1.10, effect = 'shar
   const target = combatNearest(source.x, source.z, 7, null, true).enemy;
   const angle = target ? Math.atan2(target.x - source.x, target.z - source.z) : (source.angle ?? 0);
   const struck = new Set();
+  const cover = sim.scrapyard ? new Map() : null;
   let kills = 0;
   for (let i = 0; i < count; i++) {
     const ray = angle + i * Math.PI * 2 / count;
     const ax = Math.sin(ray), az = Math.cos(ray);
-    const reach = combatTraceWeapon(effect, source.x, source.z, .22, ax, az, length);
+    const contact = cover ? {} : null;
+    const reach = combatTraceWeapon(effect, source.x, source.z, .22, ax, az, length, contact);
+    if (contact?.wall) cover.set(contact.wall, (cover.get(contact.wall) ?? 0) + damage);
     if (!reach) continue;
     for (const e of sim.enemies) {
       if (e.hp <= 0 || struck.has(e)) continue;
@@ -11726,6 +12289,7 @@ function combatSplinter(source, count, length = 7, damage = 1.10, effect = 'shar
       if (combatDamage(e, damage) && combatDefeatCredit(e)) kills++;
     }
   }
+  if (cover) for (const [wall, total] of cover) scrapyardDamage(wall, total);
   return kills;
 }
 
@@ -11741,13 +12305,7 @@ function combatEcho(kind, x, z, profile) {
 
 function combatImplode(source) {
   const { x, z } = source, r = 3.6;
-  let kills = 0;
-  for (const e of sim.enemies) {
-    if (e.hp <= 0 || combatDist2(x, z, e.x, e.z) > r ** 2) continue;
-    combatPull(e, x, z, 1.55);
-    combatMark(e, usesCryo(), 1.35);
-    if (combatDamage(e, 0.83) && combatDefeatCredit(e)) kills++;
-  }
+  const kills = combatBlastAt(x, z, r, .83, true, 1.55);
   fx('implosion', x, z, r);
   const rebound = combatModStats('rebound');
   if (rebound) combatEcho('rebound', x, z, rebound);
@@ -11824,11 +12382,11 @@ function combatStripSource(strike, { x, z }, riding) {
   return riding ? strike.owner : { x: strike.losX ?? x, z: strike.losZ ?? z };
 }
 
-// Visit live centerline spans for both visible tells and damage. A caller
-// checking one position can return true to stop at the first matching span.
+// Visit live centerline spans for both visible tells and damage. The extra
+// coordinates probe each edge's blocker, if any. Return true to stop visiting.
 function combatStripSpans(pose, source, start, end, visit, includeTrain = true) {
   if (end <= start) return false;
-  if (!sim.freight) return Boolean(visit(start, end));
+  if (!combatLiveCover()) return Boolean(visit(start, end));
   const { x, z, angle } = pose, { x: sx, z: sz } = source;
   const dx = Math.cos(angle), dz = Math.sin(angle);
   const { along, across } = combatHazardLocal(pose, source);
@@ -11837,7 +12395,7 @@ function combatStripSpans(pose, source, start, end, visit, includeTrain = true) 
     const clip = at => Math.max(start, Math.min(end, along + (at - along) *
       shotFraction(sx, sz, x + dx * at, z + dz * at)));
     const lo = clip(start), hi = clip(end);
-    return hi - lo > 1e-8 && Boolean(visit(lo, hi));
+    return hi - lo > 1e-8 && Boolean(visit(lo, hi, start, end));
   }
   if (shotFraction(sx, sz, sx, sz) < 1) return false;
 
@@ -11855,25 +12413,29 @@ function combatStripSpans(pose, source, start, end, visit, includeTrain = true) 
       if (ray >= 1) cut(along + ray * ((cx - sx) * dx + (cz - sz) * dz));
     }
   };
-  const { walls, lines, time } = sim.freight;
-  for (const wall of walls) split(wall);
-  if (includeTrain) for (const line of lines) {
-    const box = freightTrainBox(line, time);
+  for (const wall of combatCover()) split(wall);
+  if (includeTrain && sim.freight) for (const line of sim.freight.lines) {
+    const box = freightTrainBox(line, sim.freight.time);
     if (box) split(box);
   }
   cuts.sort((a, b) => a - b);
-  let visibleFrom = null;
+  let visibleFrom = null, beforeSpan = start, lastBlocked = start;
   for (let i = 1; i < cuts.length; i++) {
     const lo = cuts[i - 1], hi = cuts[i];
     if (hi - lo <= 1e-8) continue;
     const mid = (lo + hi) / 2;
-    if (shotFraction(sx, sz, x + dx * mid, z + dz * mid) === 1) visibleFrom ??= lo;
-    else if (visibleFrom !== null) {
-      if (visit(visibleFrom, lo)) return true;
+    if (shotFraction(sx, sz, x + dx * mid, z + dz * mid) === 1) {
+      if (visibleFrom === null) {
+        visibleFrom = lo;
+        beforeSpan = lastBlocked;
+      }
+    } else {
+      if (visibleFrom !== null && visit(visibleFrom, lo, beforeSpan, mid)) return true;
       visibleFrom = null;
+      lastBlocked = mid;
     }
   }
-  return visibleFrom !== null && Boolean(visit(visibleFrom, end));
+  return visibleFrom !== null && Boolean(visit(visibleFrom, end, beforeSpan, end));
 }
 
 function combatHazardContains(strike, p, includeTrain = true) {
@@ -11881,13 +12443,48 @@ function combatHazardContains(strike, p, includeTrain = true) {
   const { length, r } = strike;
   return Math.abs(along) <= length && Math.abs(across) <=
     (strike.kind === 'collector' ? r * (.625 + .375 * along / length) : r) &&
-    (!sim.freight || combatStripSpans(strike, strike, -length, length, (lo, hi) => along >= lo && along <= hi, includeTrain));
+    (!combatLiveCover() ||
+      combatStripSpans(strike, strike, -length, length, (lo, hi) => along >= lo && along <= hi, includeTrain));
 }
 
 const combatRingInner = 1.05, combatRingWidth = .94;
 function combatRingFront(strike, time) {
   return combatRingInner + (strike.r - combatRingInner + combatRingWidth) *
     Math.max(0, Math.min(1, (time - strike.at) / strike.travel));
+}
+
+function scrapyardRingTouches(strike, [left, top, right, bottom]) {
+  const { x, z, r, gap } = strike;
+  const corners = [[left, top], [right, top], [right, bottom], [left, bottom]]
+    .map(([x, z]) => combatHazardLocal(strike, { x, z }));
+  const containsOrigin = x >= left && x <= right && z >= top && z <= bottom;
+  const slope = Math.tan(gap);
+  // Outside the missing wedge is the union of two half planes. Clip the
+  // rectangle to each, then check its radial reach against the swept annulus.
+  for (const side of [-1, 1]) {
+    const distance = p => side * p.across - p.along * slope;
+    if (!corners.some(p => distance(p) > 0)) continue;
+    const points = [];
+    for (let i = 0; i < corners.length; i++) {
+      const a = corners[i], b = corners[(i + 1) % corners.length];
+      const d = distance(a), next = distance(b);
+      if (d >= 0) points.push(a);
+      if ((d < 0) !== (next < 0)) {
+        const t = d / (d - next);
+        points.push({ along: a.along + (b.along - a.along) * t, across: a.across + (b.across - a.across) * t });
+      }
+    }
+    let near = containsOrigin ? 0 : Infinity, far = 0;
+    for (let i = 0; i < points.length; i++) {
+      const a = points[i], b = points[(i + 1) % points.length];
+      far = Math.max(far, a.along ** 2 + a.across ** 2);
+      const dx = b.along - a.along, dz = b.across - a.across, span = dx * dx + dz * dz;
+      const t = span ? Math.max(0, Math.min(1, -(a.along * dx + a.across * dz) / span)) : 0;
+      near = Math.min(near, (a.along + dx * t) ** 2 + (a.across + dz * t) ** 2);
+    }
+    if (near <= r * r && far >= combatRingInner ** 2) return true;
+  }
+  return false;
 }
 
 function combatBossHazardPose(strike, time = sim.time) {
@@ -11899,6 +12496,41 @@ function combatBossHazardPose(strike, time = sim.time) {
   }
   if (strike.shape === 'sweep') angle += strike.turn * progress;
   return { x, z, angle, progress };
+}
+
+function scrapyardStrikeCover(strike, pose, finished) {
+  if (!sim.scrapyard) return;
+  const { shape, kind, length, r } = strike;
+  const { x, z, angle } = pose;
+  const walls = strike.coverContacts ??= new Set();
+  const ray = (source, target, minimum = 0) => {
+    const contact = {};
+    const fraction = combatTraceFraction(source.x, source.z, target.x, target.z, contact);
+    if (!contact.wall || minimum && fraction * Math.hypot(target.x - source.x, target.z - source.z) <= minimum)
+      return false;
+    walls.add(contact.wall);
+    return true;
+  };
+  // A traveling strike can make several contacts. Resolve its wear once
+  // the attack ends, so it cannot carry through a gap it just opened.
+  const moving = shape === 'drift' || shape === 'sweep';
+  if (moving || strike.coverRevision !== scrapyardRevision) {
+    strike.coverRevision = scrapyardRevision;
+    if (shape === 'strip' || kind === 'shear' || kind === 'collector') {
+      const source = combatStripSource(strike, pose, false);
+      combatStripSpans(pose, source, -length, length, (_lo, _hi, before, after) => {
+        ray(source, combatBossEnd(pose, before));
+        ray(source, combatBossEnd(pose, after));
+      });
+    } else if (shape === 'sweep') {
+      for (let i = 0; i < strike.arms; i++) {
+        ray(pose, combatBossEnd({ x, z, angle: angle + i * 2 * Math.PI / strike.arms }, length), .8);
+      }
+    } else if (strike.losX == null || !ray({ x: strike.losX, z: strike.losZ }, pose)) {
+      scrapyardBlastPiles(x, z, strike.core ?? r, wall => walls.add(wall));
+    }
+  }
+  if (finished) for (const wall of walls) scrapyardDamage(wall, strike.damage ?? 1);
 }
 
 function combatStepBossHazard(strike, dt) {
@@ -11915,11 +12547,20 @@ function combatStepBossHazard(strike, dt) {
   const rideAlong = strike.ride ? strike.length * (2 * progress - 1) : null;
   if (rideAlong !== null) {
     const at = combatBossEnd(pose, rideAlong), ox = owner.x, oz = owner.z;
-    const stopped = canyonMove(owner, at.x, at.z, canyonRadius(owner), false);
+    const stopped = canyonMove(owner, at.x, at.z, canyonRadius(owner), false, .44 * strike.length / Math.max(.1, travel));
     owner.vx = (owner.x - ox) / dt;
     owner.vz = (owner.z - oz) / dt;
     owner.angle = Math.atan2(Math.cos(angle), Math.sin(angle));
     if (stopped || owner.hp <= 0) {
+      // The warned return starts at the planned far end. It is no longer
+      // reachable after a crash, even when the outgoing impact opens a gap.
+      if (strike.returnTrack) {
+        const index = sim.strikes.indexOf(strike.returnTrack);
+        if (index >= 0) {
+          trialResolveWarning(strike.returnTrack, false);
+          sim.strikes.splice(index, 1);
+        }
+      }
       trialResolveWarning(strike, false);
       return true;
     }
@@ -11934,12 +12575,12 @@ function combatStepBossHazard(strike, dt) {
     if (inside) {
       const source = combatStripSource(strike, pose, riding);
       inside = combatHasShot(source.x, source.z, p.x, p.z);
-      if (sim.freight) {
+      if (combatLiveCover()) {
         const lo = riding ? Math.max(-strike.length, rideAlong - 1.15) : -strike.length;
         const hi = riding ? Math.min(strike.length, rideAlong + 1.15) : strike.length;
         const contains = (start, end) => local.along >= start && local.along <= end;
         inside &&= combatStripSpans(pose, source, lo, hi, contains);
-        freightTrialBossImpact(strike, inside, () => canyonHit(source.x, source.z, p.x, p.z) === 1 &&
+        if (sim.freight) freightTrialBossImpact(strike, inside, () => canyonHit(source.x, source.z, p.x, p.z) === 1 &&
           combatStripSpans(pose, source, lo, hi, contains, false));
       }
     }
@@ -11983,6 +12624,8 @@ function combatStepBossHazard(strike, dt) {
     strike.hit = true;
     combatImpact(p);
   }
+  if (rideAlong === null && sim.scrapyard)
+    scrapyardStrikeCover(strike, { x, z, angle }, sim.time >= at + travel);
   if (!travel) {
     strike.spent = true;
     return false;
@@ -12032,7 +12675,11 @@ function combatStepHostile(strike, dt) {
       strike.hit = true;
       combatImpact(p);
     }
-    return sim.time >= at + strike.travel;
+    const finished = sim.time >= at + strike.travel;
+    if (finished && sim.scrapyard) scrapyardBlastPiles(x, z, r, wall => {
+      if (scrapyardRingTouches(strike, wall)) scrapyardDamage(wall, strike.damage ?? 1);
+    });
+    return finished;
   }
   const strip = kind === 'shear' || kind === 'collector';
   const inside = strip ? combatHazardContains(strike, p) : d2 <= r ** 2;
@@ -12044,6 +12691,7 @@ function combatStepHostile(strike, dt) {
     if (strike.trialWarning) strike.hit = true;
     combatImpact(p);
   }
+  if (sim.scrapyard) scrapyardStrikeCover(strike, strike, true);
   if (kind === 'elite-shock') fx('shock-release', x, z, 0, owner?.angle);
   if (kind === 'elite-vent') fx('vent-release', x, z, 0, owner?.angle);
   if (kind === 'elite-burst') fx('burst-release', x, z, 0);
@@ -12076,6 +12724,7 @@ function combatStepOrdnance(dt = 1 / 120) {
       fx(kind, x, z, r);
       const p = sim.p;
       if (p.inv === 0 && combatDist2(p.x, p.z, x, z) <= r * r) combatImpact(p);
+      scrapyardBlast(x, z, r, damage ?? 1);
       impacts++;
       continue;
     }
@@ -12091,6 +12740,7 @@ function combatStepOrdnance(dt = 1 / 120) {
         e.acidUntil = Math.max(e.acidUntil ?? 0, sim.time + 2.6);
         combatDamage(e, damage);
       }
+      scrapyardBlast(x, z, r, damage);
       impacts++;
       continue;
     }
@@ -13624,6 +14274,8 @@ function paintPausedTrials() {
     copy = `Ice Shelf Field Trials: ${garageGoldCount('ice')} / ${garageFieldTrials('ice').length} Golds. Try Skipping Stones: dash from ice to ice across open water. Review all five trials in the Garage.`;
   } else if (site === combatSites.freight) {
     copy = `Freight Terminal Field Trials: ${garageGoldCount('freight')} / ${garageFieldTrials('freight').length} Golds. Try Bulk Freight: lure five enemies into the path of one train. Review all five trials in the Garage.`;
+  } else if (site === combatSites.scrapyard) {
+    copy = 'No Field Trials at this field.';
   } else {
     const where = Math.hypot(sim.p.x, sim.p.z) <= trialZones.center ? 'inside' : 'outside';
     copy = `Stand Your Ground: ${where} the HOLD circle. Stay inside for a full wave. Flawless boss streak this deployment: ${trialRun.streak}.`;
@@ -14133,6 +14785,7 @@ function build() {
       narrows: 'Winding corridors between ridges. Rock blocks movement and direct fire. Mortars, orbitals, and artillery cross rock. No pads or buffs.',
       ice: 'Scrolling ice shelf · slippery packed routes · breakable ice plates',
       freight: 'Scrolling rail yard · two tracks with moving freight trains · five timetable trials in the Garage',
+      scrapyard: 'Scrolling salvage yard · destructible scrap piles · lost cover stays gone until redeployment',
     };
     readout('site-detail', detail[labSitePicker.value]);
   };
@@ -14474,7 +15127,8 @@ function paintHud() {
   $('hud-dash').dataset.ready = ready;
   const onIceShelf = sim.site === combatSites.ice;
   const inWater = onIceShelf && sim.ice && typeof iceInWater === 'function' && iceInWater(sim.p);
-  readout('hud-dash-note', inWater ? 'In water' : onIceShelf ? 'P · Pause' : 'P · Trials');
+  const pauseOnly = onIceShelf || sim.site === combatSites.scrapyard;
+  readout('hud-dash-note', inWater ? 'In water' : pauseOnly ? 'P · Pause' : 'P · Trials');
   paintThreats();
 }
 
@@ -14517,6 +15171,32 @@ function updateFreightAudio() {
   }
 }
 
+let scrapyardAudioRun = null, scrapyardCrashAfter = 0;
+const scrapyardCollapsed = new Set();
+
+function updateScrapyardAudio() {
+  const yard = sim.scrapyard;
+  if (yard !== scrapyardAudioRun) {
+    scrapyardAudioRun = yard;
+    scrapyardCollapsed.clear();
+    scrapyardCrashAfter = 0;
+  }
+  if (!yard || state !== 'playing') return;
+
+  let collapsed = false;
+  for (const pile of yard.piles) {
+    if (pile.hp !== 0 || scrapyardCollapsed.has(pile)) continue;
+    scrapyardCollapsed.add(pile);
+    collapsed = true;
+  }
+  // Coalesce simultaneous collapses and don't queue suppressed sounds for later.
+  if (!collapsed || sim.time < scrapyardCrashAfter || _muted || _audio?.state !== 'running') return;
+  scrapyardCrashAfter = sim.time + .28;
+  noise(.22, .13, 2900);
+  sound(911, .20, 'triangle', 665, .086);
+  sound(1669, .15, 'sine', 1367, .052);
+}
+
 let previousDrawState = null;
 function draw(dt) {
   if (labModalRequest) {
@@ -14552,6 +15232,7 @@ function draw(dt) {
   }
   previousDrawState = state;
   updateFreightAudio();
+  updateScrapyardAudio();
   drawFieldOffer();
   drawWorld(dt);
 }

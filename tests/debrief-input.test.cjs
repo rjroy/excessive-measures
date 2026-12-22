@@ -49,6 +49,7 @@ test('debrief input and Field preference in Chromium', {
             scrolling: rangeArt.scrolling,
             rangeVisible: rangeArt.range.visible,
             drawCalls: renderer.info.render.calls,
+            scrapyardWalls: sim.scrapyard?.walls.length ?? 0,
           };
         },
         freightDirectWarnings() {
@@ -361,15 +362,6 @@ test('debrief input and Field preference in Chromium', {
         await assertIceScene();
       };
 
-      assert.deepEqual(await picker.locator('option').evaluateAll(options =>
-        options.map(option => [option.value, option.textContent.trim()])), [
-        ['range', 'Test Range 07'],
-        ['flats', 'Relay Flats'],
-        ['narrows', 'The Narrows'],
-        ['ice', 'The Ice Shelf'],
-        ['freight', 'The Freight Terminal'],
-      ], 'The Freight Terminal follows the four existing Fields');
-
       await picker.selectOption('narrows');
       await picker.focus();
       await press('ArrowDown');
@@ -479,6 +471,72 @@ test('debrief input and Field preference in Chromium', {
       await picker.selectOption('range');
       await deployField('Test Range 07', false);
       assert.deepEqual(sceneErrors, [], 'Switching to and from Freight must not log browser errors');
+    }, '');
+
+    await check('The Scrapyard renders, pauses, retries, and persists as the sixth Field', async ({
+      page, press, tick, playing, lose, retry,
+    }) => {
+      const sceneErrors = [];
+      page.on('console', message => {
+        if (message.type() === 'error') sceneErrors.push(message.text());
+      });
+      const picker = page.getByLabel('Field', { exact: true });
+      const savedField = () => page.evaluate(() => localStorage.getItem('omarchy-game:excessive-measures:field'));
+      const name = 'The Scrapyard';
+      const assertScrapyard = async () => {
+        await playing(`${name} must be in play`);
+        assert.equal(await page.evaluate(() => window.debriefTest.siteName()), name);
+        const { scrolling, rangeVisible, drawCalls, scrapyardWalls } =
+          await page.evaluate(() => window.debriefTest.sceneStatus());
+        assert.equal(scrolling, true, 'The Scrapyard must use the scrolling camera');
+        assert.equal(rangeVisible, false, 'The fixed Test Range floor must be hidden');
+        assert.ok(drawCalls > 0, 'The Scrapyard must submit draw calls');
+        assert.ok(scrapyardWalls > 0, 'The deployment must start with live cover');
+      };
+      const deployScrapyard = async () => {
+        await page.locator('#deploy').click();
+        await tick();
+        await assertScrapyard();
+      };
+
+      assert.deepEqual(await picker.locator('option').evaluateAll(options =>
+        options.map(option => [option.value, option.textContent.trim()])), [
+        ['range', 'Test Range 07'],
+        ['flats', 'Relay Flats'],
+        ['narrows', 'The Narrows'],
+        ['ice', 'The Ice Shelf'],
+        ['freight', 'The Freight Terminal'],
+        ['scrapyard', name],
+      ], 'The Scrapyard follows the five existing Fields');
+
+      const beforeSelection = await savedField();
+      await picker.selectOption('freight');
+      await picker.focus();
+      await press('ArrowDown');
+      assert.equal(await picker.inputValue(), 'scrapyard', 'ArrowDown selects The Scrapyard from Freight');
+      assert.ok(await page.locator('#title.show').isVisible(), 'Selecting The Scrapyard must not deploy');
+      assert.equal(await savedField(), beforeSelection, 'Selection alone must not save the Field');
+      await deployScrapyard();
+      assert.equal(await savedField(), JSON.stringify('scrapyard'), 'Deploying The Scrapyard saves its ID');
+
+      await press('p');
+      assert.ok(await page.locator('#paused.show').isVisible(), 'P must pause The Scrapyard');
+      assert.equal(await page.locator('#paused-site').textContent(), name);
+      await press('p');
+      assert.equal(await page.locator('#paused.show').isVisible(), false, 'P must resume The Scrapyard');
+      await tick(); // Drain the queued pause input before injecting the loss.
+      await lose();
+      assert.equal(await page.locator('#over-site').textContent(), name);
+      assert.match(await page.locator('#over-trial-status').textContent(), /no field trials/i);
+      assert.equal(await page.locator('#over-trial-list li').count(), 0);
+      await retry.click();
+      await tick();
+      await assertScrapyard();
+
+      await page.reload();
+      assert.equal(await picker.inputValue(), 'scrapyard', 'Reload must restore The Scrapyard');
+      await deployScrapyard();
+      assert.deepEqual(sceneErrors, [], 'The Scrapyard must not log browser errors');
     }, '');
 
     await check('compact Help remains open and scrolls with the keyboard', async ({ page, press }) => {

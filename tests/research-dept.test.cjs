@@ -78,6 +78,7 @@ function harness({ store = new Map(), recipe, fixedSeed = false, display = false
     paintTrialNotice() {},
     paintPausedTrials() {},
     updateFreightAudio() {},
+    updateScrapyardAudio() {},
     drawFieldOffer() {},
     drawWorld() {},
     labSitePicker: { value: 'range' },

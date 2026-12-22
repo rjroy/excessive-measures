@@ -256,6 +256,26 @@ test('The Freight Terminal uses offscreen reinforcements without changing the fi
   assert.ok(game.run('sim.enemies.length > 0'), 'The default fixed field retains its visible edge entries');
 });
 
+test('The Scrapyard spans 120×84 and deploys reinforcements offscreen and outside cover', () => {
+  const game = harness();
+  game.reset('scrapyard');
+  assert.equal(game.run('sim.site.name'), 'The Scrapyard');
+  assert.deepEqual(game.value('[2 * sim.site.halfX, 2 * sim.site.halfZ]'), [120, 84]);
+
+  const walls = game.value('sim.scrapyard.walls');
+  assert.ok(walls.length > 0, 'The field starts with live cover');
+  const rig = game.position();
+  const visible = (x, z) => Math.hypot(x - rig.x, z - rig.z) < 20;
+  game.spawn(visible);
+  const enemies = game.value('sim.enemies');
+  assert.ok(enemies.length > 0, 'The Scrapyard should deploy a regular reinforcement pack');
+  for (const { x, z } of enemies) {
+    assert.ok(!visible(x, z), 'The Scrapyard must not place reinforcements inside the view');
+    assert.ok(!walls.some(([minX, minZ, maxX, maxZ]) => x >= minX && x <= maxX && z >= minZ && z <= maxZ),
+      'Reinforcements must not spawn inside live cover');
+  }
+});
+
 test('an offscreen Relay Flats enemy moves across the player wall without snapping', () => {
   const game = harness();
   const bounds = flatsBounds(game);
