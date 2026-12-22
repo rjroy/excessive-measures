@@ -41,10 +41,10 @@ test('debrief input and Field preference in Chromium', {
       _clock.getDelta = () => STEP;
       let scrapyardWarningSample;
       const scrapyardLayoutSample = () => sim.scrapyard.piles.map(({ kind, hp, bounds }) => [kind, hp, ...bounds]);
-      function scrapyardWarningPixels(x, z) {
-        // Keep the camera and sampling area fixed, even if the selected pile is offscreen.
+      function fieldWarningPixels(x, z, halfSize = 14, capture = sample => sample()) {
+        // Keep the camera and sampling area fixed even for an offscreen warning.
         const size = 128;
-        const view = new THREE.OrthographicCamera(-14, 14, 14, -14, .1, 100);
+        const view = new THREE.OrthographicCamera(-halfSize, halfSize, halfSize, -halfSize, .1, 100);
         view.position.set(x, 28, z);
         view.up.set(0, 0, -1);
         view.lookAt(x, 0, z);
@@ -53,10 +53,12 @@ test('debrief input and Field preference in Chromium', {
         try {
           drawWorld(0);
           renderer.setRenderTarget(target);
-          renderer.render(scene, view);
-          const pixels = new Uint8Array(size * size * 4);
-          renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
-          return pixels;
+          return capture(() => {
+            renderer.render(scene, view);
+            const pixels = new Uint8Array(size * size * 4);
+            renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
+            return pixels;
+          });
         } finally {
           renderer.setRenderTarget(previous);
           target.dispose();
@@ -75,7 +77,126 @@ test('debrief input and Field preference in Chromium', {
             rangeVisible: rangeArt.range.visible,
             drawCalls: renderer.info.render.calls,
             scrapyardWalls: sim.scrapyard?.walls.length ?? 0,
+            foundryVisible: Boolean(rangeArt.foundry?.root?.visible),
           };
+        },
+        foundryPressPixels() {
+          const root = rangeArt.foundry?.root;
+          if (!root?.visible) throw new Error('Expected the live Foundry scene');
+          const { x, z, w, d } = sim.foundry.lines[0].press;
+          const halfX = w / 2 + 1, halfZ = d / 2 + 1;
+          const view = new THREE.OrthographicCamera(-halfX, halfX, halfZ, -halfZ, .1, 100);
+          view.position.set(x, 28, z);
+          view.up.set(0, 0, -1);
+          view.lookAt(x, 0, z);
+          const size = 128;
+          const target = new THREE.WebGLRenderTarget(size, size);
+          const previous = renderer.getRenderTarget();
+          const objects = [];
+          const sample = () => {
+            renderer.render(scene, view);
+            const pixels = new Uint8Array(size * size * 4);
+            renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
+            return pixels;
+          };
+          try {
+            scene.updateMatrixWorld(true);
+            root.traverseVisible(object => {
+              if (!object.isMesh) return;
+              const geometry = object.geometry;
+              if (!geometry.boundingBox) geometry.computeBoundingBox();
+              const box = geometry.boundingBox.clone().applyMatrix4(object.matrixWorld);
+              // Preserve the paving and flat floor markings for the comparison.
+              if (box.max.y > .2 && box.max.y - box.min.y > .2) objects.push(object);
+            });
+            renderer.setRenderTarget(target);
+            const live = sample();
+            for (const object of objects) object.visible = false;
+            const flat = sample();
+            let changed = 0;
+            for (let i = 0; i < live.length; i += 4) {
+              if (pixelChange(live, flat, i) > 24) changed++;
+            }
+            return changed;
+          } finally {
+            for (const object of objects) object.visible = true;
+            renderer.setRenderTarget(previous);
+            target.dispose();
+          }
+        },
+        foundryHostileWarning(kind) {
+          if (!rangeArt.foundry?.root?.visible) throw new Error('Expected live Foundry art');
+          const { presses, lines } = sim.foundry;
+          const press = presses[1], feed = lines.find(line => line.press === press);
+          const molten = kind === 'molten';
+          const machinery = molten ? press : feed.plate;
+          const radius = molten ? 2.25 : 1.05, delay = molten ? 1.15 : .82;
+          const geometry = molten ? { shape: 'disk', travel: 3.25, linger: true } : {};
+          const time = sim.time;
+          const measure = ({ x, z }) => {
+            const strike = combatHostileTell(kind, x, z, radius, delay, null, geometry);
+            sim.time = strike.start + delay / 2;
+            try {
+              const warned = fieldWarningPixels(x, z, radius + 1);
+              // Remove only the hostile record. The real machinery, its own
+              // markings, the camera, and the warning clock stay unchanged.
+              sim.strikes.splice(sim.strikes.indexOf(strike), 1);
+              const baseline = fieldWarningPixels(x, z, radius + 1);
+              let changed = 0;
+              for (let i = 0; i < warned.length; i += 4) {
+                if (pixelChange(warned, baseline, i) > 24) changed++;
+              }
+              return changed;
+            } finally {
+              const index = sim.strikes.indexOf(strike);
+              if (index >= 0) sim.strikes.splice(index, 1);
+              sim.time = time;
+            }
+          };
+          return { open: measure({ x: 0, z: 8 }), machinery: measure(machinery) };
+        },
+        locomotiveOverlayPixels() {
+          Object.assign(sim.p, { x: 0, z: 0, vx: 0, vz: 0, inv: Infinity });
+          if (!combatEnterBoss(combatBossById.get('locomotive'), () => false, 0)) {
+            throw new Error('Expected to spawn The Locomotive');
+          }
+          const boss = sim.enemies.at(-1);
+          Object.assign(boss, { x: -10, z: 0 });
+          combatBossTell(boss);
+          const legs = sim.strikes.filter(s => s.owner === boss && s.kind === 'charge-track' && s.ride);
+          if (legs.length !== 2) throw new Error('Expected an outbound and a return charge');
+          const midpoint = leg => {
+            sim.time = leg.at + leg.travel / 2;
+            if (combatStepBossHazard(leg, STEP)) throw new Error('The leg ended before the active sample');
+            return fieldWarningPixels(leg.x, leg.z, 3.5, sample => {
+              const overlay = rangeArt.hostileTells.filter(mesh => {
+                const { mode, geometry } = mesh.material.uniforms;
+                return mesh.visible && mode.value === 22 && geometry.value.x === 1 && geometry.value.z === 1;
+              });
+              if (!overlay.length || !rangeArt.hostileGuides.some(mesh => mesh.visible)) {
+                throw new Error('Expected separate active charge and route meshes');
+              }
+              const shown = sample();
+              // Leave the route guide, boss, and machinery untouched.
+              for (const mesh of overlay) mesh.visible = false;
+              try {
+                const hidden = sample();
+                let changed = 0;
+                for (let i = 0; i < shown.length; i += 4) {
+                  if (pixelChange(shown, hidden, i) > 24) changed++;
+                }
+                return changed;
+              } finally {
+                for (const mesh of overlay) mesh.visible = true;
+              }
+            });
+          };
+          const [outbound, returning] = legs;
+          const outPixels = midpoint(outbound);
+          sim.time = outbound.at + outbound.travel;
+          if (!combatStepBossHazard(outbound, STEP)) throw new Error('Expected the outbound leg to finish');
+          sim.strikes.splice(sim.strikes.indexOf(outbound), 1);
+          return { outbound: outPixels, return: midpoint(returning) };
         },
         damageScrapyardPile() {
           const { piles, hazards, walls } = sim.scrapyard;
@@ -86,15 +207,15 @@ test('debrief input and Field preference in Chromium', {
           if (!pile) throw new Error('Expected a live munitions pile to damage');
           const { x, z } = center(pile);
           const fresh = { layout: scrapyardLayoutSample(), walls: walls.length, hazards: hazards.length };
-          const cleanPixels = scrapyardWarningPixels(x, z);
+          const cleanPixels = fieldWarningPixels(x, z);
           scrapyardDamage(pile.bounds, pile.hp);
-          const warned = scrapyardWarningPixels(x, z);
+          const warned = fieldWarningPixels(x, z);
           // Omit only the live hazard records in the comparison render. The collapsed
           // pile, sparks, camera, and simulation time are the same in both samples.
           const records = hazards.splice(0);
           let unmarked;
           try {
-            unmarked = scrapyardWarningPixels(x, z);
+            unmarked = fieldWarningPixels(x, z);
           } finally {
             hazards.push(...records);
           }
@@ -112,7 +233,7 @@ test('debrief input and Field preference in Chromium', {
         },
         scrapyardAfterRetry() {
           const { x, z, cleanPixels, warningPixels } = scrapyardWarningSample;
-          const restored = scrapyardWarningPixels(x, z);
+          const restored = fieldWarningPixels(x, z);
           return {
             layout: scrapyardLayoutSample(),
             walls: sim.scrapyard.walls.length,
@@ -575,7 +696,8 @@ test('debrief input and Field preference in Chromium', {
         ['ice', 'The Ice Shelf'],
         ['freight', 'The Freight Terminal'],
         ['scrapyard', name],
-      ], 'The Scrapyard follows the five existing Fields');
+        ['foundry', 'The Foundry'],
+      ], 'The picker preserves the order of all existing Fields and appends The Foundry');
 
       const beforeSelection = await savedField();
       await picker.selectOption('freight');
@@ -607,6 +729,125 @@ test('debrief input and Field preference in Chromium', {
       await deployScrapyard();
       assert.deepEqual(sceneErrors, [], 'The Scrapyard must not log browser errors');
     }, '');
+
+    await check('The Foundry shows field guidance, renders machinery, retries, and persists', async ({
+      page, press, tick, playing, lose, retry,
+    }) => {
+      const sceneErrors = [];
+      page.on('console', message => {
+        if (message.type() === 'error') sceneErrors.push(message.text());
+      });
+      const picker = page.getByLabel('Field', { exact: true });
+      const detail = page.locator('#site-detail');
+      const savedField = () => page.evaluate(() => localStorage.getItem('omarchy-game:excessive-measures:field'));
+      const name = 'The Foundry';
+      const belts = /\b(?:belts?|conveyors?)\b/i;
+      const presses = /\bpress(?:es)?\b/i;
+      const assertFoundry = async () => {
+        await playing(`${name} must be in play`);
+        assert.equal(await page.evaluate(() => window.debriefTest.siteName()), name);
+        const { scrolling, rangeVisible, drawCalls } = await page.evaluate(() => window.debriefTest.sceneStatus());
+        assert.equal(scrolling, true, 'The Foundry uses the scrolling camera');
+        assert.equal(rangeVisible, false, 'The fixed Test Range floor is hidden');
+        assert.ok(drawCalls > 0, 'The Foundry submits draw calls');
+        const pixels = await page.evaluate(() => window.debriefTest.foundryPressPixels());
+        assert.ok(pixels > 16, `The Foundry press must change rendered pixels (${pixels} changed)`);
+      };
+
+      const savedBeforeSelection = await savedField();
+      await picker.selectOption('scrapyard');
+      await picker.focus();
+      await press('ArrowDown');
+      assert.equal(await picker.inputValue(), 'foundry', 'ArrowDown selects The Foundry from The Scrapyard');
+      assert.ok(await page.locator('#title.show').isVisible(), 'Selecting The Foundry must not deploy');
+      assert.equal(await savedField(), savedBeforeSelection, 'Selection alone must not save the field');
+      const description = await detail.textContent();
+      assert.match(description, belts, 'The picker identifies the conveyors');
+      assert.match(description, presses, 'The picker identifies the presses');
+
+      await press('Shift+Slash');
+      const help = page.locator('#help');
+      assert.ok(await help.isVisible(), 'Help opens from the lab');
+      const guidance = await help.locator('p').filter({ hasText: /^\s*The Foundry:/i }).textContent();
+      assert.match(guidance, belts);
+      assert.match(guidance, presses);
+      assert.match(guidance, /\b(?:warn\w*|plates?|switch(?:es)?|rout\w*|lur\w*|dodge|clear|avoid)\b/i,
+        'Help gives players a cue for how to use or avoid the machinery');
+      await press('Escape');
+      assert.equal(await help.isVisible(), false);
+
+      const deployFoundry = async () => {
+        await page.locator('#deploy').click();
+        await tick();
+        await assertFoundry();
+      };
+      await deployFoundry();
+      assert.equal(await savedField(), JSON.stringify('foundry'), 'Deploying The Foundry saves its ID');
+      await press('p');
+      assert.ok(await page.locator('#paused.show').isVisible(), 'P pauses The Foundry');
+      assert.equal(await page.locator('#paused-site').textContent(), name);
+      assert.doesNotMatch(await page.locator('#paused-trial-status').textContent(), /Stand Your Ground|Golds/i,
+        'The pause panel must not show another field’s trials');
+      assert.equal(await page.locator('#paused-trial-map').isVisible(), false);
+      await press('p');
+      assert.equal(await page.locator('#paused.show').isVisible(), false, 'P resumes The Foundry');
+      await tick(); // Drain the queued pause input before injecting the loss.
+
+      await lose();
+      assert.equal(await page.locator('#over-site').textContent(), name);
+      assert.match(await page.locator('#over-trial-status').textContent(), /no field trials/i);
+      assert.equal(await page.locator('#over-trial-list li').count(), 0);
+      await retry.click();
+      await tick();
+      await assertFoundry();
+
+      await page.reload();
+      assert.equal(await picker.inputValue(), 'foundry', 'Reload restores The Foundry');
+      assert.equal(await detail.textContent(), description, 'Reload restores The Foundry description');
+      await deployFoundry();
+
+      await lose();
+      await page.locator('#return-lab').click();
+      await tick();
+      await picker.selectOption('range');
+      await page.locator('#deploy').click();
+      await tick();
+      await playing('The Test Range still deploys after leaving The Foundry');
+      assert.equal(await page.evaluate(() => window.debriefTest.siteName()), 'Test Range 07');
+      const { rangeVisible, foundryVisible } = await page.evaluate(() => window.debriefTest.sceneStatus());
+      assert.equal(rangeVisible, true, 'The Test Range floor is restored');
+      assert.equal(foundryVisible, false, 'The Foundry machinery is hidden in the Test Range');
+      assert.deepEqual(sceneErrors, [], 'Switching to and from The Foundry must not log browser errors');
+    }, '');
+
+    for (const [kind, obstacle] of [['molten', 'the second press'], ['elite-blink', 'its pressure plate']]) {
+      await check(`the ${kind} hostile warning remains visible over ${obstacle}`, async ({ page, tick, playing }) => {
+        await page.getByLabel('Field', { exact: true }).selectOption('foundry');
+        await page.locator('#deploy').click();
+        await tick();
+        await playing('The warning probe needs a live Foundry deployment');
+        const { open, machinery } = await page.evaluate(kind => window.debriefTest.foundryHostileWarning(kind), kind);
+        assert.ok(open > 16, `${kind} must render on open floor (${open} changed pixels)`);
+        assert.ok(machinery >= Math.max(16, open / 10),
+          `${kind} must remain legible over ${obstacle} (${machinery} changed pixels versus ${open} on open floor)`);
+      });
+    }
+
+    await check('The Locomotive active overlay remains visible on both Foundry charge legs', async ({ page, tick, playing }) => {
+      const measure = async id => {
+        await page.getByLabel('Field', { exact: true }).selectOption(id);
+        await page.locator('#deploy').click();
+        await tick();
+        await playing('The charge overlay probe needs a live deployment');
+        return page.evaluate(() => window.debriefTest.locomotiveOverlayPixels());
+      };
+      const range = await measure('range');
+      await page.reload();
+      const foundry = await measure('foundry');
+      assert.ok(Math.min(range.outbound, range.return) > 20, `Both Range reference overlays must be visible: ${JSON.stringify(range)}`);
+      assert.deepEqual(Object.keys(range).filter(leg => foundry[leg] < Math.max(20, range[leg] / 5)), [],
+        `Both Foundry overlays must visibly mark the active hit area: ${JSON.stringify({ range, foundry })}`);
+    });
 
     await check('Scrapyard warns about volatile scrap and clears blast marks on retry', async ({
       page, press, tick, playing, lose, retry,

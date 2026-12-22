@@ -224,6 +224,18 @@ test('an ordinary Range wave still clears and awards center and no-dash credit e
   assert.equal(game.progress('minimal'), 2, 'A new deployment forgets the last wave’s dash');
 });
 
+test('a Foundry wave clears without awarding another field’s trial credit', () => {
+  const game = harness('foundry');
+  assert.equal(game.run('sim.site.name'), 'The Foundry');
+  game.place(0, 0);
+  game.stopSpawns();
+  game.exhaustDeployment();
+  assert.equal(game.until(5, game.offer)?.wave, 1, 'The field still advances through the normal wave clear');
+  assert.deepEqual(Array.from(game.run('trialRun.earned')), []);
+  assert.equal(game.progress('stand'), 0, 'Foundry does not award Test Range center credit');
+  assert.equal(game.items().some(item => item.site === 'foundry'), false, 'There are no Foundry rewards or mastery yet');
+});
+
 test('Relay Flats credits drum kills, not rack crossings, and retains the earned cosmetic on another site', () => {
   const game = harness('flats');
   game.stopSpawns();

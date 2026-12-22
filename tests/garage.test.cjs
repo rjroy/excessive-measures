@@ -368,7 +368,7 @@ test('Garage preview, input, and career finishes in Chromium', {
       assert.notDeepEqual(locked.slice(2), [0, 0], 'Lock has a ring phase signal independent of the arrow clip');
     });
 
-    await t.test('compact Field Trials switches between Ice, Narrows, Freight, and Scrapyard', async () => {
+    await t.test('compact Field Trials switches between trial boards and the empty Foundry board', async () => {
       await page.setViewportSize({ width: 390, height: 700 });
       await page.reload();
       await page.getByLabel('Field', { exact: true }).selectOption('ice');
@@ -435,8 +435,16 @@ test('Garage preview, input, and career finishes in Chromium', {
       await previewMastery('scrapyard-master', 'Junkyard King');
 
       await trialsTab.click();
+      const foundry = panel.getByRole('button', { name: 'The Foundry', exact: true });
+      await foundry.click();
+      assert.equal(await foundry.getAttribute('aria-pressed'), 'true', 'The Garage can browse The Foundry');
+      assert.match(await board.textContent(), /no field trials or mastery finish/i);
+      assert.equal(await trials.count(), 0, 'The Foundry does not inherit another field’s trial cards');
+      assert.equal(await board.getByRole('button', { name: 'Preview finish' }).count(), 0);
+      assert.equal(await cue.isVisible(), false, 'The empty board does not show the scroll cue');
+
       await ice.click();
-      assert.equal(await trials.count(), 5, 'Leaving The Scrapyard restores the Ice Shelf trial cards');
+      assert.equal(await trials.count(), 5, 'Leaving The Foundry restores the Ice Shelf trial cards');
       assert.ok(await cue.isVisible(), 'The compact scroll cue returns with the Ice Shelf trials');
       await previewMastery('ice-master', 'Aurora');
       assert.deepEqual(await page.evaluate(() => window.garageTest.loadout()), before,

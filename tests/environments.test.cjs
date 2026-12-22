@@ -276,6 +276,83 @@ test('The Scrapyard spans 120×84 and deploys reinforcements offscreen and outsi
   }
 });
 
+test('The Foundry expands both player bounds and keeps scrolling reinforcement and boss entries offscreen', () => {
+  const game = harness();
+  game.reset('foundry');
+  assert.equal(game.run('sim.site'), game.run('combatSites.foundry'));
+  const { name, halfX, halfZ } = game.value('sim.site');
+  assert.equal(name, 'The Foundry');
+  assert.ok(halfX > 60 && halfZ > 42, 'The player field is larger than 120×84 on both axes');
+  assert.equal(game.run('combatScrolling()'), true);
+
+  for (const [sign, horizontal, vertical] of [[1, 'right', 'down'], [-1, 'left', 'up']]) {
+    const edge = { x: sign * halfX, z: sign * halfZ };
+    game.place(edge.x - sign, edge.z - sign);
+    assert.deepEqual(game.corner(horizontal, vertical), edge);
+    assert.deepEqual(game.walk(horizontal, 60), edge, 'Movement cannot cross the X boundary');
+    assert.deepEqual(game.walk(vertical, 60), edge, 'Movement cannot cross the Z boundary');
+  }
+
+  game.reset('foundry');
+  const edge = { x: halfX, z: halfZ };
+  game.place(edge.x, edge.z);
+  const bounds = { min: { x: -halfX, z: -halfZ }, max: edge };
+  const visible = followedFlatsView(flatsViews[0], edge, bounds);
+  assert.ok(visible(edge.x, edge.z), 'The fixture sees the rig at the expanded corner');
+  game.spawn(visible);
+  const enemies = game.value('sim.enemies');
+  assert.ok(enemies.length > 0, 'A regular pack can reach the extended corner');
+  const open = game.run('(x, z, boss = false) => combatEntryOpen(x, z, boss ? canyonBossRadius : canyonBodyRadius)');
+  for (const { x, z } of enemies) {
+    assert.ok(!visible(x, z), 'Regular packs must not appear inside the canvas');
+    assert.ok(open(x, z), 'Regular packs enter on open ground');
+  }
+
+  // Schedule no particular boss for the field. Use an existing boss profile
+  // and the real entry gate, with a separately padded visibility envelope.
+  const enter = game.run("view => combatEnterBoss(combatBossById.get('shear'), view, 0)");
+  const view = Object.assign(visible, { bossOffscreen: () => false });
+  assert.equal(Boolean(enter(view)), false, 'A boss must wait if its view sees every entry');
+  assert.equal(game.run('sim.enemies.some(enemy => enemy.bossId)'), false);
+  view.bossOffscreen = (x, z) => {
+    for (const dx of [-3, 0, 3]) for (const dz of [-3, 0, 3]) {
+      if (visible(x + dx, z + dz)) return false;
+    }
+    return true;
+  };
+  assert.equal(enter(view), true, 'The boss can enter when an offscreen approach opens');
+  const boss = game.value("sim.enemies.find(enemy => enemy.bossId === 'shear')");
+  assert.ok(view.bossOffscreen(boss.x, boss.z) && open(boss.x, boss.z, true),
+    'The boss enters beyond its own visibility envelope and on open ground');
+});
+
+test('switching between The Foundry and existing fields keeps their live terrain separate', () => {
+  const game = harness();
+  const existing = [
+    ['range', 'Test Range 07', null],
+    ['flats', 'Relay Flats', 'landmarks'],
+    ['narrows', 'The Narrows', null],
+    ['ice', 'The Ice Shelf', 'ice'],
+    ['freight', 'The Freight Terminal', 'freight'],
+    ['scrapyard', 'The Scrapyard', 'scrapyard'],
+  ];
+  const liveTerrain = ['landmarks', 'ice', 'freight', 'scrapyard', 'foundry'];
+  for (const [id, name, terrain] of existing) {
+    game.reset(id);
+    assert.equal(game.run('sim.site.name'), name);
+    assert.deepEqual(liveTerrain.filter(key => game.run(`Boolean(sim.${key})`)), terrain ? [terrain] : []);
+    game.reset('foundry');
+    assert.equal(game.run('sim.site.name'), 'The Foundry');
+    assert.deepEqual(liveTerrain.filter(key => game.run(`Boolean(sim.${key})`)), ['foundry']);
+  }
+  game.reset();
+  assert.equal(game.run('sim.site.name'), 'Test Range 07');
+  assert.equal(game.run('combatScrolling()'), false);
+  assert.ok(!game.run('sim.foundry'), 'Default deployment clears the factory');
+  game.spawn(() => true);
+  assert.ok(game.run('sim.enemies.length > 0'), 'The Range retains its fixed edge entries');
+});
+
 test('an offscreen Relay Flats enemy moves across the player wall without snapping', () => {
   const game = harness();
   const bounds = flatsBounds(game);
