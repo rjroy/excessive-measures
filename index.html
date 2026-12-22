@@ -3661,18 +3661,25 @@ const RANGE_TRIAL_COLORS = {
   insurance: ['#606960', '#2b3337', '#dbb778'],
   business: ['#487269', '#253635', '#c7d7b2'],
   terminal: ['#282a2a', '#181b1d', '#ce9b59'],
+  cascade: ['#864041', '#382a31', '#ffb884'],
+  occupational: ['#566167', '#282b2e', '#ffcc43'],
+  warranty: ['#617e89', '#373638', '#b7b5a6'],
+  takeover: ['#96604a', '#31282c', '#ffae47'],
+  everything: ['#b47c32', '#253a41', '#e7c785'],
   'range-master': ['#f7fdff', '#527295', '#69baff'],
   'flats-master': ['#f8bf24', '#373322', '#fff38c'],
   'narrows-master': ['#212127', '#48353a', '#ff8a39'],
   'ice-master': ['#16294e', '#111b36', '#67d8de'],
   'freight-master': ['#35434b', '#242d34', '#a4ac9e'],
+  'scrapyard-master': ['#4c696a', '#352a28', '#ff883b'],
 };
 const RANGE_TRIAL_SLOTS = {
-  finish: ['precision', 'drums', 'weight', 'terminal', 'range-master', 'flats-master', 'narrows-master', 'ice-master', 'freight-master'],
-  armor: ['stand', 'shield', 'crash', 'borrowed', 'business'],
-  equipment: ['endurance', 'circuit', 'indirect', 'survey', 'gap', 'insurance'],
-  dash: ['minimal', 'pads', 'evade', 'skipping', 'fine'],
-  destruction: ['chain', 'cold', 'choke', 'drift', 'bulk'],
+  finish: ['precision', 'drums', 'weight', 'terminal', 'occupational',
+    'range-master', 'flats-master', 'narrows-master', 'ice-master', 'freight-master', 'scrapyard-master'],
+  armor: ['stand', 'shield', 'crash', 'borrowed', 'business', 'warranty'],
+  equipment: ['endurance', 'circuit', 'indirect', 'survey', 'gap', 'insurance', 'everything'],
+  dash: ['minimal', 'pads', 'evade', 'skipping', 'fine', 'takeover'],
+  destruction: ['chain', 'cold', 'choke', 'drift', 'bulk', 'cascade'],
 };
 const RANGE_TRIAL_SIDES = [-1, 1];
 
@@ -3750,6 +3757,53 @@ function rangeTrialYardLight(material, time, strength) {
   };
 }
 
+// Read the baked mesh positions, not UVs: rig plating is batched by material.
+function rangeTrialScrapPaint(material, style, uniforms, swatches, paint) {
+  material.customProgramCacheKey = () => style;
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vScrapPlate;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvScrapPlate = position;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\nvarying vec3 vScrapPlate;\n${swatches}`)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n{ ${paint} }`);
+  };
+}
+
+function rangeTrialTrafficPaint(material, dark, yellow, rank) {
+  rangeTrialScrapPaint(material, 'trial-traffic-paint', {
+    stripeDark: { value: dark }, stripeYellow: { value: yellow }, stripeTier: { value: rank },
+  }, 'uniform vec3 stripeDark, stripeYellow; uniform float stripeTier;', `
+    vec3 p = vScrapPlate;
+    float shoulders = step(.52, abs(p.x)) * step(1.98, p.y) * step(p.y, 2.24);
+    float shins = step(-.64, p.y) * step(p.y, -.25) * step(.23, p.z);
+    float torso = step(1.59, p.y) * step(p.y, 2.04) * step(.38, p.z);
+    float muzzle = step(-.20, p.y) * step(p.y, .30) * step(.66, p.z);
+    float panel = max(shoulders, max(shins * step(1.5, stripeTier),
+      max(torso, muzzle) * step(2.5, stripeTier)));
+    float line = sin(dot(vec3(abs(p.x), p.y, p.z), vec3(26., 14., 22.)));
+    float aa = max(.035, fwidth(line) * .65);
+    vec3 enamel = mix(stripeDark, stripeYellow, smoothstep(-aa, aa, line));
+    float chip = smoothstep(.76, .95, sin(p.x * 31. + p.z * 16.) * sin(p.y * 51. - p.z * 31.));
+    diffuseColor.rgb = mix(diffuseColor.rgb, enamel, panel * (1. - chip * .56));`);
+}
+
+function rangeTrialScavengedPaint(material, oxide, bare) {
+  rangeTrialScrapPaint(material, 'trial-scavenged-paint', {
+    scrapOxide: { value: oxide }, scrapBare: { value: bare },
+  }, 'uniform vec3 scrapOxide, scrapBare;', `
+    vec3 p = vScrapPlate;
+    float across = p.y + .58 * p.z;
+    float row = floor(3.65 * across);
+    float lap = fract((p.x + .11 * p.z) * 2.8 + .51 * mod(row, 2.));
+    float edge = 1. - smoothstep(.026, .080, min(lap, 1. - lap));
+    float scale = sin(p.x * 15. + 1.4 * sin(p.z * 10.)) * cos(across * 31. - p.x * 9.);
+    float scour = smoothstep(.49, .86, sin(across * 43. - p.x * 17.) * cos(p.x * 10. + p.z * 19.));
+    diffuseColor.rgb = mix(diffuseColor.rgb, scrapOxide, clamp(edge * .40 + scale * .29, 0., .62));
+    diffuseColor.rgb = mix(diffuseColor.rgb, scrapBare, scour * .37);`);
+}
+
 function rangeTrialCoating({ coatings, finishTime }, { id, family, rank }) {
   if (!coatings.has(id)) {
     const [body, frame, light] = RANGE_TRIAL_COLORS[family];
@@ -3781,6 +3835,22 @@ function rangeTrialCoating({ coatings, finishTime }, { id, family, rank }) {
       coat.marker = rangeEmber('#ed454b', .83);
       coat.number = rangeInk('#e9cba3');
     }
+    if (family === 'occupational') {
+      for (const layer of [coat.body, coat.edge]) rangeTrialTrafficPaint(layer, dark, pigment, rank);
+    }
+    if (family === 'scrapyard-master') {
+      const oxide = new THREE.Color('#8e4c34'), bare = new THREE.Color('#a8a69a');
+      rangeTrialScavengedPaint(coat.body, oxide, bare);
+      rangeTrialScavengedPaint(coat.edge, oxide, bare);
+      coat.edge.color.set('#677879');
+      coat.oxide = rangeSolid(oxide, .32, .68);
+      coat.bare = rangeSolid(bare, .46, .37);
+      coat.furnace = rangeEmber('#ffcc70', .66);
+    }
+    if (family === 'warranty') {
+      coat.oxide = rangeSolid('#a3654e', .31, .49);
+      coat.bare = rangeSolid('#aaa99b', .45, .37);
+    }
     coatings.set(id, coat);
   }
   return coatings.get(id);
@@ -3801,9 +3871,25 @@ function rangeTrialPennant(parent, material, length, drop, swallowtail) {
   parent.add(flag);
 }
 
+function rangeTrialClawTooth(parent, material, side, reinforced) {
+  const tooth = new THREE.Shape(), reach = reinforced ? .10 : 0;
+  [[-.045, -.035], [.084, -.043], [.19, .115], [.21, .34 + reach],
+    [.079, .52 + reach], [-.056, .52 + reach], [.035, .34 + reach], [.016, .18]]
+    .forEach(([x, z], i) => i ? tooth.lineTo(side * x, z) : tooth.moveTo(side * x, z));
+  tooth.closePath();
+  const cut = new THREE.ExtrudeGeometry(tooth, {
+    depth: .087, bevelEnabled: true, bevelSize: .025, bevelThickness: .023, bevelSegments: 1,
+  });
+  cut.translate(0, 0, -.0435);
+  const mesh = new THREE.Mesh(cut, material);
+  mesh.rotation.x = Math.PI / 2;
+  parent.add(mesh);
+}
+
 function rangeTrialModel(rig, library, item) {
   const { family, rank } = item, silver = rank >= 2, gold = rank === 3;
-  const { body, frame, edge, light, marker, number } = rangeTrialCoating(library, item), steel = library.support;
+  const { body, frame, edge, light, marker, number, oxide, bare, furnace } = rangeTrialCoating(library, item);
+  const steel = library.support;
   const sections = [], motions = [];
   const section = (pivot, pos = [0, 0, 0], tick) => {
     const group = new THREE.Group();
@@ -3816,6 +3902,13 @@ function rangeTrialModel(rig, library, item) {
   const rod = (p, c, from, to, w, shape) => rangeRod(p, c, from, to, w, shape);
   const washer = (p, c, diameter, thick, x, y, z) =>
     part(p, c, [diameter, thick, diameter], [x, y, z], 'piston', [Math.PI / 2, 0, 0]);
+  const weld = (p, material, x, y, z, length, tilt) => {
+    for (let i = -2; i <= 2; i++) {
+      const d = i * length / 5;
+      part(p, material, [.060, .029 + .006 * (i % 2), .034],
+        [x + d, y + tilt * d, z + (i % 2) * .005], 'bevel', [0, 0, tilt - .28]);
+    }
+  };
   const pulse = (speed, swell = .13) => (p, t) => p.scale.setScalar(1 - swell + swell * Math.sin(t * speed));
   switch (family) {
     case 'precision': {
@@ -3875,6 +3968,65 @@ function rangeTrialModel(rig, library, item) {
           for (const z of [-.12, .055, .22])
             part(p, light, [.066, .048, .061], [s * .87, 2.242, z], 'piston');
         }
+      }
+      break;
+    }
+    case 'occupational': {
+      const p = section(rig.core);
+      for (const s of RANGE_TRIAL_SIDES) {
+        // The fasteners sit past the paint; the shoulder marking stays legible from above.
+        part(p, frame, [.070, .066, .40], [s * .96, 2.16, .035], 'bevel', [0, 0, s * .13]);
+        for (const z of silver ? [-.105, .16] : [.16])
+          part(p, light, [.059, .043, .057], [s * .96, 2.196, z], 'piston');
+        if (gold) {
+          part(p, frame, [.23, .086, .074], [s * .43, 2.012, .502]);
+          part(p, light, [.157, .036, .027], [s * .43, 2.012, .544]);
+        }
+      }
+      break;
+    }
+    case 'scrapyard-master': {
+      const p = section(rig.core);
+      for (const [i, s] of RANGE_TRIAL_SIDES.entries()) {
+        const x = s * .735, y = 2.188, z = i ? -.10 : .025;
+        // An open firebox sits between two rails. The hot floor shows between the steel louvers.
+        part(p, frame, [.43, .143, .51], [x, y, z]);
+        part(p, light, [.322, .028, .367], [x, y + .078, z]);
+        for (const rail of RANGE_TRIAL_SIDES) {
+          part(p, rail === s ? bare : oxide, [.063, .104, .46], [x + rail * .175, y + .099, z]);
+          part(p, frame, [.31, .104, .054], [x, y + .100, z + rail * .20]);
+        }
+        for (let j = -1; j <= 1; j++) {
+          part(p, steel, [.32, .054, .067], [x, y + .104, z + .105 * j], 'box', [.37, 0, 0]);
+          part(p, furnace, [.245, .012, .025], [x, y + .099, z + .105 * j + .044]);
+        }
+        const back = [x, 2.24, z - .26], elbow = [s * .59, 2.34, -.52], manifold = [s * .29, 2.34, -.52];
+        rod(p, oxide, back, elbow, .106);
+        rod(p, oxide, elbow, manifold, .106);
+        part(p, bare, [.16, .152, .153], elbow, 'piston');
+        part(p, frame, [.245, .244, .081], [s * .424, 1.942, .493], 'bevel', [0, 0, s * .12]);
+        part(p, s < 0 ? oxide : bare, [.222, .087, .091], [s * .424, 1.974, .520], 'bevel', [0, 0, s * .12]);
+        weld(p, bare, s * .424, 1.916, .549, .211, s * .12);
+      }
+      part(p, frame, [.339, .19, .39], [.05, 2.32, -.49]);
+      const drive = section(rig.core, [.05, 2.437, -.49], (g, t) => { g.rotation.y = t * 1.8; });
+      part(drive, oxide, [.292, .086, .292], [0, 0, 0], 'piston');
+      part(drive, bare, [.087, .059, .087], [0, .048, 0], 'piston');
+      for (let i = 0; i < 6; i++) {
+        const a = i * RANGE_TAU / 6;
+        part(drive, i % 2 ? steel : bare, [.060, .042, .097],
+          [.129 * Math.sin(a), .012, .129 * Math.cos(a)], 'box', [0, a, 0]);
+      }
+      for (let i = 0; i < 5; i++) {
+        const s = i % 2 ? 1 : -1;
+        const spark = section(rig.core, [0, 0, 0], (g, t) => {
+          const u = (t * .87 + i * .378) % 1;
+          g.position.set(s * (.735 + u * (.10 + i * .029)), 2.32 + u * (.46 + i * .046),
+            (s > 0 ? -.10 : .025) - u * (.32 + i * .04));
+          g.scale.setScalar(Math.sin(u * Math.PI) * (1 - .55 * u));
+          g.rotation.set(.30 + u, i, s * (.22 + u * .49));
+        });
+        part(spark, i % 3 ? light : furnace, [.047, .134, .055], [0, 0, 0], 'gem');
       }
       break;
     }
@@ -4096,6 +4248,66 @@ function rangeTrialModel(rig, library, item) {
       }
       break;
     }
+    case 'warranty': {
+      const p = section(rig.core);
+      for (const [i, s] of RANGE_TRIAL_SIDES.entries()) {
+        const x = s * .785, y = i ? 2.057 : 1.936, tilt = s * (i ? .19 : -.15);
+        // An offcut of blue sheet on one side, a short rusted panel tipped up on the other.
+        part(p, frame, [i ? .45 : .54, .394, .165], [x, y, .344], 'bevel', [0, 0, tilt]);
+        part(p, i ? oxide : body, [i ? .36 : .49, i ? .286 : .327, .120],
+          [x + s * .014, y + .014, .408], i ? 'bevel' : 'box', [0, 0, tilt]);
+        weld(p, bare, x + s * .013, y - .070, .480, i ? .29 : .36, tilt);
+        part(p, bare, [.079, .079, .062], [x - s * .12, y + .096, .471], 'piston', [Math.PI / 2, 0, 0]);
+        if (silver) {
+          const shin = section(rig.legs[i]);
+          part(shin, frame, [.378, .421, .164], [s * .066, -.375, .324], 'bevel', [.13, 0, s * .17]);
+          part(shin, i ? body : oxide, [.295, .375, .120], [s * .075, -.358, .393], 'bevel', [.12, 0, s * .17]);
+          weld(shin, bare, s * .076, -.380, .459, .24, s * .33);
+        }
+        if (gold) {
+          const strap = [x + s * .13, y + .139, .465], high = [x + s * .055, 2.226, .339];
+          rod(p, frame, strap, high, .112, 'box');
+          part(p, i ? body : oxide, [.318, .098, .215], [x, 2.195, .416], 'bevel', [0, s * .24, s * .12]);
+          rod(p, bare, strap, [x - s * .135, y - .094, .483], .065, 'box');
+          part(p, bare, [.087, .075, .069], high, 'piston');
+        }
+      }
+      break;
+    }
+    case 'everything': {
+      const p = section(rig.core);
+      for (const [i, s] of RANGE_TRIAL_SIDES.entries()) {
+        // Mount below the main arm and gun. The jaws work in the horizontal plane.
+        const x = s * 1.047, y = .944, z = .47;
+        rod(p, steel, [s * .74, 1.24, -.04], [x, y, z - .14], .171);
+        part(p, frame, [.407, .245, .32], [x, y, z - .031]);
+        part(p, body, [.346, .084, .241], [x, y + .114, z - .047]);
+        if (silver) {
+          const feed = [s * .883, 1.21, .15], elbow = [x + s * .162, y + .16, z - .23];
+          rod(p, frame, feed, elbow, .072);
+          rod(p, frame, elbow, [x + s * .141, y + .09, z], .070);
+          part(p, light, [.099, .060, .106], elbow, 'piston');
+        }
+        for (const k of RANGE_TRIAL_SIDES) {
+          const hx = x + k * .133;
+          part(p, body, [.184, .209, .184], [hx, y, z + .125], 'piston');
+          part(p, frame, [.112, .045, .104], [hx, y + .119, z + .125], 'piston');
+          if (silver)
+            rod(p, edge, [x + k * .072, y + .120, z - .126], [hx, y + .129, z + .118], .063);
+          const jaw = section(rig.core, [hx, y, z + .125], (g, t) => {
+            const close = .5 + .5 * Math.sin(t * (gold ? 3.1 : 2.2) + i * .93);
+            g.rotation.y = k * (.09 - close * (gold ? .35 : silver ? .30 : .24));
+          });
+          rangeTrialClawTooth(jaw, body, k, gold);
+          if (silver) part(jaw, edge, [.095, .119, .106],
+            [k * .027, 0, gold ? .56 : .461], 'bevel', [0, k * -.35, 0]);
+          if (gold) for (let j = 0; j < 2; j++)
+            part(jaw, edge, [.116, .073, .066], [k * (.047 + j * .010), 0, .303 + j * .078],
+              'bevel', [0, k * .44, 0]);
+        }
+      }
+      break;
+    }
     case 'insurance': {
       const p = section(rig.core);
       for (const s of RANGE_TRIAL_SIDES) {
@@ -4221,6 +4433,24 @@ function rangeTrialModel(rig, library, item) {
       }
       break;
     }
+    case 'takeover': {
+      for (const [i, s] of RANGE_TRIAL_SIDES.entries()) {
+        const p = section(rig.legs[i]), x = s * .315, y = -.445;
+        part(p, frame, [.281, .274, .389], [x - s * .058, y, -.202]);
+        washer(p, body, .282, .353, x, y, -.375);
+        washer(p, edge, silver ? .318 : .298, .129, x, y, -.557);
+        washer(p, frame, .231, .051, x, y, -.629);
+        washer(p, light, .129, .026, x, y, -.663);
+        if (silver) for (const offset of RANGE_TRIAL_SIDES)
+          rod(p, body, [x + offset * .086, y + .125, -.248], [x + offset * .111, y + .076, -.584], .071);
+        if (gold) {
+          washer(p, body, .155, .237, x + s * .158, y + .096, -.409);
+          washer(p, light, .093, .042, x + s * .158, y + .096, -.537);
+          part(p, edge, [.068, .297, .302], [x - s * .146, y + .109, -.314], 'gem', [.23, 0, s * .36]);
+        }
+      }
+      break;
+    }
     case 'skipping': {
       for (const [i, s] of RANGE_TRIAL_SIDES.entries()) {
         const p = section(rig.legs[i]), x = s * .24;
@@ -4270,6 +4500,21 @@ function rangeTrialModel(rig, library, item) {
             part(p, edge, [.24, .031, .052], [x, -.354 - j * .032, -.37 - j * .061], 'box', [0, s * -.22, 0]);
           if (gold) part(p, light, [.25, .053, .16], [x, -.49, -.55], 'gem', [.18, s * -.22, 0]);
         }
+      }
+      break;
+    }
+    case 'cascade': {
+      const p = section(rig.core);
+      for (const s of RANGE_TRIAL_SIDES) {
+        const x = s * .606, y = 1.161;
+        part(p, frame, [.248, .249, .33], [x, y, -.234]);
+        for (let j = 0; j < rank; j++) {
+          const z = -.045 - j * .175, h = y + j * .024;
+          part(p, body, [.196, .273, .151], [x + s * .031, h, z], 'piston', [.15, 0, s * -.26]);
+          part(p, edge, [.212, .061, .164], [x + s * .044, h + .047, z], 'piston', [.15, 0, s * -.26]);
+          part(p, light, [.083, .074, .086], [x + s * .062, h + .142, z + .022], 'piston', [.15, 0, s * -.26]);
+        }
+        if (silver) rod(p, steel, [x + s * .127, y -.103, -.060], [x + s * .127, y -.064, gold ? -.429 : -.257], .063);
       }
       break;
     }
@@ -4384,6 +4629,8 @@ const RANGE_TRIAL_FX_COLORS = {
   choke: ['#9b614f', '#c08963', '#f2c594'],
   drift: ['#5f70ce', '#94c5ff', '#f1e2ff'],
   bulk: ['#ce6636', '#ffbc60', '#fff2c8'],
+  cascade: ['#a63854', '#ff815c', '#ffeab1', '#513743'],
+  takeover: ['#b34423', '#ff9b29', '#fff1a6', '#50434e'],
 };
 
 function rangeTrialEffects(parent) {
@@ -4401,8 +4648,9 @@ function rangeTrialEffects(parent) {
     parent.add(mesh);
     return mesh;
   };
+  const jet = rangeArt.trialJet ??= rangeArt.geo.spike.clone().rotateX(-Math.PI / 2);
   return {
-    block: batch(rangeArt.geo.box), shard: batch(rangeArt.geo.gem),
+    block: batch(rangeArt.geo.box), shard: batch(rangeArt.geo.gem), jet: batch(jet),
     dust: rangeParticlePool(capacity, true, parent), dustCount: 0,
     stamp: new THREE.Object3D(),
     colors: Object.fromEntries(Object.entries(RANGE_TRIAL_FX_COLORS)
@@ -4426,7 +4674,7 @@ function rangeTrialEmit(pool, item, x, z, { yaw = 0, dx = 0, dz = 0, dash = fals
   event.seed = pool.next % 113 * 1.889;
   event.left = event.duration = dash ? .52 :
     item.family === 'cold' ? .86 : item.family === 'drift' ? .78 :
-    item.family === 'bulk' ? .70 : item.family === 'choke' ? .69 : .53;
+    item.family === 'cascade' ? .76 : item.family === 'bulk' ? .70 : item.family === 'choke' ? .69 : .53;
   return event;
 }
 
@@ -4559,10 +4807,69 @@ function rangeTrialCouplerSparks(pool, e, tint, rank, p) {
   }
 }
 
+function rangeTrialSympatheticBurst(pool, e, tint, rank, p) {
+  // Each burst ignites the next nearby pocket. Keep all of the heat and debris above the deck.
+  for (let i = 0; i <= rank; i++) {
+    const age = (p - i * .143) / .56;
+    if (age < 0 || age >= 1) continue;
+    const life = 1 - age, flash = life ** 2.6;
+    const theta = e.seed + (i % 2 ? -.68 : .71) * i;
+    const distance = i ? .57 + i * .27 : 0, scale = i ? .82 - i * .045 : 1;
+    const x = e.x + Math.sin(theta) * distance, z = e.z + Math.cos(theta) * distance;
+    const y = .30 + age * .76 + i * .034;
+    rangeTrialFleck(pool, x, y, z, (.74 + age * 1.12) * scale, tint[3], .58 * life);
+    for (let j = 0; j < 3; j++) {
+      const a = theta + j * RANGE_TAU / 3, r = (.16 + age * .33) * scale;
+      rangeTrialFleck(pool, x + Math.sin(a) * r, y + j * .083, z + Math.cos(a) * r,
+        (.69 + age * .66) * scale, tint[j === 1 ? 1 : 0], .75 * life);
+    }
+    rangeTrialFleck(pool, x, y + .119, z, .69 * scale * (1 + age), tint[2], .94 * flash);
+    for (let j = 0; j < 3 + rank; j++) {
+      const a = theta + j * 2.39996, r = (.12 + age * (.53 + (j % 3) * .17)) * scale;
+      const aX = x + Math.sin(a) * r, aZ = z + Math.cos(a) * r;
+      const aY = .23 + Math.sin(Math.PI * age * .85) * (.30 + (j % 3) * .16) + i * .044;
+      const width = .067 * Math.min(1, life * 2.7);
+      rangeTrialStamp(pool, pool.shard, tint[j % 3 ? 1 : 2], aX, aY, aZ,
+        width, width, width * (2.7 + j % 3), .28 + age * .50, a);
+    }
+  }
+}
+
+function rangeTrialAfterburner(pool, e, tint, rank, p) {
+  const sin = Math.sin(e.yaw), cos = Math.cos(e.yaw), count = 3 + 2 * rank;
+  const tail = Math.min(1, (1 - p) * 5);
+  for (let i = 0; i < count; i++) {
+    const u = i / (count - 1), age = p - u * .24;
+    if (age < 0 || age >= 1) continue;
+    const life = (1 - age) * tail, taper = Math.min(1, (1 - age) * 2.6) * tail;
+    const back = .44 + age * .86 + (1 - u) * .39;
+    const hot = (1 - age) ** 1.5, ripple = Math.sin(e.seed + i * 1.93 - age * 13);
+    for (const s of RANGE_TRIAL_SIDES) {
+      const spread = s * (.62 + age * .45 + .07 * ripple);
+      const x = e.x + e.dx * u + cos * spread - sin * back;
+      const z = e.z + e.dz * u - sin * spread - cos * back;
+      const y = .38 + age * (.29 + .09 * ripple);
+      const width = (.23 + .056 * rank) * taper, length = (.67 + .20 * u + .13 * rank) * taper;
+      rangeTrialFleck(pool, x - sin * .23, y + .13, z - cos * .23,
+        .53 + age * .50, tint[age > .45 ? 3 : 0], .44 * life);
+      rangeTrialStamp(pool, pool.jet, tint[age < .38 ? 1 : 0], x, y, z,
+        width, width * .81, length, .10 + age * .31, e.yaw - s * .23);
+      if (rank >= 2 && age < .61)
+        rangeTrialStamp(pool, pool.jet, tint[2], x + sin * .12, y + .046, z + cos * .12,
+          width * .53 * hot, width * .59 * hot, length * .58, .095, e.yaw - s * .16);
+      if (rank === 3) {
+        const flick = age * .33 + .09 * ripple;
+        rangeTrialFleck(pool, x + cos * s * flick - sin * .15, y + .12 + age * .27,
+          z - sin * s * flick - cos * .15, .18, tint[i % 3 ? 1 : 2], life * .80, 1);
+      }
+    }
+  }
+}
+
 function rangeTrialDrawFx(pool, dt, px) {
   if (!pool) return;
-  const { block, shard, colors } = pool;
-  block.count = shard.count = pool.dustCount = 0;
+  const { block, shard, jet, colors } = pool;
+  block.count = shard.count = jet.count = pool.dustCount = 0;
   for (const e of pool.events) {
     if (e.left <= 0) continue;
     // Display the birth frame before advancing, even after a slow render.
@@ -4584,6 +4891,14 @@ function rangeTrialDrawFx(pool, dt, px) {
     }
     if (family === 'bulk') {
       rangeTrialCouplerSparks(pool, e, tint, rank, p);
+      continue;
+    }
+    if (family === 'cascade') {
+      rangeTrialSympatheticBurst(pool, e, tint, rank, p);
+      continue;
+    }
+    if (family === 'takeover') {
+      rangeTrialAfterburner(pool, e, tint, rank, p);
       continue;
     }
     if (family === 'minimal' || family === 'pads' || family === 'evade') {
@@ -4655,7 +4970,7 @@ function rangeTrialDrawFx(pool, dt, px) {
       }
     }
   }
-  for (const mesh of [block, shard]) {
+  for (const mesh of [block, shard, jet]) {
     if (!mesh.count) continue;
     mesh.instanceMatrix.needsUpdate = true;
     mesh.instanceColor.needsUpdate = true;
@@ -8514,7 +8829,7 @@ function canyonMove(e, xx, zz, r = canyonRadius(e), slide = true, impact = 0) {
   }
   e.x += (xx - e.x) * t;
   e.z += (zz - e.z) * t;
-  if (sim.scrapyard && impact > 0) scrapyardDamage(face.wall, impact);
+  if (sim.scrapyard && impact > 0) scrapyardDamage(face.wall, impact, { instigator: e === sim.p ? null : e });
   // The residual is axis-aligned; a second hit stops it completely.
   if (slide) canyonMove(e, face.vertical ? e.x : xx, face.vertical ? zz : e.z, r, false);
   return true;
@@ -8556,7 +8871,7 @@ function scrapyardLayout() {
 // The wall list is stable for consumers. Routes and their visibility graph
 // are only invalidated when the topology actually changes.
 let scrapyardRevision = 0;
-function scrapyardDamage(wall, damage, settling = false) {
+function scrapyardDamage(wall, damage, { settling = false, chain, instigator } = {}) {
   const { piles, walls } = sim.scrapyard;
   if (!wall || damage <= 0) return;
   const pile = piles.find(pile => pile.bounds === wall);
@@ -8567,7 +8882,11 @@ function scrapyardDamage(wall, damage, settling = false) {
   if (index >= 0) walls.splice(index, 1);
   scrapyardRevision++;
   canyonGraphs.delete(walls);
-  scrapyardArmPile(pile, settling);
+  if (!combat.done && !fieldOffer) {
+    const destroyed = piles.reduce((count, pile) => count + Number(pile.hp === 0), 0);
+    trialAward('everything', Math.floor(100 * destroyed / piles.length));
+  }
+  scrapyardArmPile(pile, settling, chain ?? { piles: 0, instigator });
 }
 
 function scrapyardBlastPiles(x, z, radius, visit) {
@@ -8580,8 +8899,8 @@ function scrapyardBlastPiles(x, z, radius, visit) {
   }
 }
 
-function scrapyardBlast(x, z, radius, damage) {
-  if (sim.scrapyard) scrapyardBlastPiles(x, z, radius, wall => scrapyardDamage(wall, damage));
+function scrapyardBlast(x, z, radius, damage, instigator) {
+  if (sim.scrapyard) scrapyardBlastPiles(x, z, radius, wall => scrapyardDamage(wall, damage, { instigator }));
 }
 
 const scrapyardHazardProfiles = {
@@ -8613,7 +8932,7 @@ function scrapyardImpactPoint(x, z) {
 
 const scrapyardEscapeTime = radius => radius / 7 + .75;
 
-function scrapyardSchedule(kind, at, from, stage = 0, lead = 0) {
+function scrapyardSchedule(chain, kind, at, from, stage = 0, lead = 0) {
   const { hazards } = sim.scrapyard;
   const { r, duration } = scrapyardHazardProfiles[kind][stage];
   const escape = scrapyardEscapeTime(r);
@@ -8633,16 +8952,19 @@ function scrapyardSchedule(kind, at, from, stage = 0, lead = 0) {
     if (delay <= start) break;
     delay = Math.max(delay, end);
   }
-  hazards.push({ kind, ...at, r, delay, warn: delay, life: duration, duration, fromX: from.x, fromZ: from.z, stage });
+  hazards.push({ kind, ...at, r, delay, warn: delay, life: duration, duration, fromX: from.x, fromZ: from.z,
+    stage, chain, kills: 0 });
 }
 
-function scrapyardArmPile(pile, settling) {
+function scrapyardArmPile(pile, settling, chain) {
   const { kind, bounds: [left, top, right, bottom] } = pile;
   if (!Object.hasOwn(scrapyardHazardProfiles, kind) || combat.done || fieldOffer ||
       (!settling && combat.deployment.clear > 0)) return;
+  // Each destroyed pile inherits only the chain of its breaking hit.
+  trialAward('cascade', ++chain.piles);
   const source = { x: (left + right) / 2, z: (top + bottom) / 2 };
   if (kind !== 'gas') {
-    scrapyardSchedule(kind, source, source);
+    scrapyardSchedule(chain, kind, source, source);
     return;
   }
   const heading = scrapyardRandom() * 2 * Math.PI;
@@ -8650,7 +8972,7 @@ function scrapyardArmPile(pile, settling) {
     const angle = heading + i * 2 * Math.PI / 3 + (scrapyardRandom() - .5) * .45;
     const reach = 6.1 + scrapyardRandom() * 3.5;
     const at = scrapyardImpactPoint(source.x + Math.cos(angle) * reach, source.z + Math.sin(angle) * reach);
-    scrapyardSchedule(kind, at, source, 0, .28 + i * .23);
+    scrapyardSchedule(chain, kind, at, source, 0, .28 + i * .23);
   }
 }
 
@@ -8663,7 +8985,7 @@ function scrapyardStun(e, duration) {
 }
 
 function scrapyardHurtBodies(hazard, damage, stun = 0, continuous = false) {
-  const { x, z, r } = hazard;
+  const { x, z, r, chain } = hazard;
   const inside = e => combatDist2(x, z, e.x, e.z) <= r * r;
   const p = sim.p;
   // An impact that kills the final enemy can still hit both bodies. A later
@@ -8671,23 +8993,39 @@ function scrapyardHurtBodies(hazard, damage, stun = 0, continuous = false) {
   const hitsRig = p.hp > 0 && p.inv === 0 && inside(p) &&
     (combat.deployment.remaining > 0 || combatPendingHostileOrdnance(false) ||
       sim.enemies.some(e => e.hp > 0 && !e.bossAux));
+  let kills = 0, bossHits = 0, takeoverKills = 0;
   for (const e of sim.enemies) {
     if (e.hp <= 0 || !inside(e)) continue;
-    combatDamage(e, damage, hazard.kind === 'battery', continuous, 'scrap');
+    const hp = e.hp;
+    const killed = combatDamage(e, damage, hazard.kind === 'battery', continuous, 'scrap');
+    if (e.bossId && e.hp < hp) {
+      const bosses = hazard.hitBosses ??= new WeakSet();
+      if (!bosses.has(e)) {
+        bosses.add(e);
+        bossHits++;
+      }
+    }
+    if (killed && combatDefeatCredit(e)) {
+      kills++;
+      if (chain.instigator && e !== chain.instigator) takeoverKills++;
+    }
     if (stun && e.hp > 0) scrapyardStun(e, stun);
   }
+  if (kills) trialAward('occupational', hazard.kills += kills);
+  if (bossHits) trialAward('warranty', bossHits);
+  if (takeoverKills) trialAward('takeover', takeoverKills);
   if (hitsRig) combatImpact(p);
 }
 
 function scrapyardDetonate(hazard, profile, settling) {
-  const { x, z, r, stage, kind } = hazard;
+  const { x, z, r, stage, kind, chain } = hazard;
   if (!settling) scrapyardHurtBodies(hazard, profile.damage, profile.stun);
   scrapyardBlastPiles(x, z, r, (wall, d2) =>
-    scrapyardDamage(wall, profile.scrap * (1 - .26 * Math.sqrt(d2) / r), settling));
+    scrapyardDamage(wall, profile.scrap * (1 - .26 * Math.sqrt(d2) / r), { settling, chain }));
   if (kind === 'munitions' && stage + 1 < scrapyardHazardProfiles.munitions.length) {
     const angle = scrapyardRandom() * 2 * Math.PI, reach = .75 + .5 * stage;
     const at = scrapyardImpactPoint(x + Math.cos(angle) * reach, z + Math.sin(angle) * reach);
-    scrapyardSchedule(kind, at, { x: hazard.fromX, z: hazard.fromZ }, stage + 1);
+    scrapyardSchedule(chain, kind, at, { x: hazard.fromX, z: hazard.fromZ }, stage + 1);
   }
 }
 
@@ -9094,7 +9432,7 @@ const trialCatalog = [
   ['chain', 'range', 'Controlled Demolition', 'destruction', 'Digital fragmentation', [25, 250, 1000],
     'Kill enemies with chain reactions.'],
   ['endurance', 'range', 'Endurance Certification', 'equipment', 'Reactor assembly', [10, 25, 50],
-    'Reach the target wave in a single deployment.'],
+    'Reach the target wave in a single deployment.', 'best'],
   ['drums', 'flats', 'Unsafe Working Conditions', 'finish', 'Hazard stripes', [5, 25, 100],
     'Kill enemies with exploding drums.'],
   ['circuit', 'flats', 'Full Circuit', 'equipment', 'Circuit panels', [1, 3, 10],
@@ -9135,10 +9473,22 @@ const trialCatalog = [
     'Defeat an enemy within two seconds after the tail of a passing train clears the line of sight between you and that enemy.'],
   ['terminal', 'freight', 'End of the Line', 'finish', 'Locomotive black', [1, 2, 5],
     'Get a passing train to destroy a boss.'],
-].map(([id, site, name, slot, reward, goals, description]) => ({ id, site, name, slot, reward, goals, description }));
+  ['cascade', 'scrapyard', 'Cascade Failure', 'destruction', 'Sympathetic Detonation', [2, 4, 6],
+    'Destroy as many scrap piles as you can in one chain reaction, including the pile that starts it.', 'best'],
+  ['occupational', 'scrapyard', 'Occupational Hazard', 'finish', 'Hazard Stripes', [2, 4, 7],
+    'Defeat enemies that count toward your kill score with a single scrap detonation. Each burst is a separate attempt.', 'best'],
+  ['warranty', 'scrapyard', 'Warranty Void', 'armor', 'Salvaged Plating', [1, 5, 15],
+    'Damage bosses with scrap detonations across deployments. Each blast counts once per boss, including its lingering fire.'],
+  ['takeover', 'scrapyard', 'Hostile Takeover', 'dash', 'Afterburner', [1, 5, 15],
+    'Get enemies to break scrap piles. Log kills from those piles and their chain reactions across deployments, excluding the enemies that started them.'],
+  ['everything', 'scrapyard', 'Everything Must Go', 'equipment', 'Hydraulic Claws', [40, 70, 95],
+    'Destroy as much of the yard as you can in one deployment. Only fully destroyed piles count.', 'best'],
+].map(([id, site, name, slot, reward, goals, description, scoring = 'total']) =>
+  ({ id, site, name, slot, reward, goals, description, scoring }));
 const trialById = new Map(trialCatalog.map(trial => [trial.id, trial]));
 const trialMasteries = Object.entries({
   range: 'Project Zero', flats: 'High Voltage', narrows: 'Obsidian', ice: 'Aurora', freight: 'Night Shift',
+  scrapyard: 'Junkyard King',
 })
   .map(([site, name]) => ({ id: `${site}-master`, slot: 'finish', name, rank: 4, site, trialId: null }));
 const trialRewards = [
@@ -9163,6 +9513,7 @@ let trialRun;
 
 const trialCount = value => Number.isSafeInteger(value) && value > 0 ? value : 0;
 const trialSum = (current, n) => Math.min(Number.MAX_SAFE_INTEGER, current + n);
+const trialCombine = (trial, current, n) => trial.scoring === 'best' ? Math.max(current, n) : trialSum(current, n);
 const trialProgress = id => trialById.has(id) ? trialCount(trialProgressById[id]) : 0;
 const trialBestStreak = () => trialStreakBest;
 const trialItems = () => trialRewards.slice();
@@ -9250,7 +9601,7 @@ function trialMergeSave(record) {
   for (const { run, awards, bestStreak: batchStreak } of trialPending) {
     // Replay in deployment order so a merge-created milestone is attributed
     // to the run whose pending awards crossed it, even after a reset or retry.
-    for (const [id, n] of awards) progress[id] = id === 'endurance' ? Math.max(progress[id], n) : trialSum(progress[id], n);
+    for (const [id, n] of awards) progress[id] = trialCombine(trialById.get(id), progress[id], n);
     bestStreak = Math.max(bestStreak, batchStreak);
     const rewards = [];
     for (const trial of trialCatalog) {
@@ -9358,13 +9709,13 @@ function trialAward(id, n = 1) {
   if (!trial || sim.site !== combatSites[trial.site] || !trialCount(n)) return;
   const oldRank = trialRank(id);
   const progress = trialProgress(id);
-  const next = id === 'endurance' ? Math.max(progress, n) : trialSum(progress, n);
+  const next = trialCombine(trial, progress, n);
   const betterStreak = id === 'precision' && trialRun.streak > trialStreakBest;
   const batch = !trialSandbox && (next !== progress || betterStreak) ? trialPendingForRun() : null;
   if (next !== progress) {
     trialProgressById[id] = next;
     trialRun.earned.set(id, trialSum(trialRun.earned.get(id) ?? 0, next - progress));
-    if (batch) batch.awards.set(id, id === 'endurance' ? next : trialSum(batch.awards.get(id) ?? 0, n));
+    if (batch) batch.awards.set(id, trialCombine(trial, batch.awards.get(id) ?? 0, n));
   }
   if (betterStreak) {
     trialStreakBest = trialRun.streak;
@@ -11837,7 +12188,7 @@ function combatArtillery(wave, target, source) {
     : combat.event === 'barrage' ? 5.2 : combatScrolling() ? 10 : 13;
   combat.artilleryReady = sim.time + gap;
   sim.strikes.push({ kind: 'artillery', x: target.x, z: target.z, r: 3.25,
-    start: sim.time, at: sim.time + delay });
+    start: sim.time, at: sim.time + delay, scrapInstigator: sim.scrapyard ? source : undefined });
   if (source) fx('shell-fire', source.x, source.z, 0, source.angle);
   sound(285, .22, 'triangle', 175, .13);
 }
@@ -11858,8 +12209,9 @@ function combatEliteRoom() {
 function combatLaunchEliteBurst() {
   if (!sim.eliteBursts.length || sim.strikes.some(s => s.hostile || s.kind === 'artillery')) return;
   // Start the entire warning after the occupied lane clears, never the impact alone.
-  const { x, z } = sim.eliteBursts.shift();
-  combatHostileTell('elite-burst', x, z, 2.85, 1.12);
+  const { x, z, scrapInstigator } = sim.eliteBursts.shift();
+  // Attribution must not tie this posthumous attack to a living owner.
+  combatHostileTell('elite-burst', x, z, 2.85, 1.12, null, { scrapInstigator });
   sound(195, .18, 'triangle', 333, .1);
 }
 
@@ -13106,6 +13458,8 @@ function combatBossHazardPose(strike, time = sim.time) {
   return { x, z, angle, progress };
 }
 
+const scrapyardStrikeInstigator = strike => strike.scrapInstigator ?? strike.source ?? strike.owner;
+
 function scrapyardStrikeCover(strike, pose, finished) {
   if (!sim.scrapyard) return;
   const { shape, kind, length, r } = strike;
@@ -13138,7 +13492,8 @@ function scrapyardStrikeCover(strike, pose, finished) {
       scrapyardBlastPiles(x, z, strike.core ?? r, wall => walls.add(wall));
     }
   }
-  if (finished) for (const wall of walls) scrapyardDamage(wall, strike.damage ?? 1);
+  if (finished) for (const wall of walls)
+    scrapyardDamage(wall, strike.damage ?? 1, { instigator: scrapyardStrikeInstigator(strike) });
 }
 
 function combatStepBossHazard(strike, dt) {
@@ -13288,7 +13643,8 @@ function combatStepHostile(strike, dt) {
     }
     const finished = sim.time >= at + strike.travel;
     if (finished && sim.scrapyard) scrapyardBlastPiles(x, z, r, wall => {
-      if (scrapyardRingTouches(strike, wall)) scrapyardDamage(wall, strike.damage ?? 1);
+      if (scrapyardRingTouches(strike, wall))
+        scrapyardDamage(wall, strike.damage ?? 1, { instigator: scrapyardStrikeInstigator(strike) });
     });
     return finished;
   }
@@ -13335,7 +13691,7 @@ function combatStepOrdnance(dt = 1 / 120) {
       fx(kind, x, z, r);
       const p = sim.p;
       if (p.inv === 0 && combatDist2(p.x, p.z, x, z) <= r * r) combatImpact(p);
-      scrapyardBlast(x, z, r, damage ?? 1);
+      scrapyardBlast(x, z, r, damage ?? 1, strike.scrapInstigator);
       impacts++;
       continue;
     }
@@ -13452,7 +13808,7 @@ function combatDeaths() {
       if (e.bossAux) combatCancelHostile(e);
       if (e.eliteTell) combatCancelHostile(e);
       if (e.mutations?.includes('explosive')) {
-        sim.eliteBursts.push({ x: e.x, z: e.z });
+        sim.eliteBursts.push({ x: e.x, z: e.z, scrapInstigator: sim.scrapyard ? e : undefined });
         combatLaunchEliteBurst();
       }
       if (e.kind === 'splitter') splitters.push(e);
@@ -14040,6 +14396,10 @@ const garageUnits = {
   insurance: ['boss attack blocked by a train', 'boss attacks blocked by trains'],
   business: ['kill after a train cleared sight', 'kills after a train cleared sight'],
   terminal: ['boss destroyed by a train', 'bosses destroyed by trains'],
+  cascade: ['pile destroyed in one chain', 'piles destroyed in one chain'],
+  occupational: ['kill in one scrap detonation', 'kills in one scrap detonation'],
+  warranty: ['damaging boss hit from scrap', 'damaging boss hits from scrap'],
+  takeover: ['kill from enemy-triggered scrap', 'kills from enemy-triggered scrap'],
 };
 let garageSlot = 'all';
 let garageSite = 'range';
@@ -14558,7 +14918,7 @@ function garageGoal(trial, rank) {
   if (trial.id === 'precision' && rank === 3) return `${goal} consecutive flawless bosses in one deployment`;
   if (trial.id === 'precision' && rank === 2) return `${goal} flawless bosses, or earn Gold first`;
   if (trial.id === 'endurance') return `Reach Wave ${goal}`;
-  return `${formatScore(goal)} ${garageUnits[trial.id][Number(goal !== 1)]}`;
+  return garageTrialMetric(trial, goal);
 }
 
 function garageProgress(trial) {
@@ -14567,7 +14927,13 @@ function garageProgress(trial) {
     return `${formatScore(count)} flawless ${count === 1 ? 'boss' : 'bosses'} · best streak ${formatScore(trialBestStreak())} / ${trial.goals[2]}`;
   }
   if (trial.id === 'endurance') return count ? `Best: reached Wave ${formatScore(count)}` : 'No wave recorded';
-  return `${formatScore(count)} ${garageUnits[trial.id][Number(count !== 1)]} logged`;
+  const metric = garageTrialMetric(trial, count);
+  return trial.scoring === 'best' ? `Best: ${metric}` : `${metric} logged`;
+}
+
+function garageTrialMetric(trial, count) {
+  if (trial.id === 'everything') return `${formatScore(count)}% of the yard destroyed in one deployment`;
+  return `${formatScore(count)} ${garageUnits[trial.id][Number(count !== 1)]}`;
 }
 
 function garageFieldTrials(site) {
@@ -14609,7 +14975,7 @@ function updateGarageItemButtons() {
     const state = status.toLowerCase();
     button.dataset.state = state;
     button.setAttribute('aria-pressed', String(item.id === garageItem.id));
-    button.setAttribute('aria-label', `${item.name}: ${garageRanks[item.rank]}, ${state}`);
+    button.setAttribute('aria-label', `${item.name}: ${garageRanks[item.rank]}, ${state}, ${combatSites[item.site].name}`);
     const badge = button.lastElementChild;
     badge.querySelector('path').setAttribute('d', garageStatusPaths[state]);
     badge.lastElementChild.textContent = status;
@@ -14895,7 +15261,7 @@ function paintPausedTrials() {
   } else if (site === combatSites.freight) {
     copy = `Freight Terminal Field Trials: ${garageGoldCount('freight')} / ${garageFieldTrials('freight').length} Golds. Try Bulk Freight: lure five enemies into the path of one train. Review all five trials in the Garage.`;
   } else if (site === combatSites.scrapyard) {
-    copy = 'No Field Trials at this field. Move beyond marked blast zones and watch for chain reactions.';
+    copy = `Scrapyard Field Trials: ${garageGoldCount('scrapyard')} / ${garageFieldTrials('scrapyard').length} Golds. Try Cascade Failure: break a pile near other piles, then get clear of the blast zones. Review all five trials in the Garage.`;
   } else {
     const where = Math.hypot(sim.p.x, sim.p.z) <= trialZones.center ? 'inside' : 'outside';
     copy = `Stand Your Ground: ${where} the HOLD circle. Stay inside for a full wave. Flawless boss streak this deployment: ${trialRun.streak}.`;
@@ -14920,7 +15286,7 @@ function paintDebriefTrials() {
     if (!count && !rank) return [];
     const row = document.createElement('li');
     const detail = garageProgress(trial)
-      + (count && trial.id !== 'endurance' ? ` · +${formatScore(count)} this deployment` : '');
+      + (count && trial.scoring !== 'best' ? ` · +${formatScore(count)} this deployment` : '');
     row.append(fieldText('strong', trial.name + (rank ? ` · ${garageRanks[rank]} unlocked` : '')),
       fieldText('span', detail));
     return [row];
@@ -15405,7 +15771,7 @@ function build() {
       narrows: 'Winding corridors between ridges. Rock blocks movement and direct fire. Mortars, orbitals, and artillery cross rock. No pads or buffs.',
       ice: 'Scrolling ice shelf · slippery packed routes · breakable ice plates',
       freight: 'Scrolling rail yard · two tracks with moving freight trains · five timetable trials in the Garage',
-      scrapyard: 'Scrolling salvage yard · volatile scrap can trigger chain explosions · clear marked blast zones',
+      scrapyard: 'Scrolling salvage yard · volatile scrap can trigger chain explosions · five scrap trials in the Garage',
     };
     readout('site-detail', detail[labSitePicker.value]);
   };
@@ -15747,8 +16113,7 @@ function paintHud() {
   $('hud-dash').dataset.ready = ready;
   const onIceShelf = sim.site === combatSites.ice;
   const inWater = onIceShelf && sim.ice && typeof iceInWater === 'function' && iceInWater(sim.p);
-  const pauseOnly = onIceShelf || sim.site === combatSites.scrapyard;
-  readout('hud-dash-note', inWater ? 'In water' : pauseOnly ? 'P · Pause' : 'P · Trials');
+  readout('hud-dash-note', inWater ? 'In water' : onIceShelf ? 'P · Pause' : 'P · Trials');
   paintThreats();
 }
 

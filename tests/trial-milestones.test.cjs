@@ -245,13 +245,72 @@ test('two Canyon Surveyor circuits reward one deployment and show completion wit
   assert.equal(harness({ store }).progress('survey'), 2, 'Both circuits persist to career progress');
 });
 
+const scrapyardTrials = {
+  cascade: ['Cascade Failure', 'destruction', 'Sympathetic Detonation', [2, 4, 6]],
+  occupational: ['Occupational Hazard', 'finish', 'Hazard Stripes', [2, 4, 7]],
+  warranty: ['Warranty Void', 'armor', 'Salvaged Plating', [1, 5, 15]],
+  takeover: ['Hostile Takeover', 'dash', 'Afterburner', [1, 5, 15]],
+  everything: ['Everything Must Go', 'equipment', 'Hydraulic Claws', [40, 70, 95]],
+};
+const bestSampleTrials = new Set(['endurance', 'cascade', 'occupational', 'everything']);
 const siteGold = {
   range: { precision: null, stand: 15, minimal: 50, chain: 1000, endurance: 50 },
   flats: { drums: 100, circuit: 10, pads: 300, shield: 75, cold: 500 },
   narrows: { crash: 40, indirect: 300, choke: 750, evade: 30, survey: 10 },
   ice: { gap: 300, borrowed: 100, skipping: 40, drift: 300, weight: 8 },
   freight: { bulk: 40, fine: 30, insurance: 6, business: 75, terminal: 5 },
+  scrapyard: Object.fromEntries(Object.entries(scrapyardTrials).map(([id, [, , , goals]]) => [id, goals[2]])),
 };
+
+const scrapyardId = (game, name) =>
+  game.run('name => trialCatalog.find(trial => trial.site === "scrapyard" && trial.name === name)?.id')(name);
+
+test('Scrapyard career saves keep preexisting fields and merge stale bests by max, counters by addition', async () => {
+  const key = 'omarchy-game:excessive-measures:field-trials-v1';
+  const previous = {
+    progress: { precision: 4, endurance: 25, drums: 6, survey: 1, skipping: 1, terminal: 2 },
+    bestStreak: 3,
+    loadout: { finish: 'terminal-2', dash: 'skipping-1', equipment: 'survey-1' },
+  };
+  const store = new Map([[key, JSON.stringify(previous)]]);
+  const better = harness({ store });
+  const locks = controlledLocks();
+  const weaker = harness({ store, locks: locks.client('weaker') });
+  better.reset('scrapyard');
+  weaker.reset('scrapyard');
+
+  const records = [
+    ['Cascade Failure', 5, 2, 5],
+    ['Occupational Hazard', 6, 4, 6],
+    ['Everything Must Go', 92, 70, 92],
+    ['Warranty Void', 3, 2, 5],
+    ['Hostile Takeover', 2, 3, 5],
+  ];
+  for (const [name, , low] of records) {
+    const id = scrapyardId(better, name);
+    assert.ok(id);
+    assert.equal(weaker.progress(id), 0, 'A v1 save without Scrapyard data starts its trials clean');
+    weaker.award(id, low);
+  }
+  const staleFlush = weaker.flush();
+  for (const [name, high] of records) {
+    const id = scrapyardId(better, name);
+    better.award(id, high);
+  }
+  await better.flush();
+  await new Promise(setImmediate);
+  await locks.grantNext();
+  await staleFlush;
+  await weaker.flush();
+  await weaker.flush();
+  const reload = harness({ store });
+  for (const [name, , , expected] of records) {
+    assert.equal(reload.progress(scrapyardId(reload, name)), expected, name);
+  }
+  for (const [id, value] of Object.entries(previous.progress)) assert.equal(reload.progress(id), value, id);
+  for (const [slot, id] of Object.entries(previous.loadout)) assert.equal(reload.equipped(slot), id, slot);
+  assert.equal(reload.best(), previous.bestStreak);
+});
 
 test('mastery needs all five Golds at its own site, not Silvers or other site Golds', async () => {
   const store = new Map();
@@ -276,6 +335,11 @@ test('mastery needs all five Golds at its own site, not Silvers or other site Go
     const mastery = items.find(item => item.id === masteryId);
     assert.ok(mastery, `Missing ${site} mastery reward`);
     assert.equal(mastery.site, site);
+    if (site === 'scrapyard') {
+      assert.equal(game.run('trialCatalog.filter(trial => trial.site === "scrapyard").length'), 5);
+      assert.equal(mastery.name, 'Junkyard King');
+      assert.equal(mastery.slot, 'finish');
+    }
     assert.equal(game.unlocked(masteryId), false);
     for (const [id, threshold] of Object.entries(trials)) {
       const ranks = [1, 2, 3].map(rank => {
@@ -288,27 +352,41 @@ test('mastery needs all five Golds at its own site, not Silvers or other site Go
         return item;
       });
       assert.ok(ranks.every(item => item.slot === ranks[0].slot), `${id} ranks must share a slot`);
+      if (site === 'scrapyard') {
+        const [name, slot, reward, goals] = scrapyardTrials[id];
+        assert.equal(scrapyardId(game, name), id);
+        assert.deepEqual(Array.from(game.run('id => trialById.get(id).goals')(id)), goals);
+        for (const item of ranks) {
+          assert.equal(item.slot, slot);
+          assert.equal(item.name.toLowerCase(), reward.toLowerCase());
+          assert.equal(game.unlocked(item.id), false);
+        }
+      }
       if (threshold !== null) game.award(id, threshold - 1);
       assert.equal(game.rank(id), id === 'precision' ? 3 : 2);
     }
     assert.equal(game.unlocked(masteryId), false);
+    assert.equal(game.equip(masteryId), false, `${site}: mastery cannot be equipped before all five Golds`);
     const pending = Object.keys(trials).filter(id => trials[id] !== null);
     for (const id of pending) {
       assert.equal(game.unlocked(masteryId), false);
-      game.award(id, id === 'endurance' ? trials[id] : 1);
+      game.award(id, bestSampleTrials.has(id) ? trials[id] : 1);
       assert.equal(game.rank(id), 3);
     }
     assert.equal(game.unlocked(masteryId), true);
     assert.ok(game.debrief().status.includes(`${mastery.name} mastery finish unlocked. 5 / 5 Golds`));
   }
-  game.equip('freight-master');
-  assert.equal(game.equipped('finish'), 'freight-master');
-  await game.flush();
+  for (const id of ['freight-master', 'scrapyard-master']) {
+    assert.equal(game.equip(id), true);
+    assert.equal(game.equipped('finish'), id);
+    await game.flush();
+    assert.equal(harness({ store }).equipped('finish'), id);
+  }
   const reload = harness({ store });
   assert.equal(reload.unlocked('ice-master'), true);
   assert.equal(reload.unlocked('freight-master'), true);
-  assert.equal(reload.equipped('finish'), 'freight-master');
-  for (const [id, credit] of Object.entries({ ...siteGold.ice, ...siteGold.freight })) {
+  assert.equal(reload.unlocked('scrapyard-master'), true);
+  for (const [id, credit] of Object.entries({ ...siteGold.ice, ...siteGold.freight, ...siteGold.scrapyard })) {
     assert.equal(reload.progress(id), credit, `${id}: Gold progress survives reload`);
   }
 });

@@ -138,7 +138,7 @@ test('Garage preview, input, and career finishes in Chromium', {
     const clickBronze = async () => { await bronze.click(); await tick(); };
     const assertPrecisionStatus = async (item, rank, label) => {
       await item.scrollIntoViewIfNeeded(); // The catalog can scroll; the status must fit once its row is in view.
-      assert.equal(await item.getAttribute('aria-label'), `Polished titanium: ${rank}, ${label.toLowerCase()}`);
+      assert.equal(await item.getAttribute('aria-label'), `Polished titanium: ${rank}, ${label.toLowerCase()}, Test Range 07`);
       const status = item.locator('small');
       assert.equal((await status.innerText()).trim(), label);
       const icon = status.locator('svg[aria-hidden="true"]');
@@ -368,7 +368,7 @@ test('Garage preview, input, and career finishes in Chromium', {
       assert.notDeepEqual(locked.slice(2), [0, 0], 'Lock has a ring phase signal independent of the arrow clip');
     });
 
-    await t.test('compact Field Trials switches between Ice, Narrows, Freight, and the empty Scrapyard', async () => {
+    await t.test('compact Field Trials switches between Ice, Narrows, Freight, and Scrapyard', async () => {
       await page.setViewportSize({ width: 390, height: 700 });
       await page.reload();
       await page.getByLabel('Field', { exact: true }).selectOption('ice');
@@ -425,12 +425,16 @@ test('Garage preview, input, and career finishes in Chromium', {
       const scrapyard = panel.getByRole('button', { name: 'The Scrapyard', exact: true });
       await scrapyard.click();
       assert.equal(await scrapyard.getAttribute('aria-pressed'), 'true', 'The Garage can select The Scrapyard');
-      assert.ok(await board.getByText(/no field trials or mastery finish/i).isVisible());
-      assert.equal(await trials.count(), 0, 'The Scrapyard must not retain Freight trial cards');
-      assert.equal(await board.getByRole('heading', { name: /mastery finish/i }).count(), 0);
-      assert.equal(await board.getByRole('button', { name: 'Preview finish' }).count(), 0);
-      assert.equal(await cue.isVisible(), false, 'The empty board must not advertise more trials');
+      assert.equal(await trials.count(), 5);
+      assert.deepEqual(new Set(await trials.getByRole('heading').allTextContents()), new Set([
+        'Cascade Failure', 'Occupational Hazard', 'Warranty Void', 'Hostile Takeover', 'Everything Must Go',
+      ]));
+      assert.ok(await cue.isVisible(), 'Scrapyard shows the compact scroll cue');
+      await trials.last().getByRole('heading').scrollIntoViewIfNeeded();
+      assert.ok(await board.evaluate(region => region.scrollTop > 0), 'The last Scrapyard trial is reachable by scrolling');
+      await previewMastery('scrapyard-master', 'Junkyard King');
 
+      await trialsTab.click();
       await ice.click();
       assert.equal(await trials.count(), 5, 'Leaving The Scrapyard restores the Ice Shelf trial cards');
       assert.ok(await cue.isVisible(), 'The compact scroll cue returns with the Ice Shelf trials');
@@ -440,6 +444,16 @@ test('Garage preview, input, and career finishes in Chromium', {
       await closeGarage();
       assert.equal(await page.getByLabel('Field', { exact: true }).inputValue(), 'ice',
         'Browsing other records in the Garage must not change the deployment Field');
+    });
+
+    await t.test('matching Hazard Stripes ranks have distinct accessible names by field', async () => {
+      await page.reload();
+      await openGarage();
+      for (const [field, id] of [['Relay Flats', 'drums-3'], ['The Scrapyard', 'occupational-3']]) {
+        const name = new RegExp(`^(?=.*Hazard Stripes)(?=.*\\bGold\\b)(?=.*${field})`, 'i');
+        assert.equal(await garage.getByRole('button', { name }).getAttribute('data-item'), id);
+      }
+      await closeGarage();
     });
 
     for (const [field, viewport, rewards] of [
@@ -459,12 +473,20 @@ test('Garage preview, input, and career finishes in Chromium', {
         ['terminal-3', 'Locomotive black'],
         ['freight-master', 'Night Shift'],
       ]],
+      ['Scrapyard', { width: 390, height: 700 }, [
+        ['cascade-3', 'Sympathetic Detonation'],
+        ['occupational-3', 'Hazard Stripes'],
+        ['warranty-3', 'Salvaged Plating'],
+        ['takeover-3', 'Afterburner'],
+        ['everything-3', 'Hydraulic Claws'],
+        ['scrapyard-master', 'Junkyard King'],
+      ]],
     ]) {
       await t.test(`all six locked ${field} cosmetics visibly change the Fitting Bay preview at ${viewport.width}×${viewport.height}`, async () => {
         await page.setViewportSize(viewport);
         await page.reload();
         await openGarage();
-        assert.equal(await garage.locator('#garage-item-count').textContent(), '80 rewards');
+        assert.equal(await garage.locator('#garage-item-count').textContent(), '96 rewards');
         const before = await page.evaluate(() => window.garageTest.loadout());
         for (const [id, name] of rewards) {
           await garage.locator(`[data-item="${id}"]`).click();

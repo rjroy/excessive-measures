@@ -116,9 +116,14 @@ const trials = [
   ['insurance', 'freight', 'Railway Insurance', 'Rail wheels'],
   ['business', 'freight', 'Back in Business', 'Boxcar ribs'],
   ['terminal', 'freight', 'End of the Line', 'Locomotive black'],
+  ['cascade', 'scrapyard', 'Cascade Failure', 'Sympathetic Detonation'],
+  ['occupational', 'scrapyard', 'Occupational Hazard', 'Hazard Stripes'],
+  ['warranty', 'scrapyard', 'Warranty Void', 'Salvaged Plating'],
+  ['takeover', 'scrapyard', 'Hostile Takeover', 'Afterburner'],
+  ['everything', 'scrapyard', 'Everything Must Go', 'Hydraulic Claws'],
 ];
 
-test('the approved trial lineup and all 80 Garage rewards are previewable before unlock', () => {
+test('the approved trial lineup and all 96 Garage rewards are previewable before unlock', () => {
   const game = harness();
   const catalog = game.run('trialCatalog');
   assert.deepEqual(Array.from(catalog, ({ id, site, name, reward }) => [id, site, name, reward]), trials);
@@ -145,13 +150,21 @@ test('the approved trial lineup and all 80 Garage rewards are previewable before
     ['business', 'armor', [3, 20, 75]],
     ['terminal', 'finish', [1, 2, 5]],
   ]);
+  assert.deepEqual(Array.from(catalog.filter(trial => trial.site === 'scrapyard'), ({ id, slot, goals }) =>
+    [id, slot, Array.from(goals)]), [
+    ['cascade', 'destruction', [2, 4, 6]],
+    ['occupational', 'finish', [2, 4, 7]],
+    ['warranty', 'armor', [1, 5, 15]],
+    ['takeover', 'dash', [1, 5, 15]],
+    ['everything', 'equipment', [40, 70, 95]],
+  ]);
 
   const items = game.items();
-  assert.equal(items.length, 80);
-  assert.equal(new Set(Array.from(items, item => item.id)).size, 80);
+  assert.equal(items.length, 96);
+  assert.equal(new Set(Array.from(items, item => item.id)).size, 96);
   for (const [site, finish] of [
     ['range', 'Project Zero'], ['flats', 'High Voltage'], ['narrows', 'Obsidian'], ['ice', 'Aurora'],
-    ['freight', 'Night Shift'],
+    ['freight', 'Night Shift'], ['scrapyard', 'Junkyard King'],
   ]) {
     const rewards = items.filter(item => item.site === site);
     assert.equal(rewards.length, 16, `${site}: three rewards per trial plus mastery`);

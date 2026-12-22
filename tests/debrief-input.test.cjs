@@ -590,12 +590,13 @@ test('debrief input and Field preference in Chromium', {
       await press('p');
       assert.ok(await page.locator('#paused.show').isVisible(), 'P must pause The Scrapyard');
       assert.equal(await page.locator('#paused-site').textContent(), name);
+      assert.match(await page.locator('#paused-trial-status').textContent(), /0 \/ 5 Golds/);
       await press('p');
       assert.equal(await page.locator('#paused.show').isVisible(), false, 'P must resume The Scrapyard');
       await tick(); // Drain the queued pause input before injecting the loss.
       await lose();
       assert.equal(await page.locator('#over-site').textContent(), name);
-      assert.match(await page.locator('#over-trial-status').textContent(), /no field trials/i);
+      assert.match(await page.locator('#over-trial-status').textContent(), /No new trial progress.*0 \/ 5 Golds at this field/);
       assert.equal(await page.locator('#over-trial-list li').count(), 0);
       await retry.click();
       await tick();
@@ -635,6 +636,10 @@ test('debrief input and Field preference in Chromium', {
       assert.ok(warningPixels > 12, 'The live hazard must add a visible warning to the rendered field');
 
       await lose();
+      const cleanupRow = page.locator('#over-trial-list li').filter({ hasText: 'Everything Must Go' });
+      assert.equal(await cleanupRow.count(), 1, 'The debrief has one cleanup record for the deployment');
+      assert.match(await cleanupRow.textContent(), new RegExp(`${Math.floor(100 / fresh.layout.length)}%`),
+        'The real debrief reports the share of the yard destroyed before losing');
       await retry.click();
       await tick();
       await playing('Retry must start a fresh Scrapyard deployment');
