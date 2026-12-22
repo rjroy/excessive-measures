@@ -113,15 +113,16 @@ test('stock rail auto-fire prefers exposed enemies and targets a pile only to re
   assert.equal(hidden.hp, hidden.maxHP, 'The obstructed delivery does not reach the enemy');
 });
 
-test('rail cover damage scales with shot damage and a lethal blocked hit never bleeds through', () => {
+test('rail wears cover less than it hurts enemies, and a lethal blocked hit never bleeds through', () => {
   const game = scrapyardGame();
   const [pile] = placeCover(game, crossingWall);
   const hidden = rest(game, farSide);
-  game.rail(1, 0, 10, 1);
+  const damage = 1;
+  game.rail(1, 0, 10, damage);
   const firstLoss = pile.maxHp - pile.hp;
   assert.ok(firstLoss > 0 && hasWall(game, pile));
   const beforeHeavy = pile.hp;
-  game.rail(1, 0, 10, 3);
+  game.rail(1, 0, 10, 3 * damage);
   assert.ok(beforeHeavy - pile.hp > firstLoss, 'The heavier shot spends more cover hull');
   assert.ok(hasWall(game, pile), 'Nonlethal hits keep the wall in place');
   assert.equal(hidden.hp, hidden.maxHP);
@@ -135,25 +136,41 @@ test('rail cover damage scales with shot damage and a lethal blocked hit never b
   assert.equal(game.combat.deployment.defeated, defeated);
 
   assert.equal(game.hasShot(start, farSide), true, 'Subsequent LOS goes through the gap');
-  game.rail(1, 0, 10, 1);
-  assert.ok(hidden.hp < hidden.maxHP, 'The next direct shot reaches the exposed enemy');
+  game.rail(1, 0, 10, damage);
+  const enemyLoss = hidden.maxHP - hidden.hp;
+  assert.equal(enemyLoss, damage, 'The next direct shot reaches the exposed enemy for full damage');
   game.hold('right');
   assert.ok(game.until(.8, () => game.rig.x > pile.bounds[2]), 'Stock steering crosses the former wall');
+  assert.ok(firstLoss < enemyLoss, 'The same rail damage spends less cover hull than enemy hull');
 });
 
-test('a real mortar blast erodes nearby cover but leaves distant cover intact', () => {
-  const game = scrapyardGame();
-  const [near, remote] = placeCover(game, crossingWall, remoteWall);
-  const enemy = rest(game, { x: 1.25, z: 1 });
-  const shell = game.strike('mortar', 1.25, 0, 2 * dt, 2, 3);
-  assert.ok(shell, 'An actual mortar explosion is scheduled on open ground next to the pile');
-  game.step();
-  assert.equal(near.hp, near.maxHp, 'The warning does not damage the pile');
-  assert.ok(game.until(.2, () => !game.sim.strikes.includes(shell)), 'Production ordnance resolves the shell');
-  assert.ok(enemy.hp < enemy.maxHP, 'The same explosion hits a nearby enemy');
-  assert.ok(near.hp < near.maxHp, 'The area hit reaches the pile without a direct shot');
-  assert.equal(remote.hp, remote.maxHp, 'The blast does not damage a pile outside its radius');
-});
+for (const { kind, x, landing } of [
+  { kind: 'mortar', x: 1.25, landing: 'beside a pile' },
+  { kind: 'mortar', x: 2.5, landing: 'on a pile' },
+  { kind: 'notice', x: 1.25, landing: 'beside a pile' },
+]) {
+  test(`${kind} landing ${landing} wears nearby cover and deals full enemy damage`, () => {
+    const game = scrapyardGame();
+    const [near, remote] = placeCover(game, crossingWall, remoteWall);
+    const enemy = rest(game, { x: 1.25, z: 1 });
+    const damage = 3;
+    const strike = game.strike(kind, x, 0, 2 * dt, 2, damage);
+    assert.ok(strike, 'An actual explosion is scheduled at the test location');
+    game.step();
+    assert.equal(near.hp, near.maxHp, 'The warning does not damage the pile');
+    assert.ok(game.until(.2, () => !game.sim.strikes.includes(strike)), 'Production ordnance resolves the strike');
+    const enemyLoss = enemy.maxHP - enemy.hp;
+    const coverLoss = near.maxHp - near.hp;
+    assert.equal(enemyLoss, damage, 'The same explosion hits a nearby enemy for full damage');
+    assert.ok(coverLoss > 0, 'The area hit reaches the pile without a direct shot');
+    assert.equal(remote.hp, remote.maxHp, 'The blast does not damage a pile outside its radius');
+    if (kind === 'mortar') {
+      assert.ok(coverLoss < enemyLoss, 'Mortar spends less cover hull than enemy hull');
+    } else {
+      assert.equal(coverLoss, enemyLoss, 'An ordinary blast still deals full damage to cover');
+    }
+  });
+}
 
 test('a committed enemy charger erodes the pile it crashes into', () => {
   const game = scrapyardGame();
@@ -224,8 +241,8 @@ function locomotivePass(cover) {
   game.place({ x: 8, z: -4.5 });
   game.rig.inv = Infinity;
   if (cover === 'weak') {
-    game.rail(1, 0, 10, pile.maxHp - .5);
-    assert.ok(pile.hp > 0 && pile.hp < pile.maxHp && hasWall(game, pile), 'One rail weakens the live pile');
+    pile.hp = .5;
+    assert.ok(pile.hp > 0 && pile.hp < pile.maxHp && hasWall(game, pile), 'The worn pile still blocks the ride');
   }
   const initial = pile?.hp;
   const boss = warnBoss(game, 'locomotive', { x: 1, z: -4.5 });

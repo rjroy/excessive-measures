@@ -39,6 +39,31 @@ test('debrief input and Field preference in Chromium', {
     writeFileSync(file, html.replace(moduleEnd, `
       renderer.setAnimationLoop(null);
       _clock.getDelta = () => STEP;
+      let scrapyardWarningSample;
+      const scrapyardLayoutSample = () => sim.scrapyard.piles.map(({ kind, hp, bounds }) => [kind, hp, ...bounds]);
+      function scrapyardWarningPixels(x, z) {
+        // Keep the camera and sampling area fixed, even if the selected pile is offscreen.
+        const size = 128;
+        const view = new THREE.OrthographicCamera(-14, 14, 14, -14, .1, 100);
+        view.position.set(x, 28, z);
+        view.up.set(0, 0, -1);
+        view.lookAt(x, 0, z);
+        const target = new THREE.WebGLRenderTarget(size, size);
+        const previous = renderer.getRenderTarget();
+        try {
+          drawWorld(0);
+          renderer.setRenderTarget(target);
+          renderer.render(scene, view);
+          const pixels = new Uint8Array(size * size * 4);
+          renderer.readRenderTargetPixels(target, 0, 0, size, size, pixels);
+          return pixels;
+        } finally {
+          renderer.setRenderTarget(previous);
+          target.dispose();
+        }
+      }
+      const pixelChange = (a, b, i) =>
+        Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
       window.debriefTest = {
         frame,
         lose() { sim.p.hp = 0; frame(); },
@@ -50,6 +75,49 @@ test('debrief input and Field preference in Chromium', {
             rangeVisible: rangeArt.range.visible,
             drawCalls: renderer.info.render.calls,
             scrapyardWalls: sim.scrapyard?.walls.length ?? 0,
+          };
+        },
+        damageScrapyardPile() {
+          const { piles, hazards, walls } = sim.scrapyard;
+          const center = ({ bounds: [left, top, right, bottom] }) => ({ x: (left + right) / 2, z: (top + bottom) / 2 });
+          const distance = ({ x, z }) => Math.hypot(x - sim.p.x, z - sim.p.z);
+          const [pile] = piles.filter(({ kind, hp }) => kind === 'munitions' && hp > 0)
+            .sort((a, b) => distance(center(a)) - distance(center(b)));
+          if (!pile) throw new Error('Expected a live munitions pile to damage');
+          const { x, z } = center(pile);
+          const fresh = { layout: scrapyardLayoutSample(), walls: walls.length, hazards: hazards.length };
+          const cleanPixels = scrapyardWarningPixels(x, z);
+          scrapyardDamage(pile.bounds, pile.hp);
+          const warned = scrapyardWarningPixels(x, z);
+          // Omit only the live hazard records in the comparison render. The collapsed
+          // pile, sparks, camera, and simulation time are the same in both samples.
+          const records = hazards.splice(0);
+          let unmarked;
+          try {
+            unmarked = scrapyardWarningPixels(x, z);
+          } finally {
+            hazards.push(...records);
+          }
+          const warningPixels = [];
+          for (let i = 0; i < warned.length; i += 4) {
+            if (pixelChange(warned, unmarked, i) > 24) warningPixels.push(i);
+          }
+          scrapyardWarningSample = { x, z, cleanPixels, warningPixels };
+          return {
+            fresh,
+            collapsed: pile.hp === 0 && !walls.includes(pile.bounds),
+            pending: records.some(({ delay, r }) => delay > 0 && r > 0),
+            warningPixels: warningPixels.length,
+          };
+        },
+        scrapyardAfterRetry() {
+          const { x, z, cleanPixels, warningPixels } = scrapyardWarningSample;
+          const restored = scrapyardWarningPixels(x, z);
+          return {
+            layout: scrapyardLayoutSample(),
+            walls: sim.scrapyard.walls.length,
+            hazards: sim.scrapyard.hazards.length,
+            residualPixels: warningPixels.filter(i => pixelChange(cleanPixels, restored, i) > 24).length,
           };
         },
         freightDirectWarnings() {
@@ -538,6 +606,42 @@ test('debrief input and Field preference in Chromium', {
       await deployScrapyard();
       assert.deepEqual(sceneErrors, [], 'The Scrapyard must not log browser errors');
     }, '');
+
+    await check('Scrapyard warns about volatile scrap and clears blast marks on retry', async ({
+      page, press, tick, playing, lose, retry,
+    }) => {
+      const blastCue = /\b(?:volatile|explos\w*|detonat\w*|chain reactions?|blast (?:risks?|zones?|rings?|warnings?))\b/i;
+      await page.getByLabel('Field', { exact: true }).selectOption('scrapyard');
+      assert.match(await page.locator('#site-detail').textContent(), blastCue, 'The picker warns about volatile scrap');
+
+      await press('Shift+Slash');
+      const help = page.locator('#help');
+      assert.ok(await help.isVisible(), 'The field Help opens from the lab');
+      const scrapyardHelp = await help.locator('p').filter({ hasText: /^\s*The Scrapyard:/i }).textContent();
+      assert.match(scrapyardHelp, blastCue, 'Help explains the blast hazard');
+      assert.match(scrapyardHelp, /\b(?:warn\w*|rings?|marked|move|clear|avoid|stay back)\b/i,
+        'Help gives a warning cue or tells the player how to avoid the blast');
+      await press('Escape');
+
+      await page.locator('#deploy').click();
+      await tick();
+      await playing('The blast probe needs an active deployment');
+      const { fresh, collapsed, pending, warningPixels } = await page.evaluate(() => window.debriefTest.damageScrapyardPile());
+      assert.ok(fresh.layout.length > 36, 'The yard has the expanded pile layout');
+      assert.deepEqual([...new Set(fresh.layout.map(([kind]) => kind))].sort(), ['battery', 'fuel', 'gas', 'metal', 'munitions']);
+      assert.equal(fresh.hazards, 0, 'The first deployment starts without blast warnings');
+      assert.ok(collapsed, 'Real pile damage removes the munitions cover');
+      assert.ok(pending, 'Breaking the pile schedules a blast with warning time');
+      assert.ok(warningPixels > 12, 'The live hazard must add a visible warning to the rendered field');
+
+      await lose();
+      await retry.click();
+      await tick();
+      await playing('Retry must start a fresh Scrapyard deployment');
+      const { residualPixels, ...restored } = await page.evaluate(() => window.debriefTest.scrapyardAfterRetry());
+      assert.deepEqual(restored, fresh, 'Retry restores intact cover and clears the hazard state');
+      assert.ok(residualPixels < warningPixels / 4, 'Retry must clear the rendered blast mark');
+    });
 
     await check('compact Help remains open and scrolls with the keyboard', async ({ page, press }) => {
       await page.setViewportSize({ width: 600, height: 440 });
