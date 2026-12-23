@@ -2845,6 +2845,7 @@ function narrowsArena() {
 
 const ICE_WATER_Y = -.70, ICE_WARNING_TIME = .75;
 const ICE_SLAB_LIMIT = 72, ICE_WAKE_LIMIT = 14, ICE_SPRAY_LIMIT = 144;
+const ICE_SKIN_GUTTER = 16;
 const iceMark = (i, j = 0) => ((Math.imul(i + 79, 2654435761) ^ Math.imul(j + 17, 2246822519)) >>> 0) / 2 ** 32;
 const iceLerp = (a, b, t) => a + (b - a) * t;
 const iceBetween = (a, b, t) => [iceLerp(a[0], b[0], t), iceLerp(a[1], b[1], t)];
@@ -2856,18 +2857,212 @@ function iceColors() {
   const tint = (hex, key = 'cyan', amount = .10) => rangeMix(new THREE.Color(hex), rangeColor(key), amount);
   const cold = hex => rangeMix(new THREE.Color(hex), rangeTone('cyan', .45, .32), .07);
   return {
-    face: (_light ? ['#73869a', '#8199aa', '#93afb9', '#b9d7da']
-      : ['#455f76', '#52788d', '#6891a1', '#a0c8cc']).map(hex => tint(hex)),
-    snow: tint(_light ? '#e0ece9' : '#cee1dd', 'foreground', .14),
-    strata: ['#bad8d9', '#78a5b8', '#acc8ca', '#496b81', '#7093a2'].map(hex => tint(hex)),
-    ink: cold('#0b1f32'), frost: cold('#c5dfe2'), froth: cold('#e3f2f4'),
+    face: (_light ? ['#577c9a', '#719bb4', '#88b1c5', '#c6e2e5']
+      : ['#325b83', '#417da2', '#6099b4', '#a5d1db']).map(hex => tint(hex, 'cyan', .045)),
+    snow: tint(_light ? '#f5fafa' : '#d4eaf0', 'foreground', .07),
+    strata: ['#d4f4fa', '#69b8d9', '#99dfe8', '#286283', '#46899e'].map(hex => tint(hex)),
+    ink: cold('#06172d'), frost: cold('#dbf5fc'), froth: cold('#e3f2f4'),
     // Do not blend the scene background into the water. In a light palette
     // that lifts the trough to the same value as a safe ice surface.
-    trough: cold(_light ? '#081e39' : '#07172e'),
-    swell: cold(_light ? '#205785' : '#1c4c78'),
-    crest: cold(_light ? '#609bbd' : '#5594b9'),
+    trough: cold(_light ? '#061933' : '#041329'),
+    swell: cold(_light ? '#144773' : '#123862'),
+    crest: cold(_light ? '#589bbd' : '#4996b6'),
     distance: cold(_light ? '#4b6380' : '#273e57'),
   };
+}
+
+// The fixed shelf gets one world-space painting. Only the intact top triangles
+// sample it, so a break removes the buried ice, air and snow in the same draw.
+function iceSurface({ halfX, halfZ }, records, banks, colors) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 2048;
+  canvas.height = 1440;
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+  // A white gutter lets the vertical strata and freshly exposed edges use the
+  // same material, without projecting the snow down the sides of a hole.
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.scale((canvas.width / 2 - ICE_SKIN_GUTTER) / halfX, (canvas.height / 2 - ICE_SKIN_GUTTER) / halfZ);
+  ctx.beginPath();
+  ctx.rect(-halfX, -halfZ, halfX * 2, halfZ * 2);
+  ctx.clip();
+  let seed = 17083;
+  const roll = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+  const xPos = () => (roll() * 2 - 1) * halfX, zPos = () => (roll() * 2 - 1) * halfZ;
+  const deep = '#10436e', blue = '#26769c', light = '#8be4ed', white = '#f2ffff';
+  const fill = (color, alpha) => {
+    ctx.fillStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.fill();
+  };
+  const polygon = (points, color, alpha) => {
+    ctx.beginPath();
+    for (const p of points) ctx.lineTo(...p);
+    ctx.closePath();
+    fill(color, alpha);
+  };
+  const lens = (x, z, width, depth, color, alpha) => {
+    ctx.beginPath();
+    ctx.ellipse(x, z, width, depth, -.23, 0, RANGE_TAU);
+    fill(color, alpha);
+  };
+  // Every wash uses the same unit falloff. Reuse the four gradients throughout
+  // the bake; the transform at fill time gives each one its size and angle.
+  const washes = new Map();
+  for (const color of [deep, blue, light, white]) {
+    const g = ctx.createRadialGradient(0, 0, .04, 0, 0, 1);
+    g.addColorStop(0, color);
+    g.addColorStop(1, color + '00');
+    washes.set(color, g);
+  }
+  const wash = (x, z, w, d, angle, color, alpha) => {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.rotate(angle);
+    ctx.scale(w, d);
+    ctx.fillStyle = washes.get(color);
+    ctx.globalAlpha = alpha;
+    ctx.fillRect(-1, -1, 2, 2);
+    ctx.restore();
+  };
+  ctx.fillStyle = colors.face[1].getStyle();
+  ctx.fillRect(-halfX, -halfZ, halfX * 2, halfZ * 2);
+  for (let j = 0; j < 320; j++)
+    wash(xPos(), zPos(), 4 + 12 * roll(), 1 + 4 * roll(), -.54 + roll() * .48,
+      j % 3 ? deep : light, .09 + .29 * roll());
+
+  // Broad, submerged folds. Two offset blue faces meet at a diffuse trough.
+  // No ink outlines, branching paths or white lips: those mean live damage.
+  function fold(x, z, angle, span, depth) {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.rotate(angle);
+    const steps = Math.ceil(span / 2.2), far = [], valley = [], near = [];
+    const bend = (roll() - .5) * 4;
+    for (let j = 0; j <= steps; j++) {
+      const t = j / steps, u = (t - .5) * span;
+      const rise = Math.sin(t * Math.PI);
+      const v = rise * (bend + .72 * (roll() - .5));
+      const h = rise * depth * (.69 + .49 * roll());
+      far.push([u, v - h * .53]);
+      valley.push([u - h * .32, v + h * .05]);
+      near.push([u - h * .51, v + h * .56]);
+    }
+    wash(0, bend, span * .63, depth * 1.47, 0, deep, .31);
+    for (let j = 1; j <= steps; j++) {
+      const a = j - 1;
+      polygon([far[a], far[j], valley[j], valley[a]], '#123c76', .24 + .19 * roll());
+      polygon([valley[a], valley[j], near[j], near[a]], '#2a9dc2', .20 + .22 * roll());
+      polygon([near[a], iceBetween(near[a], near[j], .65), valley[j]], light, .08 + .14 * roll());
+    }
+    ctx.restore();
+  }
+  for (const run of [[-15, -3, .84, 19, 2.1], [15, 1, -.91, 17, 2.6], [1, 11, .46, 15, 1.9],
+    [-8, -12, -.72, 14, 1.6], [25, -12, .61, 19, 2.3], [-33, 8, -.86, 29, 2.6]])
+    fold(...run);
+  for (let j = 0; j < 72; j++)
+    fold(xPos(), zPos(), (j % 3 ? -.81 : .72) + .39 * (roll() - .5), 8 + roll() * 16, 1.2 + roll() * 1.85);
+
+  // The snow bank casts a soft blue shadow down through the clear layer.
+  // Refracted slivers sit underneath it, not on the surface of the route.
+  for (const [a, b, center] of banks) {
+    const dx = b[0] - a[0], dz = b[1] - a[1], length = Math.hypot(dx, dz);
+    if (length < .65) continue;
+    const [x, z] = iceBetween(a, b, .5);
+    wash(x, z, length * .91, 1.41, Math.atan2(dz, dx), deep, .32);
+    const cut = iceBetween([x, z], center, -.26);
+    polygon([a, b, cut], blue, .30);
+    polygon([iceBetween(a, b, .32), b, cut], light, .16);
+  }
+
+  // Gas trapped in successive freezes forms stacks of flattened silver coins.
+  // Fainter offset discs sit deeper; only the nearest ones catch a glint.
+  function bubbles(x, z, size) {
+    const count = 4 + Math.floor(roll() * 7);
+    for (let j = 0; j < count; j++) {
+      const a = 2.4 * j, r = j ? roll() * 1.24 + .28 : 0;
+      const u = x + Math.cos(a) * r, v = z + Math.sin(a) * r * .70;
+      const w = size * (j ? .13 + .51 * roll() : 1);
+      for (let k = 2; k >= 0; k--) {
+        const dx = u - k * w * .37, dz = v + k * w * .59;
+        lens(dx, dz + w * .22, w, w * .76, deep, .22);
+        lens(dx, dz, w, w * .69, k ? light : white, k ? .15 : .39);
+      }
+      if (w > .095) lens(u - w * .21, v - w * .34, w * .51, w * .18, white, .74);
+    }
+  }
+  for (const [x, z] of [[-12, 1], [11.6, -1.8], [-19, -7], [18, 8], [3, -9]]) bubbles(x, z, .29);
+  for (let j = 0; j < 173; j++) bubbles(xPos(), zPos(), .10 + .20 * roll());
+  // Thin veils suspended above the blue folds.
+  for (let j = 0; j < 330; j++) {
+    const x = xPos(), z = zPos(), w = 1.5 + 6 * roll(), d = .21 + 1.4 * roll();
+    polygon([[x, z], [x + .49 * w, z - .16 * w - d], [x + w, z - .27 * w],
+      [x + .38 * w, z - .12 * w]], j % 3 ? light : white, .027 + roll() * .079);
+  }
+
+  // Swept drifts have a blunt upwind cornice and long broken streamers.
+  function drift(x, z, length, width, strength) {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.rotate(-.32 + .17 * roll() + .12 * Math.sin(z * .14));
+    const bow = width * (roll() * 2 - 1);
+    for (let j = 0; j < 8; j++) {
+      const d = j ? width * (.04 + .19 * roll()) : width;
+      const u = j ? length * (.33 * roll() - .10) : 0, v = j ? (roll() - .5) * width * 2.5 : 0;
+      const w = length * (.45 + .61 * roll());
+      ctx.beginPath();
+      ctx.moveTo(u, v);
+      ctx.bezierCurveTo(u + w * .16, v - d, u + w * .49, v + bow - d * .55, u + w, v + bow);
+      ctx.quadraticCurveTo(u + w * .19, v + bow * .33 + d * .66, u, v);
+      fill(j === 1 ? blue : white, strength * (j ? .22 + .39 * roll() : .81));
+    }
+    ctx.restore();
+  }
+  for (let j = 0; j < 295; j++)
+    drift(xPos(), zPos(), 1.2 + 5.5 * roll(), .09 + .58 * roll(), .09 + .21 * roll());
+  // The permanent route is a continuous snow field, not a tiled overlay.
+  // Clip the wind combs and rime to the actual union of packed polygons.
+  ctx.save();
+  ctx.beginPath();
+  for (const { capacity, points } of records) {
+    if (capacity !== Infinity) continue;
+    ctx.moveTo(...points[0]);
+    for (let j = 1; j < points.length; j++) ctx.lineTo(...points[j]);
+    ctx.closePath();
+  }
+  fill(colors.face[3].getStyle(), 1);
+  ctx.clip();
+  for (const { capacity, center: [x, z] } of records) {
+    if (capacity !== Infinity) continue;
+    wash(x, z, 4 + 4 * roll(), .8 + 2 * roll(), -.25, roll() < .39 ? blue : white, .095 + .17 * roll());
+    drift(x - 2, z - 1.7 + 3.4 * roll(), 3 + roll() * 6, .48 + roll() * .96, .32 + .36 * roll());
+    drift(x - 1, z - 1.7 + 3.4 * roll(), 2 + roll() * 4, .19 + roll() * .28, .41);
+  }
+  for (const [a, b, center] of banks) {
+    const length = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    const m = iceBetween(iceBetween(a, b, roll() * .6 + .2), center, .14 + .27 * roll());
+    polygon([a, b, m], white, .29 + .36 * roll());
+    for (let j = 0; j < length * 7; j++) {
+      const [u, v] = iceBetween(iceBetween(a, b, roll()), center, .16 * roll() ** 2);
+      lens(u, v, .06 + roll() * .18, .04 + roll() * .13, white, .36 + .48 * roll());
+    }
+  }
+  ctx.restore();
+  for (let j = 0; j < 7600; j++) {
+    const x = xPos(), z = zPos();
+    ctx.globalAlpha = .08 + .26 * roll();
+    ctx.fillStyle = j % 4 ? white : deep;
+    for (let i = 0; i < 3; i++) {
+      const u = roll() * 1.3;
+      ctx.fillRect(x + u, z - u * .24 + roll() * .29, .06 + .18 * roll() ** 4, .057 + .065 * roll());
+    }
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.minFilter = THREE.LinearFilter;
+  map.generateMipmaps = false;
+  return map;
 }
 
 function iceWater(root, colors, { halfX, halfZ }) {
@@ -2895,19 +3090,23 @@ function iceWater(root, colors, { halfX, halfZ }) {
         float swell=sin(wave), crosswind=sin(dot(sea,vec2(-.61,.37))+t*.64);
         float current=sin(dot(sea,vec2(.14,.23))-t*.24);
         float seam=smoothstep(.76,.98,swell)*smoothstep(-.67,.77,crosswind);
-        float glint=smoothstep(.94,1.,sin(wave+.27))*smoothstep(.35,1.,crosswind+.24*current);
-        vec3 seaColor=mix(trough,blue,.23+.14*swell+.07*current+.29*seam);
-        gl_FragColor=vec4(mix(seaColor,crest,glint*.39),1.);
+        float ripple=sin(wave*7.6+crosswind*3.1+current*4.2+t*5.7);
+        float glint=smoothstep(.91,1.,sin(wave+.27))*smoothstep(.18,1.,crosswind+.24*current);
+        float glitter=smoothstep(.85,1.,ripple)*smoothstep(.38,.98,swell-crosswind*.38);
+        vec3 seaColor=mix(trough,blue,.28+.12*swell+.08*current+.31*seam+.075*ripple);
+        gl_FragColor=vec4(mix(seaColor,crest,glint*.26+glitter*.22),1.);
         #include <colorspace_fragment>
         #include <fog_fragment>
       }`,
   });
-  rangeFlat(root, material, 0, ICE_WATER_Y, 0, 2 * (halfX + 128), 2 * (halfZ + 128));
+  // Let the intact plates write depth first. Only exposed water needs ripples.
+  rangeFlat(root, material, 0, ICE_WATER_Y, 0, 2 * (halfX + 128), 2 * (halfZ + 128)).renderOrder = 1;
   return material.uniforms.t;
 }
 
-function iceGeometry({ packed, plates }, colors) {
-  const positions = [], pigments = [], rims = [], cracks = [], forms = [], lines = new Map();
+function iceGeometry(shelf, colors) {
+  const { packed, plates, halfX, halfZ } = shelf;
+  const positions = [], pigments = [], rims = [], cracks = [], forms = [], lines = new Map(), banks = [];
   const records = [...packed, ...plates].map((plate, i) => {
     const { points, capacity } = plate;
     const center = points.reduce(([x, z], p) => [x + p[0] / points.length, z + p[1] / points.length], [0, 0]);
@@ -2936,26 +3135,6 @@ function iceGeometry({ packed, plates }, colors) {
     for (const j of [0, 1, 2, 1, 3, 2]) {
       cracks.push(...vertices[j]);
       forms.push(...uv[j]);
-    }
-  }
-  function packedGrain({ i, points, center, color, size }) {
-    let axis = [1, 0], span = 0;
-    for (let a = 0; a < points.length; a++) for (let b = a + 1; b < points.length; b++) {
-      const dx = points[b][0] - points[a][0], dz = points[b][1] - points[a][1], d = Math.hypot(dx, dz);
-      if (d > span) { span = d; axis = [dx / d, dz / d]; }
-    }
-    // Barycentric slivers stay inside the polygon; broad strokes follow its long axis.
-    const ring = points.map(p => iceBetween(center, p, .78));
-    for (let j = 0; j < ring.length; j++) {
-      const a = ring[j], b = ring[(j + 1) % ring.length];
-      const along = Math.abs(axis[0] * (b[0] - a[0]) + axis[1] * (b[1] - a[1])) / span;
-      if (along < .23) continue;
-      const seed = iceMark(i, j + 94), width = Math.min(.075, .016 * size);
-      const from = iceBetween(center, iceBetween(a, b, .08 + seed * .24), .66 + seed * .20);
-      const to = iceBetween(center, iceBetween(a, b, .72 + seed * .17), .67 + seed * .21);
-      const middle = iceBetween(from, to, .34 + seed * .21);
-      const tip = [middle[0] - axis[1] * width, middle[1] + axis[0] * width];
-      flat(from, tip, to, .006, pigment.copy(color).lerp(colors.snow, .22 + seed * .17));
     }
   }
   function coastLedges(a, b, r) {
@@ -2993,15 +3172,21 @@ function iceGeometry({ packed, plates }, colors) {
     flat(a, cut, aa, .004, pigment);
     flat(cut, b, bb, .004, pigment);
   }
+  // Keep the load ratings crisp, independent of the resolution of the buried
+  // painting. Use much more subdued facets along shared fragile borders.
+  const base = colors.face[1], grade = new THREE.Color();
   for (const r of records) {
     const { i, capacity, center, points, spin, color } = r, count = points.length;
+    if (capacity === Infinity) grade.setRGB(1, 1, 1);
+    else grade.setRGB(color.r / base.r, color.g / base.g, color.b / base.b);
     const inner = points.map((p, j) => iceBetween(center, p, .48 + iceMark(i, j) * .29));
     r.top = positions.length / 3;
     for (const [j, a] of points.entries()) {
       const k = (j + 1) % count, b = points[k], shade = iceMark(i, j + 42);
-      flat(a, b, inner[j], 0, pigment.copy(color).multiplyScalar(.90 + .17 * shade));
-      flat(b, inner[k], inner[j], 0, pigment.copy(color).multiplyScalar(.95 + .19 * (1 - shade)));
-      flat(center, inner[j], inner[k], 0, pigment.copy(color).lerp(colors.snow, (capacity === Infinity ? .12 : .03) * shade));
+      const relief = capacity === Infinity ? .043 : .086;
+      flat(a, b, inner[j], 0, pigment.copy(grade).multiplyScalar(1 - relief * (1 - shade)));
+      flat(b, inner[k], inner[j], 0, pigment.copy(grade).multiplyScalar(1 - relief * shade));
+      flat(center, inner[j], inner[k], 0, pigment.copy(grade).multiplyScalar(1 + .57 * relief * shade));
       if (capacity === 1 && shade > .40) {
         const start = iceBetween(iceBetween(a, b, .09 + shade * .20), center, .033);
         const finish = iceBetween(iceBetween(a, b, .79 + shade * .12), center, .042);
@@ -3020,8 +3205,16 @@ function iceGeometry({ packed, plates }, colors) {
       line.push({ r, a, b, start, end, lo: Math.min(start, end), hi: Math.max(start, end), side: spin * sign });
       lines.set(key, line);
     }
-    if (capacity === Infinity) packedGrain(r);
     r.topEnd = positions.length / 3;
+    // Timed failure splits the whole perimeter at once. Reuse the exact shard
+    // fan, reserving negative form.x for distance inward from its outer edge.
+    r.split = cracks.length / 3;
+    for (const [c, a, b] of r.shards) {
+      const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      const phase = iceMark(i, Math.round(a[0] * 47 + a[1] * 19));
+      cracks.push(c[0], .011, c[1], b[0], .011, b[1], a[0], .011, a[1]);
+      forms.push(-2, phase + run * .34, -1, phase + run * .82, -1, phase);
+    }
     r.crack = cracks.length / 3;
     if (capacity !== Infinity) {
       const width = rangeClamp(r.size * .10, .11, .28);
@@ -3055,6 +3248,7 @@ function iceGeometry({ packed, plates }, colors) {
       let a = iceBetween(edge.a, edge.b, (lo - start) / (end - start));
       let b = iceBetween(edge.a, edge.b, (hi - start) / (end - start));
       if (r.spin * Math.sign(end - start) < 0) [a, b] = [b, a];
+      if (r.capacity === Infinity && other?.capacity !== Infinity) banks.push([a, b, r.center]);
       const rim = { r, other, from: positions.length / 3 };
       if (!other) {
         coastLedges(a, b, r);
@@ -3077,15 +3271,33 @@ function iceGeometry({ packed, plates }, colors) {
         upperB = lowerB;
       }
       // A narrow chipped shoulder keeps the cliff edge visible at the steep gameplay camera angle.
-      const aa = iceBetween(a, r.center, .035 + slant * .16), bb = iceBetween(b, r.center, .028 + slant * .14);
-      pigment.copy(r.color).lerp(colors.frost, r.capacity === Infinity ? .58 : .47);
+      const aa = iceBetween(a, r.center, .043 + slant * .23), bb = iceBetween(b, r.center, .041 + slant * .19);
+      pigment.copy(r.color).lerp(colors.frost, r.capacity === Infinity ? .74 : .62);
       flat(a, b, aa, .004, pigment);
       flat(b, bb, aa, .004, pigment);
+      // These fresh chips belong to the solid bank. Their tips point inland;
+      // nothing extends into an open plate, including at a shared corner.
+      if (hi - lo > .67) {
+        const seed = iceMark(r.i, Math.floor(mid * 79));
+        const tip = iceBetween(iceBetween(a, b, .21 + seed * .55), r.center, .09 + .071 * seed);
+        flat(a, tip, b, .003, pigment.copy(r.color).lerp(colors.snow, .24 + .33 * seed));
+        flat(iceBetween(a, b, .11), iceBetween(a, b, .39 + seed * .44), aa, .008, colors.froth);
+      }
       rim.to = positions.length / 3;
       rims.push(rim);
     }
   }
+  const map = iceSurface(shelf, records, banks, colors);
+  const uv = new Float32Array(positions.length / 3 * 2);
+  const sx = (.5 - ICE_SKIN_GUTTER / map.image.width) / halfX;
+  const sz = (.5 - ICE_SKIN_GUTTER / map.image.height) / halfZ;
+  for (const { top, topEnd } of records) for (let j = top; j < topEnd; j++) {
+    if (positions[3 * j + 1] !== 0) continue;
+    uv[2 * j] = .5 + positions[3 * j] * sx;
+    uv[2 * j + 1] = .5 - positions[3 * j + 2] * sz;
+  }
   const terrain = new THREE.BufferGeometry();
+  terrain.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   terrain.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   terrain.setAttribute('color', new THREE.Float32BufferAttribute(pigments, 3));
   terrain.computeVertexNormals();
@@ -3095,7 +3307,9 @@ function iceGeometry({ packed, plates }, colors) {
   fractureGeo.setAttribute('position', new THREE.Float32BufferAttribute(cracks, 3));
   fractureGeo.setAttribute('form', new THREE.Float32BufferAttribute(forms, 2));
   fractureGeo.setAttribute('stage', new THREE.BufferAttribute(new Float32Array(forms.length), 2).setUsage(THREE.DynamicDrawUsage));
-  return { terrain, fractureGeo, records, rims };
+  fractureGeo.setIndex(new THREE.BufferAttribute(new Uint32Array(cracks.length / 3), 1).setUsage(THREE.DynamicDrawUsage));
+  fractureGeo.setDrawRange(0, 0);
+  return { terrain, fractureGeo, records, rims, map };
 }
 
 function iceCrackMaterial(colors) {
@@ -3117,6 +3331,22 @@ function iceCrackMaterial(colors) {
       void main(){
         float failing=step(0.,state.y);
         float progress=clamp(1.-(state.y-t)/warning,0.,1.)*failing;
+        if(crack.x<0.){
+          // A dark separation, a bright broken edge and inward splinters.
+          // Visible from the first timed frame, without flashing or pulsing.
+          float d=-1.-crack.x;
+          float aa=clamp(fwidth(d)*.54,.009,.043);
+          float chip=fract(crack.y);
+          float point=max(0.,1.-abs(chip-.58)*4.1);
+          float cut=.069+.027*chip;
+          float ice=cut+.085+.035*progress+point*point*(.078+.106*progress);
+          float face=smoothstep(cut-aa,cut+aa,d)*(1.-smoothstep(ice-aa,ice+aa,d));
+          float split=1.-smoothstep(ice+.043,ice+.072+aa,d);
+          float shard=smoothstep(.045,.12,chip);
+          gl_FragColor=vec4(mix(gouge,glint,face*shard),split*.99);
+          #include <colorspace_fragment>
+          return;
+        }
         float reach=max(state.x,failing*(.53+.51*progress));
         if(reach<=0.) discard;
         float width=mix(.27+.32*state.x,.53+.22*progress,failing);
@@ -3124,11 +3354,11 @@ function iceCrackMaterial(colors) {
         float profile=abs(signedEdge);
         float tip=1.-smoothstep(reach-.04,reach,crack.x);
         float edge=max(.06,fwidth(profile));
-        float rim=.10+.13*failing;
+        float rim=.14+.14*failing;
         float body=1.-smoothstep(width-edge,width+rim+edge,profile);
         float lip=smoothstep(width*.43,width*.89+rim,signedEdge)*(.80+.20*sin(crack.x*86.));
-        vec3 ink=mix(gouge,glint,lip*mix(.51,.94,failing));
-        gl_FragColor=vec4(ink,body*tip*mix(.91,.99,failing));
+        vec3 ink=mix(gouge,glint,lip*mix(.64,.97,failing));
+        gl_FragColor=vec4(ink,body*tip*mix(.95,.99,failing));
         #include <colorspace_fragment>
       }`,
   });
@@ -3193,7 +3423,8 @@ function iceWakeMesh(colors) {
 function iceArena(ice) {
   const root = new THREE.Group(), colors = iceColors(), geometry = iceGeometry(ice, colors);
   const time = iceWater(root, colors, combatSites.ice);
-  const terrain = new THREE.Mesh(geometry.terrain, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .93 }));
+  const terrain = new THREE.Mesh(geometry.terrain,
+    new THREE.MeshStandardMaterial({ map: geometry.map, vertexColors: true, roughness: .79 }));
   terrain.receiveShadow = true;
   const fracture = new THREE.Mesh(geometry.fractureGeo, iceCrackMaterial(colors));
   fracture.renderOrder = 1;
@@ -3207,6 +3438,7 @@ function iceArena(ice) {
   wakes.renderOrder = 1;
   root.add(terrain, fracture, slabs, wakes);
   return { root, colors, ...geometry, time, fracture, slabs, wakes, spray: rangeParticlePool(ICE_SPRAY_LIMIT, true, root),
+    reduced: matchMedia('(prefers-reduced-motion: reduce)'),
     pose: new THREE.Object3D(), rotation: new THREE.Euler(), matrix: new THREE.Matrix4(), basis: new THREE.Matrix4(),
     shardTint: new THREE.Color(), active: [], actorDepth: new WeakMap(), rigDepth: 0, lastTime: -Infinity };
 }
@@ -3215,9 +3447,9 @@ function iceSync(view, ice) {
   view.source = ice;
   view.revision = ice.revision;
   const states = new Map(ice.plates.map(p => [iceKey(p), p]));
-  const stage = view.fractureGeo.attributes.stage;
+  const stage = view.fractureGeo.attributes.stage, damaged = view.fractureGeo.index;
   const index = view.terrain.index;
-  let count = 0;
+  let count = 0, marked = 0;
   const show = (from, to) => { for (let i = from; i < to; i++) index.array[count++] = i; };
   view.active.length = 0;
   for (const r of view.records) {
@@ -3229,11 +3461,18 @@ function iceSync(view, ice) {
     } else show(r.top, r.topEnd);
     const stress = r.open || r.capacity === Infinity || remaining === r.capacity ? 0
       : .31 + .48 * (1 - Math.max(1, remaining) / r.capacity);
-    for (let j = r.crack; j < r.crackEnd; j++) stage.setXY(j, stress, collapseAt ?? -1);
+    // Never submit a perimeter before the countdown, or any marks on water.
+    if (!stress && collapseAt === null) continue;
+    for (let j = collapseAt === null ? r.crack : r.split; j < r.crackEnd; j++) {
+      damaged.array[marked++] = j;
+      stage.setXY(j, stress, collapseAt ?? -1);
+    }
   }
   for (const { r, other, from, to } of view.rims) if (!r.open && (!other || other.open)) show(from, to);
   view.terrain.setDrawRange(0, count);
-  index.needsUpdate = stage.needsUpdate = true;
+  view.fractureGeo.setDrawRange(0, marked);
+  index.needsUpdate = true;
+  if (marked) damaged.needsUpdate = stage.needsUpdate = true;
 }
 
 function iceDraw(view) {
@@ -3245,7 +3484,8 @@ function iceDraw(view) {
   const elapsed = reset ? 0 : time - view.lastTime;
   view.elapsed = elapsed;
   if (!changed && !elapsed) return;
-  view.lastTime = view.time.value = view.fracture.material.uniforms.t.value = time;
+  view.lastTime = view.fracture.material.uniforms.t.value = time;
+  view.time.value = view.reduced.matches ? 0 : time;
   if (reset) { view.rigDepth = 0; view.actorDepth = new WeakMap(); }
   const wet = view.rigWet = iceInWater(p);
   view.rigDepth = THREE.MathUtils.damp(view.rigDepth, wet ? .49 : 0, 16, elapsed);
