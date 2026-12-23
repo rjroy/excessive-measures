@@ -7737,7 +7737,8 @@ function rangeScrapyardDraw(view, yard) {
 // The Foundry. All machinery reads the live layout; the renderer never advances a cycle.
 const FOUNDRY_PHASE = { idle: 0, warn: 1, active: 2, cooldown: 3, overdrive: 2, shutdown: 3 };
 const FOUNDRY_DRAW = { machinery: -4, deck: -3, guide: -2, warning: -1 };
-const FOUNDRY_MARK = { belt: 0, wire: 1, channel: 2, strike: 3, rim: 4, pad: 5, gauge: 6, load: 7 };
+const FOUNDRY_MARK = { belt: 0, wire: 1, channel: 2, strike: 3, rim: 4, pad: 5, gauge: 6, load: 7, spill: 8 };
+const FOUNDRY_PITCH = 1.16;
 const foundryVert = `
   attribute vec4 shape, signal;
   varying vec2 at;
@@ -7751,7 +7752,7 @@ const foundryVert = `
     #include <fog_vertex>
   }`;
 const foundryFrag = `
-  uniform float time;
+  uniform float pourDuration;
   uniform vec3 grid, ink, steel, slate, bone, teal, brass, copper, hot;
   varying vec2 at;
   varying vec4 form, live;
@@ -7762,6 +7763,33 @@ const foundryFrag = `
     return length(p-a-v*clamp(dot(p-a,v)/dot(v,v),0.,1.));
   }
   float arrow(vec2 p,float dir){ return segment(p,vec2(-.34*dir,sign(p.y)*.41),vec2(.30*dir,0.)); }
+  float fleck(vec2 p){
+    vec3 v=fract(p.xyx*vec3(.1031,.1030,.0973));
+    v+=dot(v,v.yzx+33.33);
+    return fract((v.x+v.y)*v.z);
+  }
+  float mottling(vec2 p){
+    vec2 i=floor(p), f=fract(p);
+    f=f*f*(3.-2.*f);
+    return mix(mix(fleck(i),fleck(i+vec2(1.,0.)),f.x),
+               mix(fleck(i+vec2(0.,1.)),fleck(i+1.),f.x),f.y);
+  }
+  // Slower skin at the walls. Fold the reflections into the current, not
+  // the danger edge, the route lights, or anything standing on the channel.
+  vec3 molten(vec2 p,float side,float time){
+    float wall=side*side;
+    vec2 flow=vec2(p.x-time*(3.8-1.35*wall),p.y);
+    float swell=mottling(flow*vec2(.59,1.28));
+    flow.y+=.47*(swell-.5)+.055*sin(p.x*4.8-time*6.+p.y*3.);
+    flow.x+=swell*.76;
+    float scale=mottling(flow*vec2(1.2,3.5));
+    float curl=mottling(flow*vec2(2.4,7.)+scale);
+    float heat=.55*swell+.30*scale+.15*curl-.34*wall;
+    float seam=1.-smoothstep(.01,.08,abs(scale+.11*curl-.58));
+    vec3 c=mix(copper*.58,vec3(1.,.17,.009),smoothstep(-.03,.34,heat));
+    c=mix(c,vec3(1.,.61,.07),smoothstep(.30,.61,heat));
+    return mix(c,hot,smoothstep(.53,.76,heat+.24*seam));
+  }
   float clockEdge(vec2 q,vec2 h){
     vec2 edge=h-abs(q);
     float w=2.*h.x, d=2.*h.y;
@@ -7775,18 +7803,31 @@ const foundryFrag = `
     vec3 col=slate;
     float a=1.;
     if(kind<.5){
-      float seam=step(.79,fract((q.x-live.z)/.86));
-      col=mix(slate,steel,.14+.37*seam+.18*step(.89,abs(norm.y)));
+      // Pinned slats run past fixed arrows. Keep the sprocket pitch in world units.
+      float run=(q.x-live.z)/${FOUNDRY_PITCH}, slat=fract(run)-.5, side=h.y-abs(q.y);
+      float grain=fleck(vec2(mod(floor(run),8.),floor(q.y*8.)));
+      float arch=1.-smoothstep(.24,.46,abs(slat));
+      col=mix(ink,steel,.08+.20*arch+.09*grain+.10*stroke(slat+.29,.034,aa));
+      col*=.38+.62*(1.-smoothstep(.4,.48,abs(slat)));
+      col*=.6+.4*smoothstep(.04,.51,side);
+      if(side<.38){
+        float pin=length(vec2(slat*${FOUNDRY_PITCH},side-.18));
+        float link=stroke(slat,.34,aa)*stroke(side-.18,.105,aa);
+        col=mix(ink,steel,link*(.30+.19*sign(.18-side)));
+        col=mix(col,ink,stroke(pin,.11,aa));
+        col=mix(col,steel,stroke(pin,.061,aa*.55)*.78);
+      }
       vec2 mark=vec2(fract(q.x/3.6+.5)-.5,norm.y*.99);
-      float now=stroke(arrow(mark,live.x),.063,.037);
-      col=mix(col,grid.x>2.5 ? steel : bone,now*.86);
+      float glyph=arrow(mark,live.x);
+      col=mix(col,ink,stroke(glyph,.09,.034)*.78);
+      col=mix(col,grid.x>2.5 ? steel : bone,stroke(glyph,.059,.028)*.78);
       if(abs(live.y)>.5){
         mark.y=(abs(norm.y)-.70)*2.52;
         col=mix(col,brass,stroke(arrow(mark,live.y),.073,.037));
       }
     }else if(kind<1.5){
       bool bus=type>=0., directed=type<-1.5;
-      float wire=1.-smoothstep(.58,.86,abs(norm.y));
+      float wire=1.-smoothstep(.60,.94,abs(norm.y));
       float pulse=stroke(fract((q.x+h.x+type)*.12-grid.y*3.+.5)-.5,.105,.052);
       vec3 tint=mix(steel,teal,live.x);
       if(bus){
@@ -7795,27 +7836,52 @@ const foundryFrag = `
         if(grid.x>1.5) tint=mix(copper,hot,.49+.51*pulse);
         if(grid.x>2.5) tint=mix(steel,ink,.79);
       }else tint=mix(tint,brass,live.y);
-      col=mix(ink,tint,wire*(1.-.25*step(.90,fract((q.x+max(0.,type))*.79))));
+      float collar=fract((q.x+max(0.,type))*.56);
+      float power=max(live.y,live.x);
+      if(bus) power=grid.x>.5 && grid.x<2.5 ? 1. : .16;
+      float shine=.31+.37*stroke(norm.y-.19,.13,.34)+.19*norm.y;
+      col=mix(ink*.62,tint,wire*mix(shine,.96,power));
+      if(collar>.86){
+        float clampLight=step(.89,collar)*step(collar,.98)*(.56+.32*norm.y);
+        col=mix(col,mix(ink,steel,clampLight),.87-.55*power);
+      }
       if(directed){
         float chevron=fract((q.x+h.x)*.48+.5)-.5+abs(norm.y)*.14;
         float lit=stroke(chevron,.032,.032)*wire*max(.25+.54*live.x,live.y);
         col=mix(col,mix(teal,brass,live.y),lit);
       }
     }else if(kind<2.5){
-      float bank=smoothstep(.73,.95,abs(norm.y)), teeth=step(.81,fract(q.x*.86));
-      col=mix(ink,steel,bank*.79+teeth*.12);
-      col=mix(col,teal,step(.5,live.z)*teeth*max(bank,step(.97,abs(norm.x))));
-      if(live.x>1.5 && live.x<2.5){
-        float travel=q.x*type-time*4.1;
-        float current=.50+.23*sin(travel*1.2+sin(q.y*2.4+travel*.72))+.19*cos(travel*2.25-q.y*3.4);
-        col=mix(copper,hot,smoothstep(.30,.87,current)*.86);
-        col=mix(col,ink,pow(abs(norm.y),10.)*.57);
-      }else if(live.x>2.5) col=mix(col,copper,(1.-live.y)*.21*(1.-bank));
+      bool pouring=live.x>1.5 && live.x<2.5;
+      float bank=h.y-abs(q.y), block=q.x*.91+step(0.,q.y)*.5;
+      float chip=fleck(floor(vec2(block,sign(q.y))));
+      float crust=mottling(q*vec2(1.4,3.6));
+      float course=smoothstep(.025,.088,abs(fract(block)-.5));
+      float lining=.49+.10*crust;
+      if(pouring){
+        float time=live.y*pourDuration; // Wall shear starts afresh with each active pour.
+        // Local shimmer only in the firebrick and its reflection.
+        lining+=.048*sin(q.x*6.+time*7.+crust*4.);
+        col=molten(vec2(q.x*type,q.y),abs(norm.y),time);
+      }else{
+        float scale=crust*.75+.25*fleck(floor(q*8.));
+        col=mix(ink*.36,slate,.58*scale);
+        col=mix(col,vec3(.16,.05,.019),smoothstep(.65,.91,scale)*.67);
+        col*=.46+.54*smoothstep(.53,.96,bank);
+        if(live.x>2.5) col=mix(col,copper,(1.-live.y)*scale*.24);
+      }
+      vec3 brick=mix(vec3(.088,.046,.032),vec3(.37,.216,.12),chip*.58+.41*crust);
+      brick*=course*(.64+.59*stroke(bank-lining+.09,.054,aa));
+      if(pouring) brick=mix(brick,vec3(1.,.25,.016),smoothstep(.06,lining,bank)*.88);
+      col=mix(col,brick,1.-smoothstep(lining-aa,lining+aa,bank));
+      float tab=stroke(fract(block)-.5,.103,aa)*stroke(bank-.18,.13,aa);
+      col=mix(col,ink,tab);
+      col=mix(col,live.z>.5 ? teal : steel,tab*stroke(bank-.18,.057,aa*.55));
+      if(live.x>.5 && live.x<1.5) col=mix(col,brass,.055+.13*step(.79,fract((q.x+q.y)*.57)));
     }else if(kind<4.5){
       if(live.x<.5 || live.x>2.5) discard;
       bool warn=live.x<1.5;
       if(kind<3.5){
-        a=warn ? .07+.13*step(.79,fract((q.x+q.y)*.57)) : .22+.41*(1.-live.y);
+        a=warn ? .13+.22*step(.75,fract((q.x+q.y)*.57)) : .25+.44*(1.-live.y);
         col=warn ? brass : hot;
       }else{
         // The outlined center is exactly the combat edge, not the decorative bed or platen.
@@ -7836,6 +7902,13 @@ const foundryFrag = `
       if(kind<5.5){
         if(radial>r) discard;
         vec2 p=q/r;
+        float bevel=radial/r;
+        col=mix(slate,steel,.10+.11*p.y);
+        col=mix(col,ink,smoothstep(.61,.77,bevel)*.84);
+        col=mix(col,steel,stroke(bevel-.83,.051,aa/r)*(.53+.39*p.y));
+        float bolt=length(abs(p)-vec2(.59));
+        col=mix(col,ink,stroke(bolt,.074,aa/r));
+        col=mix(col,steel,stroke(bolt,.032,aa/r*.58));
         float glyph;
         if(type<.5){
           glyph=min(arrow((p-vec2(-.29,-.24))*1.25,-1.),arrow((p-vec2(.29,.24))*1.25,1.));
@@ -7846,7 +7919,7 @@ const foundryFrag = `
           float fork=live.w<.5 ? -1. : 1.;
           glyph=min(segment(p,vec2(0.,.44),vec2(0.,-.03)),segment(p,vec2(0.,-.03),vec2(fork*.47,-.44)));
           float side=segment(p,vec2(0.,-.03),vec2(-fork*.47,-.44));
-          col=mix(slate,steel,stroke(side,.051,aa/r)*.72);
+          col=mix(col,steel,stroke(side,.051,aa/r)*.82);
         }else{
           float drop=abs(length(vec2(p.x*1.23,p.y-.13))-.36);
           float tip=segment(vec2(abs(p.x),p.y),vec2(.27,-.10),vec2(0.,-.55));
@@ -7867,12 +7940,19 @@ const foundryFrag = `
         col=mix(ink,tint,max(rim*(.41+.55*live.x),ticks*mix(blocked ? .72 : .25,1.,step(angle,held))));
         a=max(keyline,ticks);
       }
-    }else{
+    }else if(kind<7.5){
       float cell=floor((norm.x*.5+.5)*3.), gap=step(.83,fract((norm.x*.5+.5)*3.));
       float on=step(cell+.5,grid.z);
       if(grid.x>2.5) on=step((cell+.5)/3.,grid.y);
       vec3 lit=grid.x>2.5 ? teal : grid.x>1.5 ? hot : brass;
       col=mix(mix(slate,lit,on),ink,gap);
+    }else{
+      // Reflected furnace light on the deck. Fade out before the hard, inked limit.
+      if(live.x<1.5 || live.x>2.5) discard;
+      float distanceOut=length(max(abs(q)-h+2.4,vec2(0.)));
+      float light=1.-smoothstep(.12,2.4,distanceOut);
+      col=vec3(1.,.23,.035);
+      a=.37*light*light*smoothstep(.14,.44,distanceOut);
     }
     if(a<.025) discard;
     gl_FragColor=vec4(col,a);
@@ -7881,15 +7961,14 @@ const foundryFrag = `
   }`;
 
 function foundryMaterials() {
-  const colors = { floor: _light ? '#a5aaa5' : '#464f53', apron: _light ? '#959e9a' : '#373f43',
-    seam: _light ? '#929a96' : '#3b464b', edge: _light ? '#536163' : '#889398',
+  const colors = { floor: _light ? '#afb1a9' : '#556169', apron: _light ? '#868e8e' : '#36434b',
+    edge: _light ? '#475359' : '#99a5a3',
     ink: '#202c32', steel: '#7d8e95', slate: '#42525a', bone: '#f1e4c5', teal: '#8ed3c2',
     brass: '#ffcc64', copper: '#cc4a20', hot: '#fff0c0' };
   const c = Object.fromEntries(Object.entries(colors).map(([k, v]) => [k, new THREE.Color(v)]));
-  return { c, floor: rangeSolid(c.floor, .05, .95), apron: rangeSolid(c.apron, .07, .94),
-    seam: rangeInk(c.seam), edge: rangeInk(c.edge), iron: rangeSolid(c.ink, .21, .74),
+  return { c, edge: rangeInk(c.edge), iron: rangeSolid(c.ink, .21, .74),
     steel: rangeSolid(c.steel, .24, .56), rail: rangeSolid('#49626a', .20, .62),
-    enamel: rangeSolid('#b38b46', .16, .52), plaster: rangeInk(c.bone), on: rangeInk(c.teal),
+    enamel: rangeSolid('#d29640', .16, .52), chrome: rangeSolid('#c1ccca', .28, .42), on: rangeInk(c.teal),
     hot: rangeInk(c.hot), tell: rangeInk(c.brass) };
 }
 
@@ -7931,24 +8010,142 @@ function foundryStatus({ attr, index }, a, b = 0, c = 0, d = 0) {
   attr.needsUpdate = true;
 }
 
-function foundryFloor(root, m, { halfX, halfZ }) {
+// One shadow receiver. Bake scale, embedded work lights and contact shadows
+// against this layout once, leaving the live lamps and hazard marks separate.
+function foundryFloor(art, deck) {
+  const { root, m, site: { halfX, halfZ }, obstacles } = art;
+  const width = 2 * (halfX + 12), depth = 2 * (halfZ + 12);
+  const canvas = document.createElement('canvas');
+  canvas.width = 2304;
+  canvas.height = 1664;
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.scale(canvas.width / width, canvas.height / depth);
+  let seed = 1703;
+  const roll = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+  const pit = '#111b22', bare = '#c5d8d9', rust = '#ac6439', ash = '#403433';
+  const fill = (color, alpha, x, z, w, d) => {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.fillRect(x, z, w, d);
+  };
+  const pool = (color, alpha, x, z, w, d) => {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.scale(w, d);
+    const g = ctx.createRadialGradient(0, 0, .08, 0, 0, 1);
+    g.addColorStop(0, color);
+    g.addColorStop(1, color + '00');
+    fill(g, alpha, -1, -1, 2, 2);
+    ctx.restore();
+  };
+  fill(m.c.apron.getStyle(), 1, -width / 2, -depth / 2, width, depth);
+  fill(m.c.floor.getStyle(), 1, -halfX, -halfZ, 2 * halfX, 2 * halfZ);
+  // Staggered plates, rolled lips, paired lifting slots and recessed corner pins.
+  for (let j = -11; j <= 10; j++) for (let i = -10; i < 10; i++) {
+    const x = i * 8 + (j & 1) * 4, z = j * 5 - 2.5;
+    fill(roll() < .4 ? bare : ash, .035 + .11 * roll(), x, z, 8, 5);
+    fill(pit, .66, x, z, 8, .105);
+    fill(pit, .57, x, z, .11, 5);
+    fill(bare, .26, x + .13, z + .12, 7.8, .066);
+    fill(bare, .16, x + .13, z + .13, .076, 4.8);
+    for (const dx of [.39, 7.65]) for (const dz of [.39, 4.65]) {
+      fill(bare, .24, x + dx - .1, z + dz - .03, .22, .18);
+      fill(pit, .61, x + dx - .12, z + dz - .12, .22, .19);
+    }
+    if (roll() < .36) for (const dx of [1.25, 6.1]) {
+      fill(bare, .26, x + dx, z + .48, .72, .22);
+      fill(pit, .63, x + dx, z + .43, .72, .17);
+    }
+    // Uneven oxidation, wipe marks and clusters of welding spatter.
+    const sx = x + roll() * 8, sz = z + roll() * 5;
+    pool(roll() < .5 ? rust : pit, .27, sx, sz, 1 + roll() * 3, .58 + roll() * 1.7);
+    for (let k = 0; k < 16; k++) {
+      const chip = k % 3 ? pit : bare;
+      fill(chip, .05 + .21 * roll(), sx + (roll() - .5) * 3, sz + (roll() - .5) * 1.75,
+        .08 + roll() ** 5 * 1.72, .06 + roll() * .08);
+    }
+  }
+  // Soft, raked skylight broken by the roof trusses.
+  ctx.save();
+  ctx.rotate(.36);
+  for (let x = -88; x < 96; x += 24) {
+    const band = ctx.createLinearGradient(x, 0, x + 24, 0);
+    for (const [t, color] of [[0, '#10192800'], [.21, '#10192842'], [.31, '#10192838'],
+      [.38, '#b0dcfb21'], [.49, '#b0dcfb24'], [.51, '#b0dcfb09'], [.54, '#b0dcfb1e'], [.78, '#b0dcfb00']])
+      band.addColorStop(t, color);
+    fill(band, 1, x, -90, 24, 180);
+  }
+  ctx.restore();
+  // Expansion joints expose the furnace below only through slotted covers.
+  for (let z = -47.5; z < halfZ; z += 15) {
+    fill(pit, .46, -halfX, z - .24, 2 * halfX, .54);
+    fill(bare, .34, -halfX, z + .29, 2 * halfX, .09);
+    fill(rust, .62, -halfX, z - .09, 2 * halfX, .14);
+    for (let x = -halfX + 1; x < halfX; x += 2) fill(pit, .76, x, z - .29, .23, .63);
+    for (let x = -halfX + 6; x < halfX - 3; x += 18) {
+      if (!foundrySignFree(art, { x, z, w: 3.8, d: 1.16 })) continue;
+      pool('#f37730', .44, x, z, 5.1, 3.58);
+      fill(bare, .54, x - 1.94, z - .59, 3.94, 1.27);
+      fill(pit, .86, x - 2, z - .64, 3.94, 1.23);
+      fill(ash, 1, x - 1.77, z - .46, 3.54, .92);
+      for (let k = -5; k <= 5; k++) {
+        const dx = x + .31 * k;
+        fill('#ff8845', .95 - Math.abs(k) * .085, dx - .082, z - .39, .164, .78);
+        fill('#ffdb90', .79 - Math.abs(k) * .13, dx - .078, z - .21, .156, .38);
+      }
+      pool('#ff842d', .28, x, z, 3.42, 1.66);
+    }
+  }
+  for (const s of deck) {
+    if (s.kind !== FOUNDRY_MARK.wire) continue;
+    ctx.save();
+    ctx.translate(s.x, s.z);
+    ctx.rotate(s.angle);
+    fill(pit, .43, -s.w / 2, -s.d / 2 - .12, s.w, s.d + .19);
+    fill(bare, .22, -s.w / 2, s.d / 2, s.w, .084);
+    ctx.restore();
+  }
+  for (const { x, z, w, d, r } of obstacles) {
+    if (r) {
+      pool(pit, .75, x, z, r + 1.12, r + 1.12);
+      continue;
+    }
+    for (const gap of [.77, .42, .22, .10])
+      fill(pit, .20, x - w / 2 - gap, z - d / 2 - gap, w + 2 * gap, d + 2 * gap);
+    for (let k = 0; k < 12; k++) {
+      const dx = (roll() - .5) * w, dz = (roll() - .5) * d, sign = k & 1 ? -1 : 1;
+      pool(k % 4 ? pit : rust, .35, x + (k % 3 ? dx : sign * w / 2),
+        z + (k % 3 ? sign * d / 2 : dz), 1 + roll() * 2, 1 + roll() * 1.6);
+    }
+  }
+  // Continue the flush utility apron beyond the limit, not a collidable wall.
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2);
+    const span = i % 2 ? halfX : halfZ, edge = i % 2 ? halfZ : halfX;
+    fill(pit, .64, -span, edge + .54, span * 2, 1.74);
+    for (let x = -span; x < span; x += .64) fill(bare, .19, x, edge + .55, .27, 1.72);
+    const fade = ctx.createLinearGradient(0, edge + 4, 0, edge + 11);
+    fade.addColorStop(0, `#${m.c.apron.getHexString()}00`);
+    fade.addColorStop(1, m.c.apron.getStyle());
+    fill(fade, 1, -width / 2, edge + 4, width, 9);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  const spanX = 2 * (halfX + 90), spanZ = 2 * (halfZ + 90);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.generateMipmaps = false;
+  map.minFilter = THREE.LinearFilter;
+  map.center.set(.5, .5);
+  map.repeat.set(spanX / width, spanZ / depth);
+  rangeFlat(root, new THREE.MeshLambertMaterial({ map }), 0, -.013, 0, spanX, spanZ).receiveShadow = true;
   const markings = new THREE.Group();
-  rangeFlat(root, m.apron, 0, -.026, 0, 2 * (halfX + 90), 2 * (halfZ + 90)).receiveShadow = true;
-  rangeFlat(root, m.floor, 0, -.013, 0, 2 * halfX, 2 * halfZ).receiveShadow = true;
-  const cols = Math.ceil(2 * halfX / 13), rows = Math.ceil(2 * halfZ / 12);
-  for (let i = 1; i < cols; i++) {
-    const x = (2 * i / cols - 1) * halfX;
-    rangeFlat(markings, m.seam, x, -.006, 0, .075, 2 * halfZ);
-    for (const sign of [-1, 1]) rangeFlat(markings, m.edge, x, .003, sign * (halfZ - .88), .15, 1.12);
-  }
-  for (let i = 1; i < rows; i++) {
-    const z = (2 * i / rows - 1) * halfZ;
-    rangeFlat(markings, m.seam, 0, -.005, z, 2 * halfX, .075);
-    for (const sign of [-1, 1]) rangeFlat(markings, m.edge, sign * (halfX - .88), .003, z, 1.12, .15);
-  }
   for (const sign of [-1, 1]) {
     rangeFlat(markings, m.edge, sign * (halfX - .33), .004, 0, .16, 2 * halfZ - .66);
     rangeFlat(markings, m.edge, 0, .004, sign * (halfZ - .33), 2 * halfX - .66, .16);
+    for (let x = -halfX + 4; x < halfX; x += 8)
+      rangeFlat(markings, m.edge, x, .003, sign * (halfZ - .88), .15, 1.12);
+    for (let z = -halfZ + 5; z < halfZ; z += 10)
+      rangeFlat(markings, m.edge, sign * (halfX - .88), .003, z, 1.12, .15);
   }
   root.add(rangeBake(markings));
 }
@@ -7990,6 +8187,11 @@ function foundryLettering(root, labels, state = false) {
   if (labels.some(label => label.padMount)) pos.setUsage(THREE.DynamicDrawUsage);
   const uv = new THREE.Float32BufferAttribute(new Float32Array(labels.length * 12), 2);
   if (state) uv.setUsage(THREE.DynamicDrawUsage);
+  // Keep IDs and live instructions at full contrast. Only the idle operating
+  // notes ease back across the aisle, using the existing tag batch.
+  const tone = state && new THREE.Float32BufferAttribute(new Float32Array(labels.length * 18), 3)
+    .setUsage(THREE.DynamicDrawUsage);
+  const notes = new Set(words.filter(word => /^(?:STEP$|HOLD\b|NEXT\b|\+)/.test(word)));
   const tiles = new Map(words.map((word, i) => [word, i]));
   for (const [index, label] of labels.entries()) {
     const { text, x, y, z, h } = label;
@@ -8001,6 +8203,16 @@ function foundryLettering(root, labels, state = false) {
     place(x, z);
     if (label.padMount) label.place = place;
     const write = word => {
+      if (state) {
+        const pad = label.owner;
+        const distance = (pad.x - sim.p.x) ** 2 + (pad.z - sim.p.z) ** 2;
+        const light = pad.pressed || !notes.has(word) ? 1 : 1 - .46 * rangeClamp((distance - 25) / 100);
+        if (label.light !== light) {
+          label.light = light;
+          tone.array.fill(light, index * 18, (index + 1) * 18);
+          tone.needsUpdate = true;
+        }
+      }
       if (word === label.shown) return;
       label.shown = word;
       const i = tiles.get(word);
@@ -8014,8 +8226,9 @@ function foundryLettering(root, labels, state = false) {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', pos);
   geo.setAttribute('uv', uv);
+  if (state) geo.setAttribute('color', tone);
   // Pad action tags are attached at the rim and remain readable through a crowd.
-  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: atlas, transparent: true,
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: atlas, vertexColors: state, transparent: true,
     depthTest: !state, depthWrite: false }));
   // Let the camera clip these two small batches, including plaques that flip at the HUD edge.
   mesh.frustumCulled = false;
@@ -8184,29 +8397,47 @@ function foundryPressArt({ root, shell, m, mark, label }, p, id) {
   const { x, z, w, d } = p, rear = z - d / 2 + .41;
   rangePart(shell, m.iron, [w, .088, d], [x, .040, z], 'bevel');
   rangePart(shell, m.rail, [.91 * w, .056, .86 * d], [x, .088, z], 'bevel');
-  rangePart(shell, m.iron, [.88 * w, .40, .79], [x, 2.15, rear], 'bevel');
+  // Slotted bolster underneath the die shoes.
+  for (let i = -3; i <= 3; i++)
+    rangePart(shell, m.iron, [.73 * w, .014, .084], [x, .121, z - .046 * d + .106 * i * d]);
+  rangePart(shell, m.iron, [.94 * w, .51, .86], [x, 2.15, rear], 'bevel');
+  rangePart(shell, m.enamel, [.91 * w, .13, .70], [x, 2.39, rear], 'bevel');
   // Each bay repeats the shared load on top of the exposed crossbeam, never under a feed.
-  rangePart(shell, m.iron, [2.59, .15, .60], [x, 2.43, rear], 'bevel');
-  mark('load', x, 2.52, rear, 2.38, .47);
+  rangePart(shell, m.iron, [2.59, .15, .60], [x, 2.54, rear], 'bevel');
+  mark('load', x, 2.63, rear, 2.38, .47);
   label(`PRESS ${id}`, x, .125, z + d / 2 - .49, .90);
   const head = new THREE.Group(), dies = [], ramZ = z - d * .075;
   const reach = ramZ - rear;
   for (const side of [-1, 1]) {
     const ex = x + side * w * .333;
-    rangePart(shell, m.iron, [.78, .27, .82], [ex, .14, rear], 'bevel');
-    rangePart(shell, m.rail, [.61, 2.13, .66], [ex, 1.10, rear], 'bevel');
-    rangePart(shell, m.rail, [.47, .28, reach + .39], [ex, 2.21, rear + reach / 2], 'bevel');
-    rangePart(shell, m.enamel, [.70, .26, .65], [ex, 2.28, ramZ], 'piston');
-    rangePart(head, m.iron, [.257 * w, .32, .61 * d], [ex - x, 0, 0], 'bevel');
-    rangePart(head, m.enamel, [.237 * w, .13, .56 * d], [ex - x, .18, 0], 'bevel');
-    rangePart(head, m.steel, [.175 * w, .10, .33 * d], [ex - x, .27, 0], 'bevel');
+    rangePart(shell, m.steel, [.12, .016, .64 * d], [x + side * w * .152, .13, z - d * .07]);
+    rangePart(shell, m.iron, [.99, .31, .85], [ex, .16, rear], 'bevel');
+    rangePart(shell, m.rail, [.78, 2.13, .70], [ex, 1.10, rear], 'bevel');
+    rangePart(shell, m.iron, [.84, .39, reach + .47], [ex, 2.25, rear + reach / 2], 'bevel');
+    rangePart(shell, m.enamel, [.66, .18, reach + .29], [ex, 2.46, rear + reach / 2], 'bevel');
+    rangePart(shell, m.steel, [.35, .09, .35], [ex, 2.57, rear], 'piston');
+    // High-pressure return, ferrule and concentric cylinder cap.
+    const hoseX = ex + side * .52;
+    rangeRod(shell, m.iron, [ex, 2.42, rear], [hoseX, 2.52, rear + .32], .16);
+    rangeRod(shell, m.iron, [hoseX, 2.52, rear + .32], [hoseX, 2.58, ramZ - .23], .16);
+    rangeRod(shell, m.chrome, [hoseX, 2.58, ramZ - .23], [ex, 2.58, ramZ], .21);
+    rangePart(shell, m.iron, [1.10, .42, 1.10], [ex, 2.39, ramZ], 'piston');
+    rangePart(shell, m.enamel, [.96, .20, .96], [ex, 2.62, ramZ], 'piston');
+    rangePart(shell, m.chrome, [.64, .11, .64], [ex, 2.76, ramZ], 'piston');
+    rangePart(shell, m.iron, [.38, .08, .38], [ex, 2.84, ramZ], 'piston');
+    rangePart(head, m.iron, [.267 * w, .32, .61 * d], [ex - x, 0, 0], 'bevel');
+    rangePart(head, m.enamel, [.244 * w, .13, .56 * d], [ex - x, .18, 0], 'bevel');
+    rangePart(head, m.steel, [.169 * w, .10, .31 * d], [ex - x, .27, 0], 'bevel');
+    rangePart(head, m.iron, [.21 * w, .06, .35], [ex - x, .26, d * .208]);
+    for (const offset of [-.061, .061])
+      rangePart(head, m.iron, [.047 * w, .033, .35], [ex - x + offset * w, .33, d * .117], 'box', [0, -.53, 0]);
     dies.push({ x: ex, offset: ex - x });
   }
   // The open throat between the synchronized dies leaves actors visible throughout the stroke.
   root.add(rangeBake(head));
   for (const die of dies) {
-    die.lamp = rangePart(head, m.on, [.175 * w, .048, .21], [die.offset, .266, d * .203]);
-    die.ram = rangePart(root, m.steel, [.47, 1, .47], [die.x, 0, ramZ], 'piston');
+    die.lamp = rangePart(head, m.on, [.164 * w, .044, .18], [die.offset, .30, d * .208]);
+    die.ram = rangePart(root, m.chrome, [.56, 1, .56], [die.x, 0, ramZ], 'piston');
   }
   return { press: p, head, dies, fill: mark('strike', x, .140, z, w, d), rim: mark('rim', x, .142, z, w + .70, d + .70) };
 }
@@ -8214,19 +8445,34 @@ function foundryPressArt({ root, shell, m, mark, label }, p, id) {
 function foundryBeltArt({ shell, m, mark, label }, b, id, press) {
   const { x, z, w, d } = b, east = b.axis === 'x', angle = east ? 0 : Math.PI / 2;
   const length = east ? w : d, width = east ? d : w;
+  const at = (u, y, v) => east ? [x + u, y, z + v] : [x - v, y, z + u];
+  const size = (a, h, b) => east ? [a, h, b] : [b, h, a];
   rangePart(shell, m.iron, [w, .072, d], [x, .039, z]);
   for (const side of [-1, 1]) {
-    rangePart(shell, m.rail, east ? [w, .17, .23] : [.23, .17, d],
-      [x + (east ? 0 : side * (w / 2 - .116)), .084, z + (east ? side * (d / 2 - .116) : 0)]);
-    rangePart(shell, m.enamel, east ? [.70, .104, d] : [w, .104, .70],
-      [x + (east ? side * (w / 2 - .35) : 0), .056, z + (east ? 0 : side * (d / 2 - .35))]);
+    const edge = side * (width / 2 - .116), u = side * (length / 2 - .30);
+    rangePart(shell, m.rail, size(length, .13, .23), at(0, .064, edge));
+    rangePart(shell, m.steel, size(length - .7, .035, .09), at(0, .14, edge));
+    for (let i = 1; i < length / 2.8; i++) {
+      const along = length * (i / Math.ceil(length / 2.8) - .5);
+      rangePart(shell, m.iron, size(.42, .052, .33), at(along, .148, edge));
+      rangePart(shell, m.steel, [.17, .031, .17], at(along, .161, edge), 'piston');
+    }
+    // Return drum and capped bearings sit below the surface raceways.
+    rangePart(shell, m.steel, [.56, width - .45, .56], at(u, -.114, 0), 'piston',
+      east ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2]);
+    for (const sign of [-1, 1]) {
+      const v = sign * (width / 2 - .30);
+      rangePart(shell, m.enamel, size(.75, .16, .60), at(u - side * .08, .079, v), 'bevel');
+      rangePart(shell, m.iron, [.30, .03, .30], at(u, .162, v), 'piston');
+      rangePart(shell, m.chrome, [.16, .026, .16], at(u, .166, v), 'piston');
+    }
   }
   // The short line ID is riveted to its infeed hardware, not printed beneath nearby controls.
   const side = press[b.axis] > b[b.axis] ? -1 : 1;
   const travel = side * (length / 2 - 1.06), tx = x + (east ? travel : 0), tz = z + (east ? 0 : travel);
   rangePart(shell, m.iron, [2.51, .19, 1.02], [tx, .096, tz], 'bevel');
   label(id, tx, .205, tz, .99);
-  return mark('belt', x, .113, z, length - .78, width - .47, 0, angle);
+  return mark('belt', x, .113, z, length - 1.04, width - .47, 0, angle);
 }
 
 function foundryLineArt(art, line, id, pressId) {
@@ -8256,12 +8502,22 @@ function foundryLineArt(art, line, id, pressId) {
     const { x, z, w, d } = box, east = w >= d, axis = east ? 'x' : 'z', length = east ? w : d, width = east ? d : w;
     const dir = line.gate[axis] <= box[axis] ? 1 : -1, inlet = box[axis] - dir * (length / 2 - .34);
     rangePart(shell, m.iron, [w + .19, .073, d + .19], [x, .036, z], 'bevel');
+    for (const side of [-1, 1]) {
+      const v = side * (width / 2 - .26);
+      rangePart(shell, m.rail, east ? [1.09, .30, .53] : [.53, .30, 1.09],
+        east ? [inlet, .15, z + v] : [x + v, .15, inlet], 'bevel');
+      for (const sign of [-1, 1]) {
+        const u = inlet + sign * .34;
+        rangePart(shell, m.chrome, [.19, .06, .19], east ? [u, .31, z + v] : [x + v, .31, u], 'piston');
+      }
+    }
+    const spill = mark('spill', x, .012, z, w + 4.8, d + 4.8);
     const fill = mark('channel', x, .089, z, length, width, dir, east ? 0 : Math.PI / 2);
     const rim = mark('rim', x, .092, z, w + .70, d + .70);
-    const shutter = rangePart(root, m.enamel, east ? [.44, .26, width * .89] : [width * .89, .26, .44],
+    const shutter = rangePart(root, m.enamel, east ? [.44, .26, width - .85] : [width - .85, .26, .44],
       [east ? inlet : x, .167, east ? z : inlet], 'bevel');
     art.outletSigns.push({ box, text: `${id}-${index + 1}`, dir });
-    return { fill, rim, shutter, axis, inlet, dir };
+    return { fill, rim, spill, shutter, axis, inlet, dir };
   });
   return { belt, pads, troughs, next, armed, live, pressName, outletNames, plateTarget, valveTargets };
 }
@@ -8294,7 +8550,6 @@ function foundryBind(view, layout, site) {
   const obstacles = [...layout.presses, ...layout.lines.flatMap(l => [l.belt, l.trip, l.plate, l.gate, l.valve, ...l.channels])];
   const reserved = obstacles.map(o => ({ owner: o, x: o.x, z: o.z, w: o.w ?? 2 * (o.r + .48), d: o.d ?? 2 * (o.r + .48) }));
   const art = { root: patch, shell, m, mark, label, labels, tags, site, obstacles, reserved, outletSigns: [], plaques: [] };
-  foundryFloor(patch, m, site);
   const ids = new Map(layout.presses.map((press, i) => [press, { name: String(i + 1).padStart(2, '0'), feed: 0 }]));
   view.presses = layout.presses.map(p => foundryPressArt(art, p, ids.get(p).name));
   view.lines = layout.lines.map(line => {
@@ -8325,6 +8580,7 @@ function foundryBind(view, layout, site) {
   });
   foundryPowerArt(art, layout, site);
   for (const { box, text, dir } of art.outletSigns) foundryOutletSign(art, box, text, dir);
+  foundryFloor(art, deck);
   patch.add(rangeBake(shell, { receive: true }));
   foundryLettering(patch, labels);
   foundryLettering(patch, tags, true);
@@ -8338,7 +8594,8 @@ function foundryBind(view, layout, site) {
 function rangeFoundryArena() {
   const m = foundryMaterials();
   return { root: new THREE.Group(), m, sharedGeometry: new Set(Object.values(rangeArt.geo)),
-    sharedMaterial: new Set(Object.values(m)), clock: { time: { value: 0 }, grid: { value: new THREE.Vector3() } },
+    sharedMaterial: new Set(Object.values(m)), clock: { pourDuration: { value: 0 }, grid: { value: new THREE.Vector3() } },
+    reduced: matchMedia('(prefers-reduced-motion: reduce)'),
     targetRail: $('foundry-target'), targetPoint: new THREE.Vector3(),
     fog: new THREE.Fog(m.c.floor, FLATS_FOG_NEAR, FLATS_FOG_NEAR + FLATS_FOG_SPAN) };
 }
@@ -8357,7 +8614,7 @@ function foundryDrawPresses(view, grid) {
       ram.scale.y = 2.36 - y;
       lamp.material = phase === 1 ? m.tell : phase === 2 ? m.hot : grid === 3 ? m.iron : m.on;
     }
-    if (phase !== 2 || progress > .76 || (sim.p.x - x) ** 2 + (sim.p.z - z) ** 2 > 34 ** 2) continue;
+    if (view.reduced.matches || phase !== 2 || progress > .76 || (sim.p.x - x) ** 2 + (sim.p.z - z) ** 2 > 34 ** 2) continue;
     const t = progress / .76;
     for (let i = 0; i < 13 && particles < 39; i++, particles++) {
       const a = i * 2.39996 + x, spray = .30 + (i % 5) * .24;
@@ -8367,12 +8624,12 @@ function foundryDrawPresses(view, grid) {
   }
 }
 
-function foundryDrawLine(art, line, grid) {
+function foundryDrawLine(art, line, grid, view) {
   const { belt, trip, plate, valve, pour } = line;
   const pressPhase = FOUNDRY_PHASE[line.press.phase], pourPhase = FOUNDRY_PHASE[pour.phase];
   const pressWarning = pressPhase === 1 && line.press.triggerPad === plate;
   const charge = (pad, phase) => phase === 0 && pad.pressed && !pad.spent ? .58 + .42 * pad.progress : .18;
-  foundryStatus(art.belt, belt.dir, belt.pending, belt.offset % .86);
+  foundryStatus(art.belt, belt.dir, belt.pending, view.reduced.matches ? 0 : belt.offset % (8 * FOUNDRY_PITCH));
   for (const s of art.reverse) foundryStatus(s, trip.pressed ? .86 : .18, belt.pending ? .96 : 0);
   for (const s of art.arm) foundryStatus(s, charge(plate, pressPhase), pressWarning ? .84 : 0);
   for (const s of art.pour) foundryStatus(s, charge(valve, pourPhase), pourPhase === 1 ? .84 : 0);
@@ -8404,10 +8661,21 @@ function foundryDrawLine(art, line, grid) {
     const phase = locked ? pourPhase : 0, progress = locked ? pour.progress : 0;
     foundryStatus(s.fill, phase, progress, Number(selected));
     foundryStatus(s.rim, phase, progress);
+    foundryStatus(s.spill, phase);
     for (const wire of s.lead) foundryStatus(wire, selected ? .81 : .12, phase === 1 || phase === 2 ? .88 : 0);
     const lift = phase === 2 ? 1 : phase === 3 ? 1 - progress : 0;
     s.shutter.position.y = .167 + .52 * lift;
     s.shutter.position[s.axis] = s.inlet - lift * .38 * s.dir;
+    if (phase !== 2 || view.reduced.matches) continue;
+    const { x, z } = s.shutter.position;
+    if ((sim.p.x - x) ** 2 + (sim.p.z - z) ** 2 > 34 ** 2) continue;
+    // A short fan off the sluice, pulled downstream with the locked flow.
+    for (let j = 0; j < 6; j++) {
+      const t = (progress * 1.7 + j * .618) % 1;
+      const u = s.dir * (.48 + t * (1 + j * .29)), v = (j - 2.5) * (.17 + t * .24);
+      rangeSpark(x + (s.axis === 'x' ? u : v), .3 + Math.sin(t * Math.PI) * 1.21,
+        z + (s.axis === 'x' ? v : u), .22, j % 2 ? view.m.c.brass : view.m.c.hot, 1 - t, 1);
+    }
   }
 }
 
@@ -8555,13 +8823,13 @@ function foundryDrawTarget(view, grid) {
 function rangeFoundryDraw(view, layout, site) {
   if (view.source !== layout) foundryBind(view, layout, site);
   const { phase, progress, load } = layout.power, grid = FOUNDRY_PHASE[phase];
-  view.clock.time.value = sim.time;
+  view.clock.pourDuration.value = view.reduced.matches ? 0 : foundryPourTiming.active;
   view.clock.grid.value.set(grid, progress, load);
   camera.updateMatrixWorld();
   foundryDrawTarget(view, grid);
   foundryPlaceTargetRail(view);
   foundryDrawPresses(view, grid);
-  for (let i = 0; i < view.lines.length; i++) foundryDrawLine(view.lines[i], layout.lines[i], grid);
+  for (let i = 0; i < view.lines.length; i++) foundryDrawLine(view.lines[i], layout.lines[i], grid, view);
   foundryDrawPlaques(view);
 }
 
