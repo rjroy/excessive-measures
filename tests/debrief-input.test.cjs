@@ -121,6 +121,28 @@ test('debrief input and Field preference in Chromium', {
         },
         award(id) { trialAward(id); return trialFlush(); },
         siteName() { return sim.site.name; },
+        combatRigSample(weapon) {
+          if (weapon !== undefined) kit = weapon;
+          drawWorld(0);
+          const { core, barrel, fittings, legs, rams, jet } = rangeArt.rig;
+          const meshesIn = group => {
+            const meshes = [];
+            group.traverse(object => { if (object.isMesh) meshes.push(object); });
+            return meshes;
+          };
+          const chassis = core.children.filter(object => object.isMesh);
+          const models = [chassis, ...[barrel, fittings.delivery[1], fittings.delivery[3], ...legs].map(meshesIn)];
+          const submitted = drawnMeshes([...new Set([...models.flat(), ...rams, jet])]);
+          const [body, stock, rail, mortar, ...feet] = models.map(meshes => meshes.some(mesh => submitted.has(mesh)));
+          // The plume mesh extends from its nozzles along local -Z.
+          const trail = new THREE.Vector3(0, 0, -1).transformDirection(jet.matrixWorld);
+          return { body, stock, rail, mortar, feet, exhaust: submitted.has(jet), trail: [trail.x, trail.z],
+            position: [sim.p.x, sim.p.z], heading: sim.p.angle, dashing: combat.dash > 0,
+            limbs: legs.map((leg, i) => ({
+              pitch: leg.rotation.x, pistonDrawn: submitted.has(rams[i]), extension: rams[i].scale.y,
+            })),
+          };
+        },
         volleyOutput(stage = false) {
           if (stage) {
             combatZone('gravity', -4, 0, 2, 2);
@@ -990,6 +1012,66 @@ test('debrief input and Field preference in Chromium', {
         assert.equal(lines, 1, `${text} must be visible on one line`);
         assert.ok(fits, `${text} must fit within its readout`);
       }
+    });
+
+    await check('the live rig articulates while walking and swaps visible delivery equipment', async ({ page, deploy, tick }) => {
+      await page.getByLabel('Field', { exact: true }).selectOption('range');
+      await deploy();
+      const rig = weapon => page.evaluate(weapon => window.debriefTest.combatRigSample(weapon), weapon);
+      const stock = await rig(1);
+      assert.ok(stock.body && stock.stock && stock.rail && !stock.mortar, 'The rail build draws its dedicated fitting');
+      assert.equal(stock.exhaust, false, 'The idle rig does not draw exhaust');
+
+      const mortar = await rig(3);
+      assert.ok(mortar.body && mortar.mortar && !mortar.rail && !mortar.stock, 'The mortar replaces the rail and its fitting');
+      await page.keyboard.down('ArrowDown');
+      try {
+        for (let i = 0; i < 6; i++) await tick();
+      } finally {
+        await page.keyboard.up('ArrowDown');
+      }
+      const moving = await rig();
+      assert.ok(moving.feet.length > 0 && moving.feet.every(Boolean), 'The articulated legs are drawn');
+      assert.ok(moving.limbs.some(({ pitch, pistonDrawn, extension }, i) =>
+        pistonDrawn && Math.abs(pitch - mortar.limbs[i].pitch) > .01 &&
+        Math.abs(extension - mortar.limbs[i].extension) > .001),
+      'A submitted piston changes length as its corresponding leg swings');
+      assert.ok(moving.exhaust, 'Walking submits thruster exhaust');
+      await tick();
+      const restored = await rig(1);
+      assert.ok(restored.stock && restored.rail && !restored.mortar, 'Switching back restores the rail fitting');
+      assert.equal(restored.exhaust, false, 'The exhaust stops drawing when movement ends');
+    });
+
+    await check('rendered dash exhaust trails committed travel when the rig steers sideways', async ({
+      page, deploy, press, tick,
+    }) => {
+      await page.getByLabel('Field', { exact: true }).selectOption('range');
+      await deploy();
+      const sample = () => page.evaluate(() => window.debriefTest.combatRigSample());
+      await page.keyboard.down('ArrowUp');
+      try {
+        await press('Space');
+      } finally {
+        await page.keyboard.up('ArrowUp');
+      }
+      const before = await sample();
+      assert.ok(before.dashing && before.exhaust, 'The north dash is active and draws exhaust');
+      await page.keyboard.down('ArrowRight');
+      try {
+        await tick();
+        await tick();
+      } finally {
+        await page.keyboard.up('ArrowRight');
+      }
+      const after = await sample();
+      const dx = after.position[0] - before.position[0], dz = after.position[1] - before.position[1];
+      assert.ok(after.dashing && dz < 0 && Math.abs(dx) < -.2 * dz, 'The committed dash keeps travelling north');
+      assert.ok(Math.sin(after.heading) > .9, 'The hull responds to east steering during the dash');
+      assert.ok(after.exhaust, 'The steered dash still submits a plume');
+      const [x, z] = after.trail;
+      const trailing = -(x * dx + z * dz) / (Math.hypot(x, z) * Math.hypot(dx, dz));
+      assert.ok(trailing > .85, 'The rendered plume points behind actual travel, not behind the steered hull');
     });
 
     for (const kind of ['Harpoon', 'Cold Front', 'Mass Transfer']) {

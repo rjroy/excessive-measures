@@ -4144,20 +4144,41 @@ function rangeArena() {
 
 function rangeMechFittings() {
   const { mat: m, tint } = rangeArt;
+  // Pressed sections shared by the chassis and removable tools. The outline
+  // faces +Z; rotate it onto the roof for the overhead combat silhouette.
+  const stamp = (name, outline) => {
+    const shape = new THREE.Shape();
+    outline.forEach(([x, y], i) => i ? shape.lineTo(x, y) : shape.moveTo(x, y));
+    shape.closePath();
+    rangeArt.geo[name] = new THREE.ExtrudeGeometry(shape, {
+      depth: .84, bevelThickness: .08, bevelSize: .028, bevelSegments: 1, steps: 1,
+    }).translate(0, 0, -.42);
+  };
+  stamp('cuirass', [[-.47, .29], [-.36, .47], [.36, .47], [.47, .29], [.39, -.14],
+    [.21, -.37], [0, -.47], [-.21, -.37], [-.39, -.14]]);
+  stamp('brow', [[-.47, .18], [-.36, .47], [.36, .47], [.47, .18], [.33, -.47],
+    [.15, -.47], [0, -.29], [-.15, -.47], [-.33, -.47]]);
+  stamp('chevron', [[-.47, .47], [0, .04], [.47, .47], [.39, -.08], [0, -.47], [-.39, -.08]]);
   const heat = rangeEmber(tint.helio, .79), flare = rangeEmber(tint.red, .88);
   const coil = rangeEmber(rangeTone('blue', .83, .67), .94);
   const salvage = rangeEmber(rangeTone('green', .62, .57), .66);
   const kinetic = rangeEmber(tint.kinetic, .93), frost = rangeEmber(tint.frost, 1.18);
   const iceMetal = rangeSolid(rangeTone('blue', .54, .29), .31, .42);
   const crystal = rangeEmber(rangeTone('magenta', .46, .82), .79);
+  const crown = [m.hem, [.62, .43, .113], [0, 2.571, .225], 'cuirass', [-1.12, 0, 0]];
   // Each fitting is baked once. The display and field rigs share its geometry and materials.
   const fitting = (pivot, ...parts) => {
     const group = new THREE.Group();
+    // A common swept socket seats each protocol above the visor. The open
+    // middle keeps the individual mechanism visible from directly above.
+    if (parts[0] === crown) for (const s of [-1, 1]) {
+      rangePart(group, m.hem, [.123, .173, .50], [s * .281, 2.598, .064], 'bevel', [.20, s * .26, s * .28]);
+      rangePart(group, m.hem, [.18, .16, .18], [s * .315, 2.65, .263], 'piston');
+    }
     for (const [material, size, pos, shape = 'bevel', rot] of parts)
       rangePart(group, material, size, pos, shape, rot);
     return { pivot, model: rangeBake(group) };
   };
-  const crown = [m.hem, [.52, .10, .35], [0, 2.571, .225], 'bevel', [.45, 0, 0]];
   const forkBase = [m.joint, [.43, .13, .40], [.76, 2.24, .037]];
   const heatBar = s => [heat, [.11, .094, .57], [-1.04 + s * .094, 1.458, .55]];
   const fork = s => [coil, [.11, .24, .39], [.76 + s * .157, 2.33, .105], 'bevel', [-.21, 0, s * -.17]];
@@ -4184,41 +4205,85 @@ function rangeMechFittings() {
   return {
     bank: fitting('gun',
       [m.joint, [.62, .35, 1.23], [0, 0, .28]],
-      [m.plate, [.65, .14, .64], [0, .18, .04]],
+      [m.plate, [.68, .92, .18], [0, .18, .12], 'brow', [-1.57, 0, 0]],
+      [m.black, [.47, .09, .47], [0, .236, .17], 'piston'],
+      [kinetic, [.32, .062, .32], [0, .29, .17], 'piston'],
+      [m.joint, [.19, .065, .19], [0, .30, .17], 'piston'],
+      ...[-1, 1].map(s => [m.plate, [.14, .32, .69], [s * .335, .062, .62], 'bevel', [0, s * .20, 0]]),
       [m.hem, [.79, .35, .49], [0, .03, .99]],
       [m.black, [.49, .19, .11], [0, .018, 1.251]],
       ...[-1, 1].map(s => [kinetic, [.13, .30, .34], [s * .315, .037, 1.15]]),
       ...bankMark(.236, .86)),
     delivery: {
+      // The projector and rail share the stock receiver and muzzle pivot.
+      // A transverse induction collar gives way to twin longitudinal slides.
+      0: fitting('gun',
+        [m.violet, [.734, .47, .734], [0, .02, .82], 'piston', [1.57, 0, 0]],
+        ...[-1, 1].flatMap(s => [
+          [m.joint, [.79, .103, .79], [0, .02, .82 + s * .159], 'piston', [1.57, 0, 0]],
+          [m.plate, [.26, .58, .58], [s * .30, .02, .80], 'cuirass', [0, 0, -s * .22]],
+          [m.violet, [.12, .37, .08], [s * .322, .035, 1.103], 'bevel', [0, 0, -s * .22]],
+          [m.plate, [.13, .23, .49], [s * .168, .27, .81], 'bevel', [0, 0, -s * .46]],
+        ]),
+        [m.violet, [.19, .12, .079], [0, .03, 1.344], 'gem']),
+      1: fitting('gun',
+        ...[-1, 1].flatMap(s => [
+          [m.hem, [.17, .22, 1.14], [s * .219, .061, .70], 'bevel'],
+          [m.plate, [.15, .13, .94], [s * .244, .217, .76], 'bevel', [.063, 0, 0]],
+          [m.bright, [.079, .069, 1.03], [s * .142, .196, .766], 'bevel', [.047, 0, 0]],
+          [m.bright, [.085, .10, .098], [s * .13, .021, 1.317], 'bevel'],
+        ])),
       3: fitting('gun',
-        [m.plate, [.63, .26, .83], [0, 0, .24]],
+        [m.plate, [.69, .34, .91], [0, -.044, .23], 'cuirass'],
+        ...[-1, 1].flatMap(s => [
+          [m.hem, [.42, .17, .42], [s * .33, .07, .32], 'piston', [0, 0, 1.57]],
+          [kinetic, [.23, .07, .23], [s * .421, .07, .32], 'piston', [0, 0, 1.57]],
+          [m.plate, [.16, .39, .57], [s * .307, .228, .535], 'bevel', [-.72, 0, 0]],
+        ]),
         [m.hem, [.65, .87, .65], [0, .22, .57], 'piston', [.76, 0, 0]],
-        [m.black, [.49, .13, .49], [0, .54, .876], 'piston', [.76, 0, 0]],
-        [kinetic, [.64, .093, .64], [0, .487, .827], 'disc', [.76, 0, 0]]),
+        [m.plate, [.76, .16, .76], [0, .428, .767], 'piston', [.76, 0, 0]],
+        [kinetic, [.705, .093, .705], [0, .503, .841], 'piston', [.76, 0, 0]],
+        [m.black, [.53, .13, .53], [0, .54, .876], 'piston', [.76, 0, 0]]),
       4: fitting('gun',
+        [m.plate, [.65, .35, .71], [0, .017, .22], 'cuirass'],
         [m.hem, [.42, .74, .43], [0, .23, .20], 'piston'],
+        [orbital, [.51, .096, .51], [0, .326, .20], 'piston'],
         [m.plate, [.96, .15, .82], [0, .64, .23], 'disc', [-.25, 0, .17]],
         [orbital, [.73, .071, .61], [0, .728, .20], 'disc', [-.25, 0, .17]],
+        [m.hem, [.54, .08, .45], [-.008, .755, .19], 'piston', [-.25, 0, .17]],
+        ...[-1, 1].map(s => [m.plate, [.13, .29, .49], [s * .43, .70 + s * .075, .176],
+          'bevel', [-.25, 0, s * -.35]]),
         [m.joint, [.25, .48, .25], [-.049, .88, .14], 'spike', [-.25, 0, .17]]),
       5: fitting('gun',
-        [m.plate, [.69, .39, .72], [0, .03, .20]],
+        [m.plate, [.69, .39, .72], [0, .03, .20], 'brow'],
         ...[-1, 1].flatMap(s => [
           [m.hem, [.23, .24, .83], [s * .33, .18, .31], 'bevel', [0, -s * .28, 0]],
           [m.bright, [.15, .08, .72], [s * .34, .325, .30], 'bevel', [0, -s * .28, 0]],
+          [m.plate, [.44, .21, .44], [s * .239, .079, .807], 'piston'],
+          [m.hem, [.325, .14, .325], [s * .239, .155, .807], 'piston'],
+          [m.bright, [.21, .09, .21], [s * .239, .218, .807], 'piston'],
         ])),
     },
     heat: [
       fitting('core',
-        [m.joint, [.46, .29, .46], [-1.04, 1.365, .53], 'piston'],
-        [m.amber, [.32, .085, .32], [-1.04, 1.526, .53], 'piston']),
+        [m.joint, [.47, .30, .47], [-1.04, 1.365, .53], 'piston'],
+        [m.amber, [.407, .115, .407], [-1.04, 1.526, .53], 'piston'],
+        [m.joint, [.244, .096, .244], [-1.04, 1.574, .53], 'piston'],
+        [m.amber, [.142, .123, .142], [-1.04, 1.616, .53], 'piston'],
+        ...[-1, 1].map(s => [m.joint, [.093, .341, .385], [-1.04 + s * .216, 1.435, .576],
+          'bevel', [.157, 0, -s * .225]])),
       fitting('core',
-        [m.joint, [.43, .20, .65], [-1.04, 1.34, .52]], heatBar(-1), heatBar(1)),
+        [m.joint, [.47, .25, .73], [-1.04, 1.34, .52], 'brow'], heatBar(-1), heatBar(1),
+        ...[-1, 1].map(s => [heat, [.14, .117, .265], [-1.04 + s * .124, 1.405, .84],
+          'piston', [1.57, 0, 0]])),
       fitting('core', ...vent(-1.22, 1.51, .57, -.22), ...vent(-.86, 1.51, .68, .15)),
     ],
     discharge: [
       fitting('core',
-        [m.joint, [.41, .156, .41], [.76, 2.23, .037], 'piston'],
-        [m.bright, [.27, .075, .27], [.76, 2.32, .037], 'piston']),
+        [m.joint, [.474, .165, .474], [.76, 2.23, .037], 'piston'],
+        [m.bright, [.341, .074, .341], [.76, 2.32, .037], 'piston'],
+        [m.joint, [.195, .106, .195], [.76, 2.334, .037], 'piston'],
+        [m.bright, [.136, .125, .136], [.76, 2.374, .037], 'gem']),
       fitting('core', forkBase, fork(-1), fork(1)),
       fitting('core',
         [m.joint, [.63, .16, .49], [.81, 2.23, .085]],
@@ -4227,14 +4292,18 @@ function rangeMechFittings() {
     payload: {
       acid: fitting('core',
         [m.joint, [.71, .21, .49], [-1.02, 1.32, .49]],
+        ...[-1, 1].map(s => [m.joint, [.209, .079, .213], [-1.02 + s * .16, 1.859, .634], 'piston', [.32, 0, -.20]]),
         ...[-1, 1].map(s => [acid, [.25, .53, .26], [-1.02 + s * .16, 1.58, .54], 'piston', [.32, 0, -.20]])),
       charge: fitting('core',
         [m.hem, [.62, .24, .56], [-1.07, 1.43, .54]],
         ...[-1, 1].map(s => [coil, [.16, .69, .18], [-1.07 + s * .22, 1.71, .63], 'spike', [.32, 0, s * .18]]),
         [m.bright, [.49, .11, .14], [-1.07, 1.84, .66]]),
       unstable: fitting('core',
-        [m.hem, [.57, .36, .52], [-1.07, 1.49, .59], 'bevel', [.2, 0, -.23]],
-        ...[-1, 0, 1].map(s => [flare, [.103, .14, .37], [-1.09 + s * .146, 1.69, .64], 'piston', [.85, 0, -.23]])),
+        [m.hem, [.606, .36, .52], [-1.07, 1.49, .59], 'brow', [.2, 0, -.23]],
+        ...[-1, 0, 1].flatMap(s => [
+          [m.hem, [.17, .51, .17], [-1.09 + s * .169, 1.634, .613], 'piston', [.85, 0, -.23]],
+          [flare, [.155, .237, .155], [-1.059 + s * .169, 1.76, .756], 'piston', [.85, 0, -.23]],
+        ])),
     },
     reaction: {
       mines: fitting('core',
@@ -4250,17 +4319,20 @@ function rangeMechFittings() {
     },
     protocol: {
       gravity: fitting('core', crown,
-        [m.violet, [.37, .077, .37], [0, 2.646, .259], 'piston', [.45, 0, 0]],
-        [m.hem, [.21, .081, .21], [0, 2.659, .265], 'piston', [.45, 0, 0]]),
+        [m.violet, [.491, .108, .491], [0, 2.675, .259], 'piston', [.45, 0, 0]],
+        [m.hem, [.313, .13, .313], [0, 2.698, .27], 'piston', [.45, 0, 0]],
+        [m.violet, [.182, .223, .182], [0, 2.75, .309], 'gem']),
       thermal: fitting('core', crown,
-        ...[-1, 1].map(s => [heat, [.11, .088, .31], [s * .117, 2.642, .26], 'bevel', [.45, s * -.48, 0]])),
+        ...[-1, 1].map(s => [heat, [.136, .223, .422], [s * .137, 2.701, .26], 'brow', [.45, s * -.48, s * -.22]])),
       electrical: fitting('core', crown,
-        [coil, [.31, .08, .093], [-.064, 2.61, .343], 'bevel', [.45, 0, 0]],
-        [coil, [.31, .08, .093], [.064, 2.68, .188], 'bevel', [.45, 0, 0]],
-        [coil, [.13, .076, .17], [0, 2.646, .26], 'bevel', [.45, .50, 0]]),
+        ...[-1, 1].flatMap(s => [
+          [m.hem, [.191, .254, .191], [s * .221, 2.712, .26], 'piston', [0, 0, s * .24]],
+          [coil, [.172, .153, .172], [s * .194, 2.795, .26], 'piston', [0, 0, s * .24]],
+        ]),
+        [coil, [.276, .076, .135], [0, 2.805, .26], 'bevel', [0, .53, 0]]),
       fusion: fitting('core', crown,
-        [m.violet, [.25, .23, .34], [-.108, 2.65, .255], 'gem', [.45, .48, 0]],
-        [heat, [.25, .23, .34], [.108, 2.65, .255], 'gem', [.45, -.48, 0]]),
+        [m.violet, [.323, .355, .443], [-.128, 2.733, .255], 'gem', [.45, .48, -.38]],
+        [heat, [.323, .355, .443], [.128, 2.733, .255], 'gem', [.45, -.48, .38]]),
       cryo: fitting('core', crown, ...vent(0, 2.63, .22, Math.PI / 2)),
       chemical: fitting('core', crown,
         [acid, [.29, .24, .43], [0, 2.74, .23], 'orb'],
@@ -4272,9 +4344,11 @@ function rangeMechFittings() {
         [m.joint, [.46, .24, .39], [0, 2.69, .22]],
         [flare, [.27, .11, .28], [0, 2.84, .27], 'piston']),
       mobility: fitting('core', crown,
-        [kinetic, [.56, .085, .16], [0, 2.75, .34], 'bevel', [.45, .24, 0]],
-        [m.plate, [.36, .16, .27], [0, 2.70, .22]]),
+        [m.plate, [.65, .513, .148], [0, 2.705, .187], 'chevron', [-1.27, 0, 0]],
+        [kinetic, [.53, .382, .094], [0, 2.782, .221], 'chevron', [-1.27, 0, 0]]),
       gravity2: fitting('core', crown,
+        [m.violet, [.559, .057, .559], [0, 2.732, .217], 'piston', [.42, 0, .17]],
+        [m.hem, [.413, .093, .413], [0, 2.742, .222], 'piston', [.42, 0, .17]],
         [m.violet, [.34, .32, .34], [0, 2.81, .22], 'orb'],
         ...[-1, 1].map(s => [m.hem, [.085, .36, .32], [s * .26, 2.78, .22], 'bevel', [0, 0, s * .38]])),
       thermal2: fitting('core', crown,
@@ -4437,12 +4511,15 @@ function rangeMechFittings() {
         [m.hem, [.22, .45, .48], [s * 1.09, 1.94, .12], 'bevel', [.24, s * .36, 0]],
         [coil, [.14, .40, .12], [s * 1.15, 1.96, .37], 'gem', [.24, 0, s * -.20]],
       ]))],
-      afterburn: [fitting('core', ...[-1, 1].flatMap(s => [
-        [m.hem, [.28, .25, .58], [s * .58, 1.46, -.77], 'piston', [1.57, s * .20, 0]],
-        [heat, [.19, .12, .19], [s * .63, 1.27, -.85], 'disc', [1.31, 0, 0]],
+      afterburn: [fitting('drive', ...[-1, 1].flatMap(s => [
+        [m.hem, [.43, .24, .45], [s * .602, 1.47, -.713], 'brow', [.18, s * -.22, 0]],
+        [m.hem, [.305, .43, .305], [s * .743, 1.493, -.901], 'piston', [1.57, 0, 0]],
+        [heat, [.216, .09, .216], [s * .743, 1.493, -1.11], 'piston', [1.57, 0, 0]],
+        [heat, [.132, .067, .318], [s * .743, 1.622, -.901], 'bevel'],
       ]))],
       ram: [-1, 1].map(s => fitting(s < 0 ? 'leftLeg' : 'rightLeg',
-        [m.hem, [.34, .33, .35], [s * .07, -.27, .42]],
+        [m.hem, [.41, .39, .35], [s * .07, -.27, .42], 'cuirass'],
+        [m.hem, [.341, .09, .341], [s * .07, -.24, .577], 'piston', [1.57, 0, 0]],
         [kinetic, [.28, .23, .52], [s * .07, -.24, .61], 'gem', [0, 0, s * .27]])),
       anchor: [fitting('core',
         [m.hem, [.42, .24, .42], [0, 1.24, -.61], 'piston', [.45, 0, 0]],
@@ -4468,7 +4545,10 @@ function rangeMechFittings() {
       intercooler: [fitting('core', ...vent(.37, 1.80, -.98, .34))],
       harpoon: [fitting('gun',
         [m.hem, [.27, .26, .72], [-.34, .03, .83]],
-        [kinetic, [.09, .09, .58], [-.34, .09, 1.29], 'piston', [1.57, 0, 0]],
+        [m.hem, [.218, .163, .218], [-.34, .09, 1.19], 'piston', [1.57, 0, 0]],
+        [kinetic, [.09, .54, .09], [-.34, .09, 1.36], 'piston', [1.57, 0, 0]],
+        ...[-1, 1].map(s => [kinetic, [.06, .114, .237], [-.34 + s * .112, .09, 1.48],
+          'bevel', [0, -s * .81, 0]]),
         [m.plate, [.28, .18, .25], [-.34, .09, 1.59], 'gem'])],
       decoy: [fitting('core',
         [m.joint, [.43, .31, .31], [-.87, 2.14, -.74]],
@@ -4494,8 +4574,12 @@ function rangeMechFittings() {
         [m.joint, [1.01, .18, .38], [0, .14, .99]],
         ...[-1, 1].map(s => [m.violet, [.31, .23, .65], [s * .43, .24, 1.05], 'bevel', [-.10, s * .50, s * -.13]]))],
       'reverse-rail': [fitting('gun',
-        [m.joint, [.59, .29, .68], [.28, .07, -.48]],
-        ...[.15, .43].map(x => [m.bright, [.18, .12, .59], [x, .24, -.55]]))],
+        [m.joint, [.59, .36, .73], [.28, .07, -.48], 'brow'],
+        ...[.15, .43].flatMap(x => [
+          [m.joint, [.225, .20, .73], [x, .216, -.53]],
+          [m.bright, [.128, .12, .59], [x, .298, -.55]],
+        ]),
+        [m.bright, [.34, .093, .076], [.28, .24, -.86]])],
       'bank-shot': [fitting('gun',
         [m.joint, [.48, .13, .48], [0, .287, .42]],
         ...bankMark(.37, .36), ...bankMark(.37, .51))],
@@ -4560,10 +4644,15 @@ function rangeMountFittings(pivots, demo) {
     return group;
   };
   const attachChoices = options => Object.fromEntries(Object.entries(options).map(([id, fit]) => [id, attach(fit)]));
+  // Alternate the six refit indicators across the pauldrons so the pilot
+  // can read them from overhead. Each rail extends from a fixed inner stop.
   const meter = demo ? [] : Array.from({ length: fieldSlotLimit }, (_, slot) => {
-    const x = (slot - 2.5) * .103, p = pivots.core, m = rangeArt.mat;
-    const bar = rangePart(p, m.bright, [.068, .12, .045], [x, 1.84, .526], 'bevel');
-    const crest = rangePart(p, m.amber, [.071, .078, .055], [x, 1.96, .538], 'gem');
+    const side = slot % 2 ? 1 : -1, socket = new THREE.Group(), m = rangeArt.mat;
+    socket.position.set(side * 1.018, 2.091, -.252 + Math.floor(slot / 2) * .205);
+    socket.rotation.set(0, side * .27, side * .18);
+    pivots.core.add(socket);
+    const bar = rangePart(socket, m.bright, [.28, .12, .102], [side * .14, 0, 0], 'bevel');
+    const crest = rangePart(socket, m.hem, [.34, .169, .176], [side * .17, -.06, 0], 'bevel');
     return { bar, crest };
   });
   return {
@@ -4613,72 +4702,139 @@ function rangeDressMech({ barrel, cell, fittings, plating }, protocol) {
     for (const [i, { bar, crest }] of fittings.meter.entries()) {
       const rank = fieldMods[i]?.rank ?? 0;
       bar.visible = rank > 0;
+      const side = i % 2 ? 1 : -1;
+      bar.scale.x = .216 + .039 * rank;
+      bar.position.x = side * bar.scale.x / 2;
       bar.scale.y = .035 + .017 * rank;
-      bar.position.y = 1.77 + bar.scale.y / 2;
       bar.material = rank >= 10 ? mat.amber : rank >= 5 ? mat.violet : mat.bright;
       crest.visible = rank >= 5;
-      crest.material = rank >= 10 ? mat.lamp : mat.amber;
+      crest.scale.x = bar.scale.x + .051;
+      crest.position.x = side * crest.scale.x / 2;
+      crest.material = rank >= 10 ? mat.plate : mat.hem;
     }
   }
 }
 
-function rangeMech(demo) {
-  const a = rangeArt, m = a.mat, root = new THREE.Group(), core = new THREE.Group(), legs = [], gun = new THREE.Group();
+// One set of pressings for the turntable, the field and the Garage. Keep the
+// high crown and long tool mounts as the outermost points of the field rig.
+function rangeRigPressings() {
+  const m = rangeArt.mat, core = new THREE.Group(), legs = [];
+  const pelvis = new THREE.Group(), drive = new THREE.Group();
   const part = (mat, size, pos, shape = 'bevel', rot) => rangePart(core, mat, size, pos, shape, rot);
-  root.add(core);
-  part(m.joint, [.78, .40, .58], [0, 1.03, .01]);
-  part(m.hem, [.50, .26, .56], [0, 1.19, .04]);
-  part(m.black, [1.18, .90, .71], [0, 1.70, -.04]);
-  part(m.plate, [1.25, .59, .44], [0, 1.79, .27], 'bevel', [-.12, 0, 0]);
-  part(m.cyan, [.75, .29, .29], [0, 1.45, .27]);
-  part(m.black, [.46, .26, .12], [0, 1.58, .53]);
-  part(m.bright, [.29, .061, .045], [0, 1.60, .604]);
-  part(m.joint, [.66, .17, .42], [0, 2.05, .06]);
-  part(m.black, [.59, .43, .61], [0, 2.26, .09]);
-  part(m.plate, [.57, .22, .61], [0, 2.41, .095]);
-  part(m.plate, [.46, .14, .17], [0, 2.12, .355]);
-  part(m.cyan, [.44, .08, .47], [0, 2.54, .09]);
-  part(m.bright, [.49, .084, .041], [0, 2.30, .405]);
-  part(m.lamp, [.22, .027, .015], [0, 2.31, .431]);
+  const hip = (mat, size, pos, shape = 'bevel', rot) => rangePart(pelvis, mat, size, pos, shape, rot);
+  const nozzle = (mat, size, pos, shape, rot) => rangePart(drive, mat, size, pos, shape, rot);
+  const axle = [0, 0, Math.PI / 2], aft = [Math.PI / 2, 0, 0], roof = [-Math.PI / 2, 0, 0];
+  // The hip pins stay with the legs. The thrust channels swivel together
+  // on the bearing, independently of both the legs and the weapon.
+  hip(m.joint, [1.03, .34, .57], [0, 1.015, 0], 'cuirass');
+  hip(m.plate, [.54, .30, .19], [0, 1.02, .273], 'cuirass');
+  hip(m.hem, [.86, .13, .80], [0, 1.16, -.015], 'piston');
+  part(m.joint, [.77, .28, .70], [0, 1.276, 0], 'piston');
+  part(m.cyan, [.81, .076, .74], [0, 1.285, 0], 'piston');
+  part(m.hem, [.93, .135, .79], [0, 1.365, 0], 'piston');
+  part(m.black, [1.26, .86, .78], [0, 1.723, -.041], 'cuirass');
+  part(m.cyan, [1.28, .69, .42], [0, 1.70, .173], 'cuirass', [-.09, 0, 0]);
+  part(m.hem, [1.36, .69, .31], [0, 1.768, .25], 'cuirass', [-.09, 0, 0]);
+  part(m.plate, [1.29, .653, .205], [0, 1.80, .36], 'cuirass', [-.09, 0, 0]);
+  part(m.joint, [.72, .271, .052], [0, 1.88, .466], 'bevel', [-.09, 0, 0]);
+  part(m.black, [.56, .27, .145], [0, 1.57, .486], 'cuirass');
+  part(m.cyan, [.48, .164, .067], [0, 1.602, .56], 'chevron');
+  part(m.bright, [.275, .083, .039], [0, 1.608, .60], 'chevron');
+
+  // Deep-set optical slit below the helmet lip, split jaw and ear bearings.
+  part(m.joint, [.67, .186, .53], [0, 2.085, .035], 'piston');
+  part(m.black, [.631, .43, .63], [0, 2.286, .086], 'brow');
+  part(m.hem, [.673, .213, .67], [0, 2.418, .086], 'brow', [.085, 0, 0]);
+  part(m.plate, [.675, .703, .124], [0, 2.471, .103], 'cuirass', roof);
+  part(m.cyan, [.515, .481, .073], [0, 2.532, .086], 'brow', roof);
+  part(m.plate, [.378, .193, .154], [0, 2.154, .357], 'cuirass', [-.21, 0, 0]);
+  part(m.joint, [.207, .107, .048], [0, 2.169, .441], 'cuirass', [-.21, 0, 0]);
+  part(m.bright, [.526, .119, .066], [0, 2.307, .413], 'brow');
+  part(m.lamp, [.307, .038, .022], [0, 2.319, .45], 'bevel');
+  part(m.plate, [.66, .132, .145], [0, 2.407, .394], 'chevron', [.20, 0, 0]);
   for (const s of [-1, 1]) {
-    part(m.hem, [.08, .22, .36], [s * .30, 2.27, .09]);
-    part(m.cyan, [.51, .44, .65], [s * .73, 1.89, -.015], 'bevel', [0, 0, s * .13]);
-    part(m.plate, [.53, .12, .58], [s * .75, 2.12, .007], 'bevel', [0, 0, s * .13]);
-    part(m.joint, [.44, .45, .42], [s * .77, 1.55, .06], 'piston', [0, 0, s * .14]);
-    part(m.black, [.36, .80, .51], [s * .41, 1.81, -.46]);
-    part(m.hem, [.29, .61, .31], [s * .41, 1.82, -.71]);
-    part(m.bright, [.07, .39, .066], [s * .43, 1.87, -.89]);
-    part(m.bright, [.31, .059, .042], [s * .74, 1.92, .338]);
-    for (let j = 0; j < 3; j++) part(m.hem, [.20, .027, .044], [s * .38, 1.68 + j * .064, .50 + j * .009]);
-    rangeRod(core, m.trim, [s * .46, 1.40, -.44], [s * .64, 1.13, -.18], .093);
-    rangeRod(core, m.hem, [s * .61, 1.43, -.04], [s * .58, 1.12, .16], .067);
+    part(m.hem, [.271, .121, .271], [s * .312, 2.292, .109], 'piston', axle);
+    part(m.joint, [.19, .055, .19], [s * .375, 2.292, .109], 'piston', axle);
+    part(m.bright, [.078, .067, .078], [s * .377, 2.292, .109], 'piston', axle);
+    part(m.plate, [.106, .196, .192], [s * .219, 2.185, .302], 'bevel', [.12, s * .26, -s * .35]);
+    // Split breast leaves frame the serial plate; exposed dark returns
+    // under each leaf keep the seam legible with a light or gold finish.
+    part(m.plate, [.295, .412, .088], [s * .457, 1.871, .43], 'cuirass', [-.106, s * .27, -s * .14]);
+    part(m.cyan, [.401, .101, .079], [s * .426, 1.656, .439], 'bevel', [0, s * .19, s * .51]);
+    for (let j = 0; j < 3; j++)
+      part(m.joint, [.125, .029, .022], [s * .428, 1.763 + j * .053, .506 - j * .005], 'box', [0, s * .13, s * .17]);
+    rangeRod(core, m.hem, [s * .312, 1.33, .209], [s * .581, 1.639, .22], .099);
+    rangeRod(core, m.joint, [s * .312, 1.33, .209], [s * .44, 1.476, .214], .144);
+
+    // Shoulder trunnion, swept-back pauldron and a contrasting safety rail.
+    part(m.joint, [.51, .54, .51], [s * .758, 1.815, -.04], 'piston', axle);
+    part(m.joint, [.417, .502, .413], [s * .80, 1.535, .068], 'piston', [0, 0, s * .14]);
+    part(m.hem, [.64, .55, .75], [s * .799, 1.868, -.039], 'brow', [0, -s * .18, s * .14]);
+    part(m.cyan, [.617, .476, .70], [s * .818, 1.91, -.01], 'cuirass', [0, -s * .18, s * .14]);
+    part(m.plate, [.726, .91, .145], [s * .791, 2.074, -.071], 'cuirass', [-1.57, -s * .08, -s * .18]);
+    part(m.plate, [.463, .196, .169], [s * .834, 2.023, .292], 'brow', [0, -s * .156, s * .136]);
+    part(m.joint, [.381, .122, .103], [s * .834, 1.918, .34], 'bevel', [0, -s * .156, s * .136]);
+    part(m.bright, [.292, .056, .064], [s * .833, 1.92, .393], 'bevel', [0, -s * .156, s * .136]);
+    part(m.black, [.323, .134, .323], [s * 1.068, 1.879, -.073], 'piston', axle);
+    part(m.hem, [.227, .089, .227], [s * 1.126, 1.879, -.073], 'piston', axle);
+    part(m.joint, [.091, .054, .091], [s * 1.16, 1.879, -.073], 'piston', axle);
+    part(m.cyan, [.106, .107, .575], [s * 1.028, 2.111, -.088], 'bevel', [.04, -s * .197, s * .10]);
+    for (let j = 0; j < 3; j++)
+      part(m.joint, [.244, .043, .059], [s * .799, 2.148, -.356 + j * .105], 'box', [0, -s * .21, s * .085]);
+
+    // Slotted rear heat exchangers above the two vector nozzles.
+    part(m.black, [.42, .581, .486], [s * .38, 1.958, -.469], 'brow');
+    part(m.plate, [.376, .602, .136], [s * .374, 2.161, -.531], 'cuirass', [-1.85, 0, 0]);
+    part(m.hem, [.354, .423, .237], [s * .38, 1.953, -.677], 'cuirass');
+    for (let j = 0; j < 3; j++)
+      part(j === 2 ? m.bright : m.joint, [.244, .052, .075], [s * .38, 1.881 + j * .095, -.798], 'box', [.18, 0, 0]);
+    nozzle(m.joint, [.322, .346, .85], [s * .39, 1.324, -.411], 'bevel', [.414, 0, 0]);
+    nozzle(m.plate, [.447, .361, .621], [s * .421, 1.507, -.694], 'brow', [.174, 0, 0]);
+    nozzle(m.hem, [.468, .184, .468], [s * .421, 1.52, -.897], 'piston', aft);
+    nozzle(m.joint, [.392, .172, .392], [s * .421, 1.52, -.965], 'piston', aft);
+    nozzle(m.bright, [.265, .088, .265], [s * .421, 1.52, -1.023], 'piston', aft);
+    nozzle(m.bright, [.226, .042, .131], [s * .421, 1.754, -.897], 'bevel');
+    hip(m.joint, [.305, .368, .305], [s * .436, .944, -.034], 'piston', axle);
+    hip(m.hem, [.192, .112, .192], [s * .609, .944, -.034], 'piston', axle);
+
     const leg = new THREE.Group();
-    rangePart(leg, m.joint, [.37, .59, .37], [0, -.12, .03], 'bevel', [-.24, 0, s * .13]);
-    rangePart(leg, m.plate, [.46, .63, .30], [0, -.37, .16], 'bevel', [.18, 0, 0]);
-    rangePart(leg, m.cyan, [.34, .24, .18], [0, -.23, .31], 'bevel');
-    rangePart(leg, m.hem, [.43, .33, .38], [0, -.66, -.064], 'bevel');
-    rangePart(leg, m.black, [.48, .14, .72], [0, -.83, .09], 'bevel');
-    rangePart(leg, m.plate, [.47, .19, .61], [0, -.69, .15], 'bevel');
-    rangePart(leg, m.bright, [.23, .036, .037], [0, -.68, .472]);
-    rangeRod(leg, m.hem, [s * .17, -.19, -.17], [s * .17, -.68, -.15], .095);
+    rangePart(leg, m.joint, [.39, .471, .41], [0, -.111, .041], 'bevel', [-.27, 0, s * .126]);
+    rangePart(leg, m.hem, [.436, .439, .36], [0, -.446, -.019], 'cuirass', [.154, 0, 0]);
+    rangePart(leg, m.plate, [.484, .52, .222], [0, -.366, .158], 'cuirass', [.259, 0, 0]);
+    rangePart(leg, m.joint, [.31, .521, .31], [0, -.241, .134], 'piston', axle);
+    rangePart(leg, m.cyan, [.423, .276, .18], [0, -.225, .274], 'cuirass', [.124, 0, 0]);
+    rangePart(leg, m.plate, [.347, .13, .099], [0, -.203, .342], 'chevron');
+    rangePart(leg, m.hem, [.176, .154, .176], [s * .249, -.536, -.109], 'piston', axle);
+    rangeRod(leg, m.joint, [s * .14, -.18, -.158], [s * .14, -.66, -.214], .142);
+    rangePart(leg, m.black, [.536, .156, .84], [0, -.823, .081], 'bevel');
+    rangePart(leg, m.hem, [.503, .173, .566], [0, -.701, -.022], 'bevel');
+    rangePart(leg, m.plate, [.526, .551, .225], [0, -.686, .23], 'brow', [-1.32, 0, 0]);
+    rangePart(leg, m.joint, [.39, .102, .082], [0, -.726, .462], 'bevel');
+    rangePart(leg, m.bright, [.217, .042, .052], [0, -.725, .497]);
+    for (let j = 0; j < 3; j++)
+      rangePart(leg, m.joint, [.057, .085, .119], [s * .251, -.842, -.15 + j * .235]);
     rangeBake(leg, { cast: true });
     leg.position.set(s * .33, .91, 0);
-    root.add(leg);
     legs.push(leg);
   }
-  part(m.plate, [.36, .49, .44], [-.85, 1.32, .23], 'bevel', [-.23, 0, -.12]);
-  part(m.cyan, [.39, .20, .34], [-.84, 1.20, .34]);
-  part(m.black, [.28, .23, .29], [-.85, 1.06, .37]);
+  // Counterweight arm has a physical grip under the payload coupling.
+  part(m.hem, [.39, .46, .413], [-.82, 1.337, .158], 'bevel', [-.32, 0, -.12]);
+  part(m.plate, [.434, .54, .29], [-.864, 1.331, .279], 'cuirass', [-.31, -.18, -.12]);
+  part(m.cyan, [.412, .146, .313], [-.851, 1.169, .343], 'bevel', [-.16, 0, 0]);
+  part(m.black, [.343, .262, .32], [-.857, 1.022, .37], 'bevel');
+  for (let j = 0; j < 3; j++) part(m.hem, [.078, .149, .084], [-.96 + j * .105, 1.022, .524], 'bevel');
   rangeRod(core, m.hem, [-.51, 2.04, -.53], [-.58, 2.60, -.56], .042);
   rangeRod(core, m.bright, [-.58, 2.57, -.56], [-.59, 2.72, -.57], .053);
   rangeBake(core, { cast: true });
+  rangeBake(pelvis, { cast: true });
+  rangeBake(drive, { cast: true });
 
   const barrel = new THREE.Group();
   rangePart(barrel, m.joint, [.50, .32, 1.41], [0, 0, .25], 'bevel');
-  rangePart(barrel, m.plate, [.59, .22, .75], [0, .15, .06], 'bevel');
+  rangePart(barrel, m.plate, [.64, .92, .22], [0, .15, .06], 'brow', roof);
   rangePart(barrel, m.cyan, [.46, .15, .63], [0, -.145, .16], 'bevel');
   rangePart(barrel, m.black, [.38, .21, .62], [0, .015, .92], 'bevel');
-  rangePart(barrel, m.hem, [.49, .33, .26], [0, 0, 1.20], 'bevel');
+  rangePart(barrel, m.hem, [.49, .33, .26], [0, 0, 1.20], 'brow');
   rangePart(barrel, m.black, [.30, .18, .041], [0, 0, 1.337], 'bevel');
   for (const s of [-1, 1]) {
     rangePart(barrel, m.bright, [.065, .057, .18], [s * .11, .001, 1.281]);
@@ -4686,22 +4842,94 @@ function rangeMech(demo) {
     for (let i = 0; i < 4; i++) rangePart(barrel, m.hem, [.045, .044, .067], [s * .259, .056, .42 + .124 * i]);
   }
   rangeBake(barrel, { cast: true });
-  const finishes = new Map([
-    [m.plate, m.executiveBlack], [m.cyan, m.executiveGold], [m.hem, m.executiveGold], [m.bright, m.amber],
-  ]);
-  const plating = [core, ...legs, barrel].flatMap(pivot => pivot.children
-    .filter(mesh => finishes.has(mesh.material))
-    .map(mesh => [mesh, mesh.material, finishes.get(mesh.material)]));
+  const jets = new THREE.Group();
+  for (const s of [-1, 1]) {
+    rangeRod(jets, m.bright, [s * .421, 0, 0], [s * .50, -.14, -.82], .29, 'spike');
+    rangeRod(jets, m.bright, [s * .522, .065, 0], [s * .59, .014, -.46], .118, 'spike');
+  }
+  return { core, pelvis, drive, legs, barrel, jets: rangeBake(jets).children[0].geometry };
+}
+
+function rangeRigExhaust(geometry) {
+  // Both nozzles share one translucent draw. Local Z tapers the plume;
+  // the hot throat borrows its light from the actual fitted finish.
+  const plasma = new THREE.Mesh(geometry, new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false,
+    uniforms: { tint: { value: new THREE.Color() }, power: { value: 0 } },
+    vertexShader: `
+      varying float age;
+      void main(){
+        age=clamp(-position.z/.82,0.,1.);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: `
+      uniform vec3 tint;
+      uniform float power;
+      varying float age;
+      void main(){
+        vec3 gas=mix(vec3(.84,.97,1.),tint,smoothstep(0.,.44,age));
+        gl_FragColor=vec4(gas,(.61+.34*power)*(1.-smoothstep(.29,1.,age)));
+        #include <colorspace_fragment>
+      }`,
+  }));
+  plasma.position.set(0, 1.52, -1.056);
+  plasma.renderOrder = 1;
+  plasma.visible = false;
+  return plasma;
+}
+
+function rangeDriveRig(rig, thrust, time) {
+  // The top pin stays on the hip. Track the lower pin through the existing
+  // leg swing, extending the exposed piston rather than scaling the socket.
+  for (let i = 0; i < 2; i++) {
+    const pitch = rig.legs[i].rotation.x, c = Math.cos(pitch), s = Math.sin(pitch);
+    const dy = .034 + .536 * c - .109 * s, dz = -.034 + .536 * s + .109 * c;
+    const ram = rig.rams[i];
+    ram.position.y = .944 - dy / 2;
+    ram.position.z = -.034 - dz / 2;
+    ram.scale.y = Math.hypot(dy, dz);
+    ram.rotation.x = Math.atan2(dz, dy);
+  }
+  const jet = rig.jet;
+  jet.visible = thrust > .025;
+  if (!jet.visible) return;
+  const quiet = rangeArt.volley.reduced.matches;
+  const power = quiet ? .29 : thrust;
+  jet.scale.z = (.26 + .74 * power) * (quiet ? 1 : .94 + .06 * Math.sin(time * 27));
+  jet.material.uniforms.tint.value.copy(rig.throat.material.color);
+  jet.material.uniforms.power.value = power;
+}
+
+function rangeMech(demo) {
+  const a = rangeArt, m = a.mat, root = new THREE.Group(), gun = new THREE.Group();
+  const shell = a.rigPressings ??= rangeRigPressings();
+  const core = shell.core.clone(), pelvis = shell.pelvis.clone(), drive = shell.drive.clone();
+  const barrel = shell.barrel.clone();
+  const legs = shell.legs.map(leg => leg.clone());
+  const throat = drive.children.find(mesh => mesh.material === m.bright);
+  const jet = rangeRigExhaust(shell.jets);
+  const rams = [-1, 1].map(s => rangePart(root, m.hem, [.098, 1, .098], [s * .61, 0, 0], 'piston'));
+  drive.add(jet);
+  root.add(core, pelvis, drive, ...legs);
   gun.add(barrel);
   const cell = rangePart(gun, m.violet, [.11, .045, .42], [0, .272, .12], 'bevel');
   gun.position.set(.88, 1.37, .30);
   root.add(gun);
   if (demo) {
-    root.add(rangeStencil('07', a.tint.base, .30, .18, [-.34, 1.86, .505], [0, 0, 0]));
-    root.add(rangeStencil('EM–07', a.tint.pearl, .31, .09, [-.278, 1.35, .35], [0, -Math.PI / 2, 0]));
+    core.add(rangeStencil('07', a.tint.pearl, .35, .193, [0, 1.88, .498], [-.09, 0, 0]));
+    core.add(rangeStencil('EM–07', a.tint.pearl, .304, .079, [0, 1.692, -.445], [0, Math.PI, 0]));
   }
-  const fittings = rangeMountFittings({ core, gun, leftLeg: legs[0], rightLeg: legs[1] }, demo);
-  return { root, core, legs, gun, barrel, cell, fittings, plating };
+  const fittings = rangeMountFittings({ core, drive, gun, leftLeg: legs[0], rightLeg: legs[1] }, demo);
+  const finishes = new Map([
+    [m.plate, m.executiveBlack], [m.cyan, m.executiveGold], [m.hem, m.executiveGold], [m.bright, m.amber],
+  ]);
+  const panels = [core, pelvis, drive, ...legs, barrel, fittings.bank, ...Object.values(fittings.delivery)];
+  const plating = panels.flatMap(pivot => pivot.children).concat(rams)
+    .filter(mesh => finishes.has(mesh.material))
+    .map(mesh => [mesh, mesh.material, finishes.get(mesh.material)]);
+  const rig = { root, core, drive, legs, gun, barrel, cell, fittings, plating, throat, jet, rams };
+  rangeDriveRig(rig, 0, 0);
+  return rig;
 }
 
 // Trial fittings are dress-up only. Fit the stock framing before mounting any of them.
@@ -6158,6 +6386,7 @@ function drawGaragePreview(canvas, loadout, dt, spin) {
   rig.root.position.z = push;
   rig.core.rotation.x = push * .16 + Math.sin(view.time * 1.66) * .009;
   rig.gun.rotation.x = -.075 + push * .075;
+  rangeDriveRig(rig, push, view.time);
   screen.render(studio, lens);
   context.drawImage(view.canvas, 0, 0);
 }
@@ -12679,6 +12908,10 @@ function drawWorld(dt) {
     rig.gun.position.z = .30 * Math.cos(turn) - .88 * Math.sin(turn);
     rig.root.visible = !p.inv || Math.sin(sim.time * 38) > -.56;
     rangeTrialDress(rig, activeProtocol, rangeTrialLoadout(), a.trialLibrary, a.time);
+    // Steering changes hull yaw, not the committed dash or its exhaust.
+    rig.drive.rotation.y = combat.dash > 0 ? combat.dashAngle - p.angle : 0;
+    const thrust = combat.dash > 0 ? 1 : Math.min(.51, Math.hypot(p.vx, p.vz) * .066);
+    rangeDriveRig(rig, a.volley.live && p.hp > 0 ? thrust : 0, sim.time);
     if (p.hp <= 0 && a.trialPWasAlive) {
       const item = rig.trialWear.active.destruction.model?.item;
       if (item) rangeTrialEmit(a.trialLiveFx ??= rangeTrialEffects(a.arena), item, p.x, p.z);
