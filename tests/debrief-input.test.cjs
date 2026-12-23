@@ -77,6 +77,10 @@ test('debrief input and Field preference in Chromium', {
         }
       }
       const placeFoundryBody = (body, { x, z }) => Object.assign(body, { x, z, vx: 0, vz: 0 });
+      function deathDrawLoad() {
+        const { calls, triangles, points, lines } = renderer.info.render;
+        return calls + triangles + points + lines;
+      }
       // The final instance group is the floor shadow, not part of the model.
       const modelBodyGroups = kind => rangeArt.creatures[kind]?.set.slice(0, -1) ?? [];
       function aboveGroundGroups(groups, index) {
@@ -117,6 +121,87 @@ test('debrief input and Field preference in Chromium', {
         },
         award(id) { trialAward(id); return trialFlush(); },
         siteName() { return sim.site.name; },
+        deathVisualFrames(frames) {
+          const getDelta = _clock.getDelta;
+          _clock.getDelta = () => .1;
+          try {
+            for (let i = 0; i < frames; i++) frame();
+            return { load: deathDrawLoad(), time: sim.time };
+          } finally {
+            _clock.getDelta = getDelta;
+          }
+        },
+        deathVisualSmoke(kind, mode = 'play') {
+          const sample = (dt = 0) => {
+            drawWorld(dt);
+            renderer.render(scene, camera);
+            return deathDrawLoad();
+          };
+          const quiet = () => { combat.spawn = combat.fire = combat.special = Infinity; };
+          const advance = () => {
+            for (let i = 0; i < 12; i++) stepCombat(STEP);
+            return sample(12 * STEP);
+          };
+          resetCombat('range');
+          quiet();
+          const empty = sample();
+          const witness = combatAddEnemy(combat.tuning, 'normal', 4, 1.5);
+          Object.assign(witness, { phase: 'rest', timer: Infinity });
+          // Keep the field and witness in both renders so only aftermath adds submissions.
+          const baseline = sample();
+          let victim;
+          if (kind === 'locomotive') {
+            if (!combatEnterBoss(combatBossById.get(kind), () => false, 0)) throw new Error('Could not spawn Locomotive');
+            victim = placeFoundryBody(sim.enemies.at(-1), { x: 4, z: 0 });
+          } else victim = combatAddEnemy(combat.tuning, kind, 4, 0);
+          const hull = [sim.p.hp, witness.hp];
+          victim.hp = 0;
+          combatDeaths();
+          const credited = score;
+          const visible = [sample() > baseline];
+          if (mode !== 'play') {
+            visible.push(advance() > baseline);
+            if (mode === 'stage') return { visible, baseline };
+            resetCombat('range');
+            quiet();
+            const clean = [sample() === empty];
+            for (let i = 0; i < 24; i++) clean.push(advance() === empty);
+            return { visible, clean };
+          }
+          for (let i = 0; i < 30; i++) visible.push(advance() > baseline);
+          return { visible, harmless: sim.p.hp === hull[0] && witness.hp === hull[1] && score === credited };
+        },
+        locomotiveWreckHeading() {
+          resetCombat('range');
+          const origin = { x: 4, z: 0 };
+          if (!combatEnterBoss(combatBossById.get('locomotive'), () => false, 0)) throw new Error('Could not spawn Locomotive');
+          const boss = Object.assign(placeFoundryBody(sim.enemies.at(-1), origin), { angle: 0 });
+          combatBossTell(boss);
+          if (!sim.strikes.some(strike => strike.owner === boss && strike.ride)) throw new Error('Expected a committed windup');
+          drawWorld(0);
+          const body = modelBodyGroups('locomotive')[0].find(mesh => mesh.visible && mesh.count > 0);
+          const matrix = new THREE.Matrix4();
+          body.getMatrixAt(0, matrix);
+          const forward = new THREE.Vector3(0, 0, 1).transformDirection(matrix);
+          const facing = forward.x * Math.sin(boss.angle) + forward.z * Math.cos(boss.angle);
+          boss.hp = 0;
+          combatDeaths();
+          // The first detached plume comes off the nose, outside the central plume.
+          for (let i = 0; i < 20; i++) {
+            sim.time += 3 * STEP;
+            drawWorld(3 * STEP);
+            const plume = rangeArt.wreckage.plume;
+            for (let j = 0; j < plume.count; j++) {
+              plume.getMatrixAt(j, matrix);
+              const dx = matrix.elements[12] - origin.x, dz = matrix.elements[14] - origin.z;
+              const distance = Math.hypot(dx, dz);
+              if (distance > 1.2 && drawnMeshes([plume]).size) {
+                return { facing, alignment: (dx * forward.x + dz * forward.z) / distance };
+              }
+            }
+          }
+          throw new Error('No detached locomotive wreck plume was drawn');
+        },
         bossModelSmoke() {
           const matrix = new THREE.Matrix4();
           const spawn = profile => {
@@ -819,6 +904,57 @@ test('debrief input and Field preference in Chromium', {
         assert.ok(fits, `${text} must fit within its readout`);
       }
     });
+
+    await check('unmarked creature and mechanical boss deaths draw harmless aftermath that clears on reset', async ({ page, deploy }) => {
+      await page.getByLabel('Field', { exact: true }).selectOption('range');
+      await deploy();
+      const probe = (kind, mode) => page.evaluate(
+        ({ kind, mode }) => window.debriefTest.deathVisualSmoke(kind, mode), { kind, mode });
+      const creature = await probe('normal');
+      const boss = await probe('locomotive');
+      assert.ok(creature.visible.some(Boolean), 'A creature defeat draws a visible rupture');
+      assert.equal(creature.visible.at(-1), false, 'The creature aftermath expires');
+      assert.ok(boss.visible.lastIndexOf(true) > creature.visible.lastIndexOf(true),
+        'The mechanical boss still draws aftermath after the creature effect expires');
+      assert.equal(boss.visible.at(-1), false, 'Boss wreckage naturally stops drawing in the live field');
+      assert.ok(creature.harmless && boss.harmless, 'The unmarked aftermath causes no damage or extra defeat credit');
+      const retry = await probe('locomotive', 'reset');
+      assert.ok(retry.visible.at(-1), 'The reset interrupts live boss aftermath');
+      assert.ok(retry.clean.every(Boolean), 'Neither existing debris nor delayed effects reach the reset field');
+    });
+
+    await check('the Locomotive wreck opens along its last rendered windup heading', async ({ page, deploy }) => {
+      await page.getByLabel('Field', { exact: true }).selectOption('range');
+      await deploy();
+      const { facing, alignment } = await page.evaluate(() => window.debriefTest.locomotiveWreckHeading());
+      assert.ok(Math.abs(facing) < .3, 'The windup visibly turns away from the simulation heading');
+      assert.ok(alignment > .8, 'The detached plume opens along the last visible heading, not the simulation heading');
+    });
+
+    for (const screen of ['loss', 'pause']) {
+      await check(`boss wreckage ${screen === 'loss' ? 'clears after loss' : 'stays frozen during pause'}`, async ({
+        page, deploy, press, lose,
+      }) => {
+        await page.getByLabel('Field', { exact: true }).selectOption('range');
+        await deploy();
+        const { visible, baseline } = await page.evaluate(() => window.debriefTest.deathVisualSmoke('locomotive', 'stage'));
+        assert.ok(visible.at(-1), 'The screen transition interrupts live wreckage');
+        if (screen === 'loss') await lose();
+        else {
+          await press('p');
+          assert.ok(await page.locator('#paused.show').isVisible());
+        }
+        const frames = count => page.evaluate(count => window.debriefTest.deathVisualFrames(count), count);
+        const before = await frames(0);
+        const after = await frames(30);
+        assert.equal(after.time, before.time, 'The combat clock stays frozen');
+        if (screen === 'loss') assert.ok(after.load <= baseline, 'Wreckage no longer draws behind the debrief');
+        else {
+          assert.ok(before.load > baseline, 'Pausing leaves the wreckage visible');
+          assert.equal(after.load, before.load, 'Paused frames do not consume the effect');
+        }
+      });
+    }
 
     await check('every roster boss and Board phase draws its model in Chromium', async ({ page, deploy }) => {
       await page.getByLabel('Field', { exact: true }).selectOption('range');

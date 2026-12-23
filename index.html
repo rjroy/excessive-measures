@@ -7950,6 +7950,7 @@ function buildWorld() {
   a.hostileGuides = [];
   a.enemyAbility = { planes: [], pulses: Array.from({ length: 36 }, () => ({ at: -Infinity })),
     dust: rangeParticlePool(RANGE_ENEMY_FLECK_LIMIT, true), next: 0, used: 0, links: 0, strides: 0, flecks: 0 };
+  a.wreckage = rangeWreckage(a.arena);
   a.machineMotion = new WeakMap();
   a.machineStrikes = new Map();
   a.drones = rangeDroneModels(a.arena);
@@ -11001,8 +11002,321 @@ function flatsSpawnView() {
   return view;
 }
 
+// Each machine breaks at the core, then at its own weak points. Coordinates
+// are [seconds after defeat, across, forward] in the machine's final heading.
+// These are visual beats, never ordnance or delayed simulation callbacks.
+const RANGE_BREAKS = {
+  shear:          [[.17, -.97, 1.17], [.38, .97, 1.17]],
+  flywheel:       [[.13, 1.24, .55], [.25, .23, -1.36], [.39, -1.23, .43]],
+  collector:      [[.20, -.76, .88], [.22, .76, .88], [.42, 0, -.63]],
+  excavator:      [[.14, 0, .77], [.30, 0, 1.63], [.44, -.54, -.69]],
+  foundry:        [[.15, -.46, .74], [.23, .48, .97], [.49, 0, -.37]],
+  surveyor:       [[.12, -.96, -.56], [.26, .97, -.54], [.38, 0, .93]],
+  architect:      [[.17, -1.14, .16], [.19, 1.14, .16], [.45, 0, -.47]],
+  switchboard:    [[.12, -1.16, 0], [.23, -.38, 0], [.34, .38, 0], [.45, 1.16, 0]],
+  locomotive:     [[.15, 0, 1.71], [.29, -.45, .47], [.42, .44, -.57], [.56, 0, -1.54]],
+  quartermaster:  [[.20, -.93, -.35], [.38, .93, -.35]],
+  centrifuge:     [[.12, .04, 1.63], [.26, 1.43, -.81], [.40, -1.43, -.81]],
+  undertow:       [[.18, -.94, 0], [.34, .94, 0], [.48, 0, .71]],
+  guillotine:     [[.16, -1.28, 0], [.18, 1.28, 0], [.49, 0, .46]],
+  cathedral:      [[.12, -1.07, -.85], [.22, 1.07, -.85], [.36, 0, .42], [.50, 0, 1.51]],
+  hydra:          [[.15, -.73, -.61], [.28, .73, -.61], [.47, 0, 1.12]],
+  'event-horizon': [[.13, 1.12, -.67], [.24, -.97, -.46], [.36, .09, .67], [.53, 0, 0]],
+  director:       [[.13, -.95, -.54], [.25, -.95, .68], [.37, .95, -.54], [.49, .95, .68]],
+  auditor:        [[.14, -.79, -1.12], [.24, -.79, -.09], [.34, -.79, 1.11], [.51, .71, 0]],
+  board:          [[.12, 0, 1.46], [.20, 0, -1.46], [.28, 1.26, -.73],
+                   [.36, -1.26, .73], [.44, 1.26, .73], [.52, -1.26, -.73], [.63, 0, 0]],
+};
+
+// A broken silhouette, hot heart and ragged charcoal curls instead of a
+// radial blast ring. Each small plume rolls over and dies in its own time.
+function rangeWreckPlume() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    vertexShader: `
+      attribute float age;
+      varying vec2 spot;
+      varying float t;
+      varying vec3 heat;
+      void main(){
+        spot=2.*uv-1.; t=age; heat=instanceColor;
+        gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
+      }`,
+    fragmentShader: `
+      varying vec2 spot;
+      varying float t;
+      varying vec3 heat;
+      void main(){
+        vec2 p=spot;
+        float a=atan(p.y,p.x+.0001);
+        float r=length(p)+.11*sin(5.*a+3.*t)+.06*cos(8.*a-4.*t)+.04*sin(13.*a);
+        float smoke=smoothstep(.12,.83,t);
+        float edge=1.-smoothstep(.61,.76,r);
+        float flame=1.-smoothstep(.35,.58,r+.59*smoke);
+        float core=1.-smoothstep(.09,.31,r+.82*t);
+        vec3 coal=mix(vec3(.038,.025,.029),vec3(.16,.16,.18),smoothstep(.25,.73,r));
+        vec3 c=mix(coal,heat,flame);
+        c=mix(c,vec3(1.,.89,.60),core);
+        gl_FragColor=vec4(c,edge*(1.-smoothstep(.10,1.,t))*.87);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+function rangeWreckage(parent) {
+  const { tint, mat } = rangeArt;
+  const batches = [];
+  function batch(geometry, count, material = new THREE.MeshBasicMaterial({
+    vertexColors: true, transparent: true, opacity: .91, side: THREE.DoubleSide, depthWrite: false,
+  })) {
+    const mesh = new THREE.InstancedMesh(geometry, material, count);
+    mesh.count = 0;
+    mesh.frustumCulled = mesh.visible = false;
+    material.forceSinglePass = true;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.setColorAt(0, tint.pearl);
+    mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+    parent.add(mesh);
+    batches.push(mesh);
+    return mesh;
+  }
+  const rim = new THREE.Color(1.6, 1.6, 1.6), face = new THREE.Color(1, 1, 1);
+  const bevel = new THREE.Color(.44, .44, .48), ink = new THREE.Color(.105, .10, .14);
+  // Curved, ridged chitin with a chipped inner edge. Narrow instances
+  // become splintered tusks, broad ones the plates of the mantle.
+  const scale = batch(scrapyardGeometry((part, tri) => {
+    const tip = [.29, .11, .59], spine = [-.04, .31, -.08], root = [-.08, 0, -.48];
+    const a = [-.54, 0, -.28], b = [-.31, .08, .30], c = [.39, 0, -.35], d = [.30, .13, .16];
+    tri(root, a, spine, bevel); tri(a, b, spine, face); tri(b, tip, spine, rim);
+    tri(tip, d, spine, face); tri(d, c, spine, bevel); tri(c, root, spine, ink);
+  }), 168);
+  // Folded and torn sheet with a dark underside and a bright sheared lip.
+  const scrap = batch(scrapyardGeometry((part, tri) => {
+    const a = [-.43, -.11, -.55], b = [.48, .06, -.42], c = [.44, .29, -.08];
+    const d = [-.51, .08, .04], e = [-.37, .22, .57], f = [.51, -.19, .39], g = [.21, .08, .21];
+    tri(a, b, c, bevel); tri(a, c, d, face); tri(d, c, g, rim);
+    tri(d, g, e, bevel); tri(c, f, g, ink); tri(a, d, [-.58, -.08, -.05], ink);
+  }), 128);
+  const drop = batch(scrapyardGeometry((part, tri) => {
+    const tail = [0, 0, -.62], left = [-.49, 0, .12], right = [.49, 0, .12], crown = [.06, .4, .15];
+    const a = [-.29, 0, .43], b = [.29, 0, .43];
+    tri(tail, left, crown, face); tri(left, a, crown, rim); tri(a, b, crown, face);
+    tri(b, right, crown, bevel); tri(right, tail, crown, face);
+  }), 240);
+  const spark = batch(scrapyardGeometry((part, tri) => {
+    const a = [-.5, 0, .26], b = [.5, 0, .26], tip = [0, 0, .50], tail = [0, 0, -.59];
+    tri(tail, a, b, face); tri(tip, a, b, rim);
+    // A burnt edge keeps the hot filament visible over pale ground.
+    tri(tail, a, [-.95, 0, .22], ink);
+  }), 256);
+  const plume = batch(new THREE.PlaneGeometry(), 64, rangeWreckPlume());
+  plume.geometry.setAttribute('age', new THREE.InstancedBufferAttribute(new Float32Array(64), 1)
+    .setUsage(THREE.DynamicDrawUsage));
+  const steel = new THREE.Color('#aebfca'), copper = new THREE.Color('#dc8856');
+  const gold = new THREE.Color('#ffcc69'), sea = rangeMix(tint.cold, mat.chitin.color, .36);
+  const stamp = new THREE.Object3D();
+  stamp.rotation.order = 'YXZ'; // Pitch onto the deck before turning about world up.
+  return {
+    batches, stamp, scrap, scale, drop, spark, plume, headings: new WeakMap(),
+    reduced: matchMedia('(prefers-reduced-motion: reduce)'),
+    slots: Array.from({ length: 32 }, () => ({ at: -Infinity })), next: 0, heavy: 0,
+    steel, gold, coal: new THREE.Color('#444656'),
+    shell: rangeMix(mat.carapace.color, tint.violet, .36),
+    ichor: rangeMix(tint.violet, tint.pearl, .27), amber: rangeMix(tint.hazard, tint.helio, .25),
+    alloys: { shear: mat.shell.color, flywheel: tint.cold, collector: gold, excavator: copper,
+      foundry: tint.helio, surveyor: tint.orbital, architect: gold, switchboard: tint.cold,
+      locomotive: copper, quartermaster: mat.claw.color, centrifuge: steel, undertow: sea,
+      guillotine: steel, cathedral: gold, hydra: tint.cold, 'event-horizon': tint.violet,
+      director: copper, auditor: mat.claw.color, board: gold,
+      head: tint.cold, turret: tint.violet, guard: copper, repair: tint.acid, barricade: steel, pylon: tint.orbital },
+  };
+}
+
+// A deployment changes even on a retry before the first clock tick.
+function rangeWreckPool() {
+  const pool = rangeArt.wreckage;
+  if (pool.wave !== combat.deployment) {
+    pool.wave = combat.deployment;
+    pool.heavy = pool.next = 0;
+    for (const slot of pool.slots) slot.at = -Infinity;
+  }
+  return pool;
+}
+
+// The last Board panel fires at .63. Its tail must settle before even
+// an immediate wave clear stops the simulation clock for the field offer.
+const RANGE_WRECK_CORE = .94, RANGE_WRECK_SECONDARY = .60;
+
+function rangeBreakEnemy(enemy) {
+  const pool = rangeWreckPool();
+  // Reserve the first four slots for staged wrecks, so even a mass defeat
+  // of the boss's own escorts cannot evict its secondary explosions.
+  const boss = enemy.bossId, machine = boss || enemy.bossAux;
+  const slot = pool.slots[boss ? pool.heavy++ % 4 : 4 + pool.next++ % (pool.slots.length - 4)];
+  slot.kind = machine || enemy.kind || (enemy.charger ? 'charger' : 'normal');
+  slot.machine = Boolean(machine);
+  slot.breaks = boss ? RANGE_BREAKS[boss] : null;
+  slot.x = enemy.x;
+  slot.z = enemy.z;
+  slot.yaw = pool.headings.get(enemy) ?? enemy.angle ?? 0;
+  slot.at = sim.time;
+  slot.seed = (pool.next + pool.heavy) * 2.39996;
+  slot.cold = usesCryo();
+  slot.dense = null;
+  slot.duration = boss ? RANGE_WRECK_CORE : machine ? .54 : slot.kind === 'mite' ? .39
+    : enemy.charger || slot.kind === 'broodmother' ? .69 : .57;
+  slot.end = slot.at + (slot.breaks ? Math.max(slot.duration, slot.breaks.at(-1)[0] + RANGE_WRECK_SECONDARY) : slot.duration);
+  slot.size = boss ? (boss === 'board' ? 1.25 : 1) : machine ? (machine === 'barricade' ? .81 : .58)
+    : slot.kind === 'mite' ? .56 : enemy.charger ? 1.45 : slot.kind === 'broodmother' ? 1.24
+    : slot.kind === 'normal' && !enemy.mutations?.length ? .88 : 1.06;
+}
+
+function rangeRupture(pool, e, age, quiet, dense) {
+  const { tint, mat } = rangeArt, { kind, size } = e;
+  const mite = kind === 'mite', brood = kind === 'broodmother', tusks = kind === 'charger';
+  const spitter = kind === 'artillery', lure = kind === 'shepherd', twin = kind === 'splitter';
+  const t = age / e.duration;
+  const warm = brood || spitter || tusks;
+  const shell = warm ? mat.shell.color : lure ? tint.cold : pool.shell;
+  const sap = e.cold ? tint.frost : lure ? tint.orbital : warm || mite ? pool.amber : pool.ichor;
+  const p = quiet ? .21 : t, lift = spitter || lure ? 1.24 : .52;
+  const shrink = size * rangeClamp((1 - t) * (quiet ? 1.4 : 3.7));
+  const n = quiet || mite ? 3 : dense ? 4 : tusks || brood ? 8 : 6;
+  // Splitter halves peel away from the new brood. The first two plates
+  // of a Charger are pale tusks, still travelling along the charge axis.
+  for (let i = 0; i < n; i++) {
+    const side = i % 2 ? 1 : -1, tooth = tusks && i < 2;
+    const yaw = e.yaw + (tooth ? side * .52 : twin ? side * (1.07 + i * .19) : e.seed + i * 2.4);
+    const flight = rangeClamp(p * (1.22 + .16 * (i % 3)));
+    const hop = (1 - flight) * (lift + flight * (1.4 + .79 * (i % 3)));
+    const distance = size * (.24 + (.76 + i % 4 * .126) * (2 - flight) * flight);
+    const x = e.x + Math.sin(yaw) * distance, z = e.z + Math.cos(yaw) * distance;
+    const width = tooth ? .23 : lure ? .24 : twin || brood ? .45 : .36;
+    const long = tooth || lure ? .71 : i % 3 ? .44 : .61;
+    const color = tooth ? mat.claw.color : i % 3 === 2 ? sap : i % 3 ? shell : warm ? mat.hide.color : mat.chitin.color;
+    rangeTrialStamp(pool, pool.scale, color, x, .074 + size * hop, z,
+      shrink * width, shrink * .54, shrink * long, hop * .73, yaw + side * flight * 3.6, side * hop * 3.9);
+  }
+  // Short wet jets run ahead of the shell, then flatten into separated
+  // beads. No lasting puddle or outlined footprint that could read as acid.
+  const jets = quiet || mite ? 3 : dense ? 5 : brood ? 12 : 9;
+  for (let i = 0; i < jets; i++) {
+    const u = rangeClamp(p * (1.62 + .19 * (i % 4)));
+    const yaw = e.yaw + (spitter && i < 4 ? -.69 + i * .45 : e.seed + .9 + i * 2.4);
+    const distance = size * (.114 + (.62 + (i * 7 % 13) * .061) * (2 - u) * u);
+    const x = Math.sin(yaw), z = Math.cos(yaw);
+    const h = size * (1 - u) * (lift + u * (i % 2 ? 2.4 : .85));
+    const width = shrink * (brood ? .246 : i % 2 ? .17 : .136);
+    const length = width * (brood ? 1.18 : 1.45 + 2.32 * (1 - u));
+    rangeTrialStamp(pool, pool.drop, i % 4 ? sap : shell, e.x + x * distance, .048 + h, e.z + z * distance,
+      width, width * (1 - .91 * u), length, 0, yaw);
+    if (!dense && !quiet && !mite && i % 2) {
+      const tail = distance - .40 * length - width * .63;
+      rangeTrialStamp(pool, pool.drop, sap, e.x + x * tail, .051 + h * .76, e.z + z * tail,
+        width * .65, width * .52, width * .74, 0, yaw);
+    }
+  }
+}
+
+function rangeWreckBeat(pool, e, x, z, age, primary, quiet, dense) {
+  const boss = e.breaks, { tint } = rangeArt;
+  const t = age / (primary ? e.duration : RANGE_WRECK_SECONDARY);
+  if (t >= 1) return;
+  const p = quiet ? .17 : t, size = e.size * (primary ? 1 : .69);
+  const hot = e.cold ? tint.orbital : e.kind === 'foundry' ? pool.gold : tint.helio;
+  const alloy = pool.alloys[e.kind] ?? pool.steel;
+  const rotor = e.kind === 'flywheel' || e.kind === 'centrifuge' || e.kind === 'undertow';
+  const long = e.kind === 'shear' || e.kind === 'cathedral' || e.kind === 'guillotine';
+  const seed = e.seed + x * 1.19 + z * .83;
+  const fade = rangeClamp((1 - t) * (quiet ? 1.4 : 3.45));
+  const pieces = quiet ? 3 : !boss ? dense ? 2 : 4 : primary ? e.kind === 'board' ? 6 : 9 : 3;
+  for (let i = 0; i < pieces; i++) {
+    const yaw = e.yaw + (e.kind === 'board' && primary ? i * RANGE_TAU / 6 : seed + i * 2.4);
+    const f = rangeClamp(p * (1.24 + (i % 4) * .119));
+    const spin = rotor ? f * 1.56 : .16 * f;
+    const d = size * (.29 + (1.17 + (i * 3 % 7) * .168) * (2 - f) * f);
+    const hop = (1 - f) * (.67 + f * (2.76 + i % 3 * 1.57));
+    const chip = size * fade * (.68 + i % 3 * .18);
+    const color = i % 4 === 1 ? pool.coal : i % 4 === 3 ? pool.steel : alloy;
+    rangeTrialStamp(pool, pool.scrap, color, x + Math.sin(yaw + spin) * d, .088 + hop * size,
+      z + Math.cos(yaw + spin) * d, chip * (long ? .36 : .63), chip * .74,
+      chip * (long ? 1.42 : i % 2 ? .70 : .98), hop * 1.54, yaw + f * (i % 2 ? -4 : 5), hop * 2.51);
+  }
+  if (quiet) return;
+  // The hot flecks are short tapered streaks, not straight projectiles.
+  const sparks = boss ? primary ? 29 : 14 : dense ? 6 : 11;
+  for (let i = 0; i < sparks; i++) {
+    const u = p * (1.31 + (i * 13 % 17) * .076);
+    if (u >= 1) continue;
+    const yaw = seed + i * 2.39996, drift = rotor ? u * .94 : .12 * Math.sin(i);
+    const d = size * (.29 + (1.16 + i % 7 * .37) * u * (2 - u));
+    const h = size * (1 - u) * (.63 + u * (1.73 + i % 5 * .64));
+    const w = size * (.066 + .016 * (i % 3)) * (1 - .59 * u);
+    const color = i % 5 === 1 ? alloy : u < .38 && i % 3 ? tint.pearl : i % 2 ? hot : pool.gold;
+    rangeTrialStamp(pool, pool.spark, color, x + Math.sin(yaw + drift) * d, .086 + h, z + Math.cos(yaw + drift) * d,
+      w, w, size * (.32 + .135 * (i % 4)) * (1 - u), 0, yaw + drift * 1.7);
+  }
+  const mesh = pool.plume;
+  for (let i = 0; i < (boss ? primary ? 5 : 3 : 2); i++) {
+    const u = (p - i * .034) * 1.44;
+    if (u < 0 || u >= 1 || mesh.count === mesh.instanceMatrix.count) continue;
+    const yaw = seed + i * 2.4, d = i ? size * (.39 + .74 * u) : 0;
+    const r = size * (i ? 1.08 : 1.81) * (.74 + .62 * Math.sin(u * Math.PI));
+    mesh.geometry.attributes.age.setX(mesh.count, u);
+    rangeTrialStamp(pool, mesh, hot, x + Math.sin(yaw) * d, size * (.74 + 1.62 * u),
+      z + Math.cos(yaw) * d, r, r * .93, 1, -Math.PI / 2, yaw);
+  }
+}
+
+function rangeDrawWreckage() {
+  const pool = rangeWreckPool(), quiet = pool.reduced.matches;
+  if (pool.foundry !== rangeArt.inFoundry) {
+    // Under guides and warnings, including the Foundry's special deck
+    // pass. Debris still respects cover depth and never writes its own.
+    pool.foundry = rangeArt.inFoundry;
+    for (const mesh of pool.batches) {
+      const layer = mesh === pool.plume ? .5 : 1;
+      rangeHostileLayer(mesh, layer, FOUNDRY_DRAW.deck + layer * .5, THREE.NormalBlending);
+      mesh.material.depthTest = true;
+    }
+  }
+  for (const mesh of pool.batches) mesh.count = 0;
+  // Pause preserves the current frame; a debrief retires even unfired beats.
+  const ended = isDebrief();
+  let active = 0;
+  for (const e of pool.slots) {
+    if (e.at === -Infinity) continue;
+    if (ended || sim.time >= e.end) e.at = -Infinity;
+    else active++;
+  }
+  for (const e of pool.slots) {
+    if (e.at === -Infinity) continue;
+    const age = sim.time - e.at;
+    // Pick density once so fragments never pop back as the crowd thins.
+    const dense = e.dense ??= active > 8;
+    if (!e.machine) {
+      rangeRupture(pool, e, age, quiet, dense);
+      continue;
+    }
+    rangeWreckBeat(pool, e, e.x, e.z, age, true, quiet, dense);
+    if (!e.breaks || quiet) continue;
+    const sin = Math.sin(e.yaw), cos = Math.cos(e.yaw);
+    for (const [delay, side, front] of e.breaks) {
+      if (age < delay) break;
+      rangeWreckBeat(pool, e, e.x + side * cos + front * sin, e.z + front * cos - side * sin,
+        age - delay, false, quiet, dense);
+    }
+  }
+  for (const mesh of pool.batches) {
+    mesh.visible = mesh.count > 0;
+    if (!mesh.visible) continue;
+    mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
+  }
+  if (pool.plume.visible) pool.plume.geometry.attributes.age.needsUpdate = true;
+}
+
 const RANGE_FX_TIME = { beam: .19, 'arc-segment': .27, chain: .60, hit: .32,
-  dash: .29, burst: .40, frost: .34, shard: .23, mortar: .48, orbital: .43,
+  dash: .29, frost: .34, shard: .23, mortar: .48, orbital: .43,
   implosion: .43, mine: .38, infection: .49, unstable: .48, rebound: .34, aftershock: .34, relay: .40,
   'research-beam': .29, notice: .47, 'second-notice': .40, fallout: .51, rebate: .38, artillery: .42 };
 const RANGE_ARSENAL_TINT = {
@@ -11015,10 +11329,14 @@ const RANGE_SPLINTER_TINT = rangeTone('magenta', .65, .72);
 function fx(kind, x, z, r, x2, z2) {
   const a = rangeArt;
   if (!a.built) return;
-  if (kind === 'burst' && r !== 3.1) {
+  if (kind === 'burst') {
+    // Death bursts carry the defeated host instead of a ray endpoint.
     const item = rangeTrialItem(rangeTrialLoadout()?.destruction, 'destruction');
     if (item) rangeTrialEmit(a.trialLiveFx ??= rangeTrialEffects(a.arena), item, x, z);
-  } else if (kind === 'dash' && combat.dash === .23 && x === sim.p.x && z === sim.p.z) {
+    rangeBreakEnemy(x2);
+    return;
+  }
+  if (kind === 'dash' && combat.dash === .23 && x === sim.p.x && z === sim.p.z) {
     const item = rangeTrialItem(rangeTrialLoadout()?.dash, 'dash');
     if (item) {
       const pool = a.trialLiveFx ??= rangeTrialEffects(a.arena);
@@ -11049,7 +11367,7 @@ function fx(kind, x, z, r, x2, z2) {
   const frost = kind === 'frost', shard = kind === 'shard';
   const drone = shard && kit === 5 && r === 0.18;
   const payloadRay = kind === 'acid-shot' || kind === 'fuse-shot';
-  const coldBlast = frost || ((kind === 'chain' || kind === 'burst') && usesCryo());
+  const coldBlast = frost || (kind === 'chain' && usesCryo());
   const u = effect.mesh.material.uniforms;
   effect.kind = kind;
   effect.seed = (a.effectCursor % 97) * 1.79;
@@ -11066,8 +11384,7 @@ function fx(kind, x, z, r, x2, z2) {
   effect.mesh.rotation.set(-Math.PI / 2, 0, 0);
   u.mode.value = coldBlast ? 8 : kind === 'implosion' ? 12 : 5;
   u.tint.value = a.tint[RANGE_ARSENAL_TINT[kind]] ??
-    (coldBlast ? a.tint.frost : kind === 'hit' ? a.tint.red : kind === 'dash' ? a.tint.cold :
-      kind === 'burst' ? a.tint.violet : a.tint.helio);
+    (coldBlast ? a.tint.frost : kind === 'hit' ? a.tint.red : kind === 'dash' ? a.tint.cold : a.tint.helio);
   if (effect.ray) {
     const dx = x2 - x, dz = z2 - z, length = Math.hypot(dx, dz);
     effect.dx = dx;
@@ -11472,6 +11789,9 @@ function rangeMachinePose(e, set, i, strike, pose, foot, matrix, shadowY = null)
       kind === 'head' && strike.source === e && !strike.spent))
     pose.rotation.y = Math.PI / 2 - hazard.angle;
   if (kind === 'pylon' || kind === 'barricade' || kind === 'turret') pose.rotation.y = 0;
+  // A fatal hit can cancel the strike before the wreck is emitted. Keep
+  // the facing actually drawn, including windups and live sweep overrides.
+  rangeArt.wreckage.headings.set(e, pose.rotation.y);
   pose.updateMatrix();
   const joint = (group, x = 0, y = 0, z = 0, pitch = 0, yaw = 0, roll = 0, sx = 1, sy = 1, sz = 1) => {
     foot.position.set(x, y, z);
@@ -11883,6 +12203,7 @@ function drawWorld(dt) {
     rangeDrawOrdnance();
     if (!abilityQuiet) rangeDrawEnemyPulses();
     rangeDrawEnemies(abilityQuiet);
+    rangeDrawWreckage();
     rangeDrawEffects(state === 'paused' ? 0 : dt);
     rangeTrialDrawFx(trialFx, state === 'paused' ? 0 : dt, innerHeight * renderer.getPixelRatio());
   }
@@ -17524,7 +17845,7 @@ function combatDeaths() {
       e.dead = true;
       combat.deployment.defeated += e.threat ?? 0;
       deaths++;
-      fx('burst', e.x, e.z, e.charger ? 1.24 : 0.77);
+      fx('burst', e.x, e.z, e.charger ? 1.24 : 0.77, e);
       if (e.bossId) {
         trialBossDefeat(e);
         combat.bossFiles.add(e.bossId);
@@ -17535,7 +17856,6 @@ function combatDeaths() {
         combatCancelHostile(e);
         for (const unit of sim.enemies) if (unit.bossOwner === e) unit.hp = 0;
         noise(.32, .18, 580);
-        fx('burst', e.x, e.z, 3.1);
       }
       if (e.bossAux) combatCancelHostile(e);
       if (e.eliteTell) combatCancelHostile(e);
