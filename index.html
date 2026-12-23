@@ -2672,45 +2672,119 @@ function rangeDrawFlatsLandmarks() {
 
 function narrowsDust(halfX, halfZ, colors, random) {
   const canvas = document.createElement('canvas');
-  canvas.width = 1024;
-  canvas.height = 768;
-  const ctx = canvas.getContext('2d'), { width, height } = canvas;
-  const texels = ctx.createImageData(width, height), dust = colors.dust.getHex();
-  const rgb = [dust >> 16, (dust >> 8) & 255, dust & 255];
-  for (let z = 0, i = 0; z < height; z++) for (let x = 0; x < width; x++, i += 4) {
-    const drift = 3 * Math.sin(z * .034 + Math.sin(x * .021) * 2.4)
-      + 4 * Math.sin(x * .011 + z * .021) + 2.7 * Math.cos(x * .008 - z * .005);
-    const grit = drift + (random() - .5) * 9;
-    for (let c = 0; c < 3; c++) texels.data[i + c] = rgb[c] + grit;
-    texels.data[i + 3] = 255;
-  }
-  ctx.putImageData(texels, 0, 0);
+  canvas.width = 1792;
+  canvas.height = 1344;
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true }), { width, height } = canvas;
   ctx.translate(width / 2, height / 2);
   ctx.scale(width / (2 * halfX), height / (2 * halfZ));
-  const bank = colors.bank.getStyle(), clear = `#${colors.bank.getHexString()}00`, chip = colors.chip.getStyle();
-  const apron = (x, z, dx, dz, length) => {
-    for (let t = .45; t < length; t += 1.45) {
-      const cx = x + dx * t - dz * .19, cz = z + dz * t + dx * .19;
-      const spread = 1.15 + random() * 1.45;
-      const tint = ctx.createRadialGradient(cx, cz, .05, cx, cz, spread);
-      tint.addColorStop(0, bank);
-      tint.addColorStop(1, clear);
-      ctx.globalAlpha = .45;
-      ctx.fillStyle = tint;
-      ctx.fillRect(cx - spread, cz - spread, 2 * spread, 2 * spread);
-      ctx.fillStyle = chip;
-      for (let i = 0; i < 5; i++) {
-        const along = random() - .5, away = .19 + random() ** 2 * 1.72;
-        const xx = cx + dx * along - dz * away, zz = cz + dz * along + dx * away;
-        const size = .045 + random() ** 2 * .23;
-        ctx.globalAlpha = .23 + random() * .35;
-        ctx.beginPath();
-        ctx.moveTo(xx - size, zz + size * .21);
-        ctx.lineTo(xx + size * .42, zz - size * .53);
-        ctx.lineTo(xx + size, zz + size * .27);
-        ctx.fill();
+  const bank = colors.bank.getStyle(), chip = colors.chip.getStyle(), sand = '#e5b67c', shale = '#48353a';
+  const fill = (color, alpha) => {
+    ctx.fillStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.fill();
+  };
+  const stroke = (color, alpha, size) => {
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = size;
+    ctx.stroke();
+  };
+  ctx.fillStyle = colors.dust.getStyle();
+  ctx.fillRect(-halfX, -halfZ, halfX * 2, halfZ * 2);
+  // Long wind-planed streaks cross the older, flatter deposits.
+  for (let i = 0; i < 580; i++) {
+    const x = (random() * 2 - 1) * halfX, z = (random() * 2 - 1) * halfZ;
+    const w = 1 + 13 * random(), h = .25 + 4.3 * random() ** 2;
+    ctx.beginPath();
+    ctx.moveTo(x - w, z - w * .31);
+    ctx.quadraticCurveTo(x, z - h * 1.7, x + w, z + w * .21);
+    ctx.quadraticCurveTo(x + w * .1, z + h, x - w, z - w * .31);
+    fill(i % 3 ? sand : bank, .025 + .074 * random());
+  }
+  // Old streambeds braid around the rock spines, with a dark cut bank and
+  // pale gravel bars on the inside bends. No closed paths or raised borders.
+  const wash = (points, breadth) => {
+    const path = [];
+    for (let j = 1; j < points.length; j++) {
+      const [x, z] = points[j - 1], [u, v] = points[j];
+      const distance = Math.hypot(u - x, v - z), steps = Math.ceil(distance / .8);
+      for (let k = 0; k < steps; k++) {
+        const t = k / steps, n = path.length;
+        const drift = .52 * Math.sin(.37 * n) + .28 * Math.sin(.56 * n) + .32 * (random() - .5);
+        const dx = (z - v) / distance, dz = (u - x) / distance;
+        path.push([x + t * (u - x) + drift * dx, z + t * (v - z) + drift * dz, dx, dz]);
       }
     }
+    ctx.lineCap = ctx.lineJoin = 'round';
+    for (const [offset, thickness, color, alpha] of [[0, 4.6, sand, .08], [0, 3.64, bank, .16],
+      [.32, 2.4, sand, .13], [-1.27, .15, shale, .20], [-.94, .31, shale, .17],
+      [-.33, .19, sand, .19], [.81, .48, sand, .09], [1.38, .10, bank, .23]]) {
+      ctx.beginPath();
+      for (let k = 0; k < path.length; k++) {
+        const [x, z, dx, dz] = path[k];
+        const push = breadth * (offset * (.79 + .26 * Math.cos(k * .27)) + .21 * Math.sin(k * .43 + offset));
+        ctx.lineTo(x + dx * push, z + dz * push);
+      }
+      stroke(color, alpha, thickness * breadth);
+    }
+  };
+  wash([[-73, -22], [-52, -16], [-40, -20], [-30, -19], [-18, -13], [-6, -17],
+    [4, -12], [5, -4], [2, 4], [5, 11], [17, 14], [30, 16], [31, 31], [20, 55]], 1);
+  wash([[-36, -52], [-28, -38], [-13, -29], [2, -27], [20, -26], [19, -9],
+    [14, -1], [17, 9], [16, 14]], .71);
+  wash([[-75, 31], [-56, 14], [-38, 10], [-32, 22], [-14, 22], [-6, 20], [5, 11]], .84);
+  wash([[-20, 52], [-12, 37], [1, 24], [-6, 9], [-21, 5], [-29, -3], [-34, -11]], .62);
+  wash([[58, -52], [46, -29], [45, -14], [31, -9], [34, 2], [52, 8], [43, 25], [55, 52]], 1.17);
+  // Angular fragments are painted into the sand. Only the precisely bounded
+  // cliff mesh rises above this plane, including at the narrowest cuts.
+  const flakes = (x, z, size) => {
+    const w = size * (.61 + .81 * random()), h = size * (.31 + .65 * random());
+    ctx.beginPath();
+    ctx.moveTo(x - w, z + h * .18);
+    ctx.lineTo(x + .36 * w, z - h);
+    ctx.lineTo(x + w, z + .39 * h);
+    ctx.lineTo(x - .32 * w, z + h);
+    fill(chip, .64);
+    ctx.beginPath();
+    ctx.moveTo(x - w * .56, z + h * .13);
+    ctx.lineTo(x + .38 * w, z - h * .84);
+    ctx.lineTo(x + w, z + .27 * h);
+    fill(sand, .37 + random() * .35);
+  };
+  for (let i = 0; i < 3700; i++) {
+    const x = (random() * 2 - 1) * halfX, z = (random() * 2 - 1) * halfZ;
+    ctx.fillStyle = i % 3 ? shale : sand;
+    ctx.globalAlpha = .09 + .19 * random();
+    for (let j = 0; j < 4; j++) {
+      const u = random() * 1.9;
+      ctx.fillRect(x + u, z + random() * .55 + u * .26, .065 + random() ** 5 * .36, .06 + random() * .097);
+    }
+  }
+  const shade = ctx.createLinearGradient(0, 0, 0, 1.93);
+  shade.addColorStop(0, `#${colors.chip.getHexString()}c9`);
+  shade.addColorStop(.30, `#${colors.bank.getHexString()}87`);
+  shade.addColorStop(1, `#${colors.bank.getHexString()}00`);
+  const apron = (x, z, dx, dz, length) => {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.rotate(Math.atan2(dz, dx));
+    ctx.globalAlpha = .92;
+    ctx.fillStyle = shade;
+    ctx.fillRect(0, 0, length, 1.94);
+    for (let t = .22; t < length; t += 1.07) {
+      const spread = .44 + random() ** 2 * 1.6;
+      ctx.beginPath();
+      ctx.moveTo(t - .74, 0);
+      ctx.lineTo(t - .42, spread * .57);
+      ctx.lineTo(t + .06, spread * .79);
+      ctx.lineTo(t + .87, 0);
+      fill(bank, .31);
+      for (let i = 0; i < 7; i++) {
+        const along = random() * 1.48 - .74, away = .06 + random() ** 2 * spread;
+        flakes(t + along, away, .044 + random() ** 2 * .235 * (1 - away * .32));
+      }
+    }
+    ctx.restore();
   };
   for (const { x1, z1, x2, z2 } of narrowsWalls) {
     apron(x1, z1, 0, 1, z2 - z1);
@@ -2718,128 +2792,300 @@ function narrowsDust(halfX, halfZ, colors, random) {
     apron(x2, z2, 0, -1, z2 - z1);
     apron(x2, z1, -1, 0, x2 - x1);
   }
+  for (let i = 0; i < 4; i++) {
+    const edge = i % 2 ? halfX : halfZ, span = i % 2 ? halfZ : halfX;
+    const fade = ctx.createLinearGradient(0, edge - 7, 0, edge - 1);
+    fade.addColorStop(0, `#${colors.dust.getHexString()}00`);
+    fade.addColorStop(1, colors.dust.getStyle());
+    ctx.fillStyle = fade;
+    ctx.globalAlpha = 1;
+    ctx.fillRect(-span, edge - 7, span * 2, 8);
+    ctx.rotate(Math.PI / 2);
+  }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
+  map.minFilter = THREE.LinearFilter;
+  map.generateMipmaps = false;
   return map;
 }
 
-function narrowsStone(colors, random) {
-  const vertices = [], pigments = [];
-  const tint = new THREE.Color();
-  function triangle(a, b, c, color, weather) {
-    vertices.push(...a, ...b, ...c);
-    tint.copy(color).lerp(colors.dust, weather);
-    for (let i = 0; i < 3; i++) pigments.push(tint.r, tint.g, tint.b);
-  }
-  // The toe covers exactly the collision rectangle. All ledges and crown facets retreat inward.
-  const strata = [[0, 0, 0], [.08, 0, 0], [.29, .10, 1], [.33, .25, 2],
-    [.58, .34, 3], [.64, .45, 2], [.83, .51, 4], [1, .75, 5]];
-  for (const { x1, z1, x2, z2 } of narrowsWalls) {
-    const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
-    const hx = (x2 - x1) / 2, hz = (z2 - z1) / 2, height = .87 + random() * .40;
-    const edges = [], corners = [[-1, -1], [-1, 1], [1, 1], [1, -1]];
-    for (let side = 0; side < 4; side++) {
-      const [x, z] = corners[side], [xx, zz] = corners[(side + 1) % 4];
-      const count = Math.max(1, Math.ceil((side % 2 ? hx : hz) * 2 / 2.6));
-      for (let i = 0; i < count; i++) {
-        const t = (i ? i + (random() - .5) * .45 : 0) / count;
-        edges.push([x + (xx - x) * t, z + (zz - z) * t, .62 + random() * .76,
-          .77 + random() * .24, random() * .16]);
+// Tilt the bedding through the mesh in world space. The same bands that crop
+// out on a cliff face sweep across its crown and pick up on the next slab.
+function narrowsBedding(random) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+  ctx.fillStyle = '#fff9ef';
+  ctx.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 40; i++) {
+    const y = 256 * random(), phase = y * RANGE_TAU / 256;
+    ctx.strokeStyle = i % 3 ? '#863f2e' : '#562c33';
+    ctx.lineWidth = i % 7 ? 1 + random() * 4 : 10 + random() * 15;
+    ctx.globalAlpha = .07 + .18 * random();
+    ctx.beginPath();
+    for (const offset of [-256, 0, 256]) {
+      for (let j = 0; j <= 48; j++) {
+        const t = j * RANGE_TAU / 48;
+        const v = y + offset + 15 * Math.cos(t + phase) + 5 * Math.sin(3 * t + phase * 2);
+        if (!j) ctx.moveTo(0, v);
+        else ctx.lineTo(j * 512 / 48, v);
       }
     }
-    const layers = strata.map(([y, inset]) => edges.map(([x, z, cut, rise]) => [
-      cx + x * (hx - Math.min(hx * .65, inset * cut)), y * rise * height,
-      cz + z * (hz - Math.min(hz * .65, inset * cut)),
-    ]));
-    for (let i = 0; i < edges.length; i++) {
-      const next = (i + 1) % edges.length, weather = edges[i][4];
-      for (let k = 1; k < layers.length; k++) {
-        const base = layers[k - 1], top = layers[k], color = colors.stone[strata[k][2]];
-        triangle(base[i], base[next], top[next], color, weather);
-        triangle(base[i], top[next], top[i], color, weather + .04);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 1700; i++) {
+    ctx.fillStyle = i % 3 ? '#542830' : '#fff7e2';
+    ctx.globalAlpha = .14 + .29 * random();
+    ctx.fillRect(512 * random(), 256 * random(), 1 + random() ** 4 * 9, 1 + random() * 2);
+  }
+  // Short joints cut across the beds. A chipped sunward edge tapers into
+  // the grain; neither lip can spill beyond the modeled sandstone.
+  for (let i = 0; i < 16; i++) {
+    const x = 64 + 384 * random(), y = 57 + 142 * random(), skew = random() - .5;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    for (let j = 1; j < 7; j++)
+      ctx.lineTo(x + 14 * skew * j + 13 * (random() - .5), y + (i % 2 ? -1 : 1) * 8 * j);
+    ctx.strokeStyle = '#ffebbd';
+    ctx.globalAlpha = .54;
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(-1.3, 0);
+    ctx.strokeStyle = '#411f25';
+    ctx.lineWidth = 2.8;
+    ctx.stroke();
+    ctx.restore();
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.wrapS = map.wrapT = THREE.RepeatWrapping;
+  return map;
+}
+
+function narrowsStone(colors, random, stations) {
+  const vertices = [], pigments = [], uv = [], tint = new THREE.Color();
+  const between = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  function triangle(a, b, c, color, light) {
+    tint.copy(color).multiplyScalar(light);
+    for (const [x, y, z] of [a, b, c]) {
+      vertices.push(x, y, z);
+      uv.push(.063 * x + .043 * z, .116 * z - .074 * x + .71 * y);
+      pigments.push(tint.r, tint.g, tint.b);
+    }
+  }
+  function join(bottom, top, color, light) {
+    for (let j = 0; j < bottom.length; j++) {
+      const k = (j + 1) % bottom.length, fade = light * (.84 + .21 * random());
+      triangle(bottom[j], bottom[k], top[k], color, fade);
+      triangle(bottom[j], top[k], top[j], color, fade + .09);
+    }
+  }
+  const bands = [[0, .02, 1], [.19, .07, 3], [.26, .14, 2], [.47, .17, 3],
+    [.54, .245, 4], [.63, .22, 1], [.88, .25, 4], [1, .35, 5]];
+  for (const [index, { x1, z1, x2, z2 }] of narrowsWalls.entries()) {
+    const cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
+    const w = x2 - x1, d = z2 - z1, half = Math.max(w, d) / 2, side = Math.min(w, d) / 2;
+    const point = ([u, v], y) => w > d ? [cx + u, y, cz + v] : [cx - v, y, cz + u];
+    // The unbroken dark sill is the exact movement and line-of-fire rectangle.
+    // All cuts, including the deepest joints, stop at the sandstone bed above it.
+    const ring = (cut, y) => {
+      const a = half - cut, b = side - cut;
+      return [[-a, -b], [-a, b], [a, b], [a, -b]].map(p => point(p, y));
+    };
+    const foot = ring(0, 0), lip = ring(0, .108), bed = ring(.115, .235);
+    join(foot, lip, colors.stone[0], 1);
+    join(lip, bed, colors.stone[2], .84);
+    triangle(bed[0], bed[1], bed[2], colors.stone[0], 1.09);
+    triangle(bed[0], bed[2], bed[3], colors.stone[0], 1.09);
+
+    // Clip each corner of a convex block independently. Retreat toward its
+    // own center so even a projecting hard band stays inside the original cut.
+    function block(quad, height, bench = false) {
+      const center = between(between(quad[0], quad[2], .5), between(quad[1], quad[3], .5), .5);
+      const edges = [], weather = .86 + .28 * random();
+      for (let j = 0; j < 4; j++) {
+        const corner = quad[j], bevel = bench ? .12 : .052 + .26 * random();
+        for (const n of [3, 1]) {
+          edges.push({ p: between(corner, quad[(j + n) % 4], bevel * (.68 + random() * .5)),
+            cut: bench ? .57 : .46 + random() * .93, rise: bench ? 1 : .71 + random() * .29 });
+        }
       }
-      const cap = layers.at(-1);
-      triangle(cap[i], cap[next], [cx, height * .93, cz], colors.cap, weather * .74);
+      let base;
+      for (const [level, inset, rock] of bands) {
+        const top = edges.map(({ p, cut, rise }) =>
+          point(between(p, center, cut * inset), .226 + (height - .226) * level * rise));
+        if (base) join(base, top, colors.stone[rock], weather);
+        base = top;
+      }
+      const crown = point(center, height);
+      const cap = rangeMix(colors.cap, colors.stone[4], .56 * random());
+      for (let j = 0; j < base.length; j++) {
+        const k = (j + 1) % base.length;
+        triangle(base[j], base[k], crown, cap, weather * (.92 + .13 * random()));
+      }
+    }
+    // Long diagonal fractures meet short cross joints. Some layers have
+    // slumped into narrow fins, others still carry the old surveying gear.
+    const station = stations.get(index), end = half - .124, edge = side - .124;
+    const cuts = [];
+    let bench = -1;
+    function run(start, finish) {
+      const n = Math.max(1, Math.round((finish - start) / (3.35 + random() * 1.43)));
+      cuts.push([[start, -edge], [start, edge]]);
+      for (let j = 1; j < n; j++) {
+        const u = start + (finish - start) * j / n;
+        cuts.push([[u + random() * 2.04 - 1.02, -edge], [u + random() * 2.04 - 1.02, edge]]);
+      }
+    }
+    if (station) {
+      run(-end, station.offset - 2.45);
+      cuts.push([[station.offset - 2.45, -edge], [station.offset - 2.45, edge]]);
+      bench = cuts.length;
+      run(station.offset + 2.45, end);
+      station.origin = point([station.offset, 0], .64);
+    } else run(-end, end);
+    cuts.push([[end, -edge], [end, edge]]);
+    for (let j = 1; j < cuts.length; j++) {
+      const [a, b] = cuts[j - 1], [c, e] = cuts[j];
+      if (j === bench) {
+        block([a, b, e, c], .64, true);
+        continue;
+      }
+      const height = .84 + random() * .42;
+      const profile = random();
+      if (profile < .21) {
+        block([a, b, e, c], height);
+      } else {
+        const ledge = profile > .62;
+        const cut = () => ledge ? .15 + random() * .24 : .61 + random() * .22;
+        const p = between(a, b, cut()), q = between(c, e, cut());
+        block([a, p, q, c], ledge ? .49 + random() * .34 : height);
+        block([p, b, e, q], ledge ? height : .53 + random() * .35);
+      }
     }
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
   geometry.setAttribute('color', new THREE.Float32BufferAttribute(pigments, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.computeVertexNormals();
-  const stone = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .97 }));
+  const stone = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ vertexColors: true, map: narrowsBedding(random) }));
   stone.receiveShadow = true;
   return stone;
 }
 
-function narrowsSurvey(root, floor, halfX, halfZ, colors) {
-  const traces = rangeInk(colors.trace), stains = rangeInk(colors.bank);
-  const sites = [['OLD SURVEY', 0, 0], ['SILT WORKS', -.60, -.51], ['CORE YARD', .60, -.51],
-    ['PUMP RUIN', -.60, .51], ['DRY SPUR', .60, .51]];
-  const marked = [];
-  for (const [pattern, [name, ax, az]] of sites.entries()) {
-    let best = null, score = -Infinity;
-    for (let z = -halfZ + 5; z <= halfZ - 5; z += 2) for (let x = -halfX + 5; x <= halfX - 5; x += 2) {
-      const distance = Math.hypot(x - ax * halfX, z - az * halfZ);
-      if (distance > 21 || marked.some(([xx, zz]) => Math.hypot(x - xx, z - zz) < 18)) continue;
-      const clear = narrowsWalls.reduce((d, { x1, x2, z1, z2 }) =>
-        Math.min(d, Math.hypot(Math.max(x1 - x, 0, x - x2), Math.max(z1 - z, 0, z - z2))), 9);
-      const rank = clear - distance * .24;
-      if (clear < 4.3 || rank <= score) continue;
-      best = [x, z];
-      score = rank;
+function narrowsSurvey(root, floor, colors, stations) {
+  // Flush location stencils sit in the gaps between the actual trial circles.
+  const traces = rangeInk(colors.trace);
+  for (const [name, x, z] of [['OLD SURVEY', -1, -7.4], ['SILT WORKS', -44, -20],
+    ['CORE YARD', 33, -12.4], ['PUMP RUIN', -41, 13], ['DRY SPUR', 47, 18.5]]) {
+    root.add(rangeStencil(name, colors.letters, 6.5, 1.05, [x, .026, z]));
+    for (const side of [-1, 1]) {
+      rangeFlat(floor, traces, x + side * 3.24, .011, z, .064, .65);
+      rangeFlat(floor, traces, x + side * 3.48, .011, z, .36, .068);
     }
-    if (!best) continue;
-    marked.push(best);
-    const [x, z] = best;
-    // Flush scars from dismantled equipment, with no walls, glow, or active pad symbols.
-    if (pattern === 1 || pattern === 4) {
-      for (let i = 0; i < 3; i++) {
-        const zz = z + (i - 1) * .44;
-        const shift = pattern === 1 ? i * .22 : i * .98 - .98;
-        rangeFlat(floor, stains, x + shift, .009, zz, 4.75 - i * .72, .29);
-        rangeFlat(floor, traces, x + shift + .37, .013, zz, 2.15 - i * .48, .062);
-      }
-    } else {
-      const count = pattern === 0 ? 4 : pattern === 2 ? 5 : 2;
-      for (let i = 0; i < count; i++) {
-        const xx = x + (i - (count - 1) / 2) * (pattern === 3 ? 2.34 : 1.04);
-        const zz = z + .28 * Math.sin(i * 2 + pattern);
-        rangeFlat(floor, stains, xx, .009, zz, .91 + (pattern === 3 ? .79 : 0), 1.6 - i % 3 * .20);
-        if ((i + pattern) % 3 || pattern === 3) {
-          rangeFlat(floor, traces, xx, .013, zz, pattern === 3 ? 1.18 : .62, .075);
-          rangeFlat(floor, traces, xx, .013, zz - .25, .075, .42);
-        }
-      }
-    }
-    root.add(rangeStencil(name, colors.letters, 6.5, 1.05, [x, .026, z + 1.45]));
   }
+
+  // Everything with relief sits on a leveled bench inside an existing ridge.
+  // Keep the dusty field gear low and matte, with no active signal lights.
+  const kit = new THREE.Group(), iron = rangeSolid('#372e32'), brass = rangeSolid('#ce9048'),
+    canvas = rangeSolid('#d8bc89'), metal = rangeSolid('#8f8878'), glass = rangeSolid('#314957'),
+    enamel = rangeSolid('#4b706c'), copper = rangeSolid('#974827');
+  for (const { origin: [x, y, z], kind, angle } of stations.values()) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const at = (u, h, v) => [x + u * c + v * s, y + h, z + v * c - u * s];
+    const part = (mat, u, h, v, w, size, d, shape = 'box', yaw = 0) =>
+      rangePart(kit, mat, [w, size, d], at(u, h, v), shape, [0, angle + yaw, 0]);
+    const rod = (mat, a, b, size) => rangeRod(kit, mat, at(...a), at(...b), size);
+    if (kind === 'level') {
+      // Splayed tripod, brass sight and striped range pole laid on its side.
+      for (const [u, v] of [[-1.39, -.68], [.48, -.83], [-.48, .92]]) {
+        part(iron, u, .055, v, .26, .113, .26, 'piston');
+        rod(iron, [u, .076, v], [-.44, .33, -.19], .16);
+        rod(brass, [u, .13, v], [-.44, .41, -.19], .106);
+      }
+      part(iron, -.44, .37, -.19, .88, .136, .88, 'piston');
+      part(brass, -.44, .46, -.19, .72, .095, .72, 'piston');
+      rod(enamel, [-1.11, .49, -.43], [.24, .49, .05], .25);
+      rod(iron, [.17, .49, .02], [.45, .49, .12], .275);
+      rod(canvas, [.25, .49, .05], [.34, .49, .082], .29);
+      for (let k = 0; k < 9; k++) part(k % 2 ? copper : canvas, .95 + k * .049, .086,
+        -1.32 + k * .30, .132, .13, .31, 'box', .16);
+      part(iron, -.48, .105, 1.28, 1.67, .23, .51);
+      part(enamel, -.48, .24, 1.28, 1.54, .10, .43);
+      for (const u of [-1.02, .06]) part(metal, u, .27, 1.28, .096, .105, .45);
+    } else if (kind === 'relay') {
+      // A broken solar wing and a slack lead to a corroded field radio.
+      part(iron, -.38, .102, -.32, 2.41, .21, 1.71);
+      for (const v of [-.72, .08]) for (let k = 0; k < 4; k++) {
+        if (k === 3 && v > 0) continue;
+        const u = -1.23 + k * .565;
+        part(metal, u, .232, v, .55, .073, .76);
+        part(glass, u, .274, v, .48, .04, .68);
+        part(enamel, u, .296, v, .057, .018, .66);
+      }
+      part(metal, .27, .32, .37, .53, .066, .77, 'box', -.58);
+      part(glass, .27, .37, .37, .46, .05, .70, 'box', -.58);
+      part(iron, 1.17, .17, .52, .84, .35, 1.12);
+      part(enamel, 1.17, .36, .52, .76, .10, 1.02);
+      for (let k = 0; k < 4; k++) part(iron, 1.17, .42, .31 + k * .13, .58, .043, .062);
+      part(brass, 1.17, .428, .90, .57, .076, .14);
+      const wire = [[-1.24, .09, .51], [-1.08, .09, 1.08], [-.29, .09, 1.45], [.55, .09, 1.35], [1, .09, .89]];
+      for (let j = 1; j < wire.length; j++) rod(iron, wire[j - 1], wire[j], .091);
+    } else {
+      // Core samples, the winch drum and two discarded lengths of drill pipe.
+      part(iron, .78, .085, -.28, 1.21, .19, 2.23);
+      for (let i = 0; i < 4; i++) {
+        const u = .36 + .28 * i;
+        rod(i % 2 ? brass : canvas, [u, .22, -1.25], [u, .22, .61 - .14 * (i % 3)], .203);
+        part(copper, u, .31, -.63 + .21 * i, .18, .044, .078);
+      }
+      for (const [mat, size, h, d] of [[iron, 1.47, .06, .13], [copper, 1.22, .22, .26],
+        [metal, 1.44, .39, .12], [iron, 1.09, .46, .04], [brass, .48, .51, .11]])
+        part(mat, -.80, h, -.31, size, d, size, 'piston');
+      for (let k = 0; k < 5; k++) part(metal, -.80, .49, -.31, .93, .051, .087, 'box', k * Math.PI / 5);
+      for (const v of [1.03, 1.32]) rod(metal, [-1.32, .104, v], [1.13, .104, v - .14], .185);
+    }
+  }
+  root.add(rangeBake(kit, { receive: true }));
 }
 
 function narrowsArena() {
   const root = new THREE.Group(), floor = new THREE.Group(), { halfX, halfZ } = combatSites.narrows;
   const rgb = hex => new THREE.Color(hex);
   const colors = {
-    dust: rgb(_light ? '#ab9785' : '#655653'), bank: rgb(_light ? '#82695e' : '#49383a'),
-    chip: rgb(_light ? '#6b504a' : '#382b2e'), trace: rgb(_light ? '#71605d' : '#9c8377'),
-    letters: rgb(_light ? '#443a38' : '#cbb2a4'), cap: rgb(_light ? '#c99780' : '#9f705e'),
-    stone: (_light ? ['#574046', '#795a58', '#b67e69', '#825553', '#af7560', '#d1a184']
-      : ['#332930', '#573b41', '#925d52', '#724844', '#a06b56', '#b7856a']).map(rgb),
+    dust: rgb(_light ? '#b9a28c' : '#80665b'), bank: rgb(_light ? '#735446' : '#503537'),
+    chip: rgb(_light ? '#533d37' : '#2e2028'), trace: rgb(_light ? '#73594e' : '#b19174'),
+    letters: rgb(_light ? '#493830' : '#d2b899'), cap: rgb(_light ? '#e1a16f' : '#d78b56'),
+    stone: (_light ? ['#46313a', '#7c4238', '#b6714c', '#934332', '#d07745', '#f2b77c']
+      : ['#34202a', '#683737', '#ab6146', '#803431', '#bf6137', '#ee9b5a']).map(rgb),
   };
+  // Wall index, position along its spine, finds left on the cut bench, yaw.
+  const stations = new Map([[0, -3.6, 'level', .21], [1, 3.4, 'relay', -.25], [4, 2, 'cores', .32],
+    [5, -1.5, 'cores', -.38], [8, 2.9, 'level', 2.48], [11, 2.7, 'relay', -.64],
+    [13, -3.1, 'relay', .38], [16, 1.6, 'level', -1.21], [18, -1.8, 'cores', .47]]
+    .map(([index, offset, kind, angle]) => [index, { offset, kind, angle }]));
   // Bake all detail once without touching the run's random stream.
   let seed = 1079;
   const random = () => ((seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296);
-  // Fill the local camera past the playable rim, including wide views at a corner.
-  const extentX = halfX + 34, extentZ = halfZ + 34;
+  // Concentrate the dust texture near the action; clamp the empty outer texels
+  // across the rest of the original shadow receiver, even at a wide corner.
+  const extentX = halfX + 12, extentZ = halfZ + 12;
   const map = narrowsDust(extentX, extentZ, colors, random);
-  const dust = rangeFlat(root, new THREE.MeshStandardMaterial({ map, roughness: 1 }), 0, -.002, 0, 2 * extentX, 2 * extentZ);
+  map.center.set(.5, .5);
+  map.repeat.set((halfX + 34) / extentX, (halfZ + 34) / extentZ);
+  const dust = rangeFlat(root, new THREE.MeshLambertMaterial({ map }), 0, -.002, 0, 2 * (halfX + 34), 2 * (halfZ + 34));
   dust.receiveShadow = true;
   const rim = rangeInk(rangeMix(colors.bank, colors.trace, .46));
   for (const s of [-1, 1]) {
     rangeFlat(floor, rim, 0, .007, s * halfZ, 2 * halfX, .12);
     rangeFlat(floor, rim, s * halfX, .007, 0, .12, 2 * halfZ - .12);
   }
-  narrowsSurvey(root, floor, halfX, halfZ, colors);
-  root.add(rangeBake(floor), narrowsStone(colors, random));
+  root.add(narrowsStone(colors, random, stations));
+  narrowsSurvey(root, floor, colors, stations);
+  root.add(rangeBake(floor));
   return root;
 }
 
