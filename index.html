@@ -6429,40 +6429,221 @@ function rangeBossModel(id) {
   if (!['shear', 'flywheel', 'collector'].includes(id)) return rangeMachineModel(id);
   const m = rangeArt.mat, frame = new THREE.Group(), works = new THREE.Group();
   const part = (...args) => rangePart(frame, ...args);
-  part(m.goreless, [1.85, .76, 1.60], [0, .58, -.09]);
-  part(m.shell, [1.50, .42, 1.49], [0, .96, -.38], 'bevel');
+  const rod = (...args) => rangeRod(frame, ...args);
+  // Cut the working edges in plan view. Stamp repeated shoes from one die;
+  // mirror the outline, not the mesh transform, to preserve face winding.
+  function die(outline, side = 1) {
+    const shape = new THREE.Shape();
+    for (const [i, [x, z]] of outline.entries()) {
+      if (i) shape.lineTo(side * x, -z);
+      else shape.moveTo(side * x, -z);
+    }
+    shape.closePath();
+    return new THREE.ExtrudeGeometry(shape, { depth: .8, bevelSegments: 1, bevelSize: .018,
+      bevelThickness: .10, steps: 1 }).translate(0, 0, .1).rotateX(-Math.PI / 2);
+  }
+  function stamp(group, geometry, material, bottom, height, yaw = 0) {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.y = bottom;
+    mesh.scale.y = height;
+    mesh.rotation.y = yaw;
+    group.add(mesh);
+  }
+  // Low outriggers keep the same stance under three different power trains.
   for (const s of [-1, 1]) for (const z of [-.53, .37]) {
-    rangeRod(frame, m.hem, [s * .61, .54, z], [s * 1.04, .13, z + .26], .29);
-    part(m.trim, [.40, .20, .67], [s * 1.04, .14, z + .27]);
+    rod(m.hem, [s * .56, .50, z], [s * 1.01, .17, z + .21], .25);
+    part(m.black, [.39, .24, .64], [s * 1.03, .15, z + .24], 'bevel');
+    part(m.hem, [.29, .10, .38], [s * 1.03, .29, z + .21], 'bevel');
+    part(m.black, [.14, .07, .14], [s * 1.03, .35, z + .21], 'piston');
   }
   if (id === 'shear') {
+    // Split the red bonnet down to the drive shaft. Each cutter has its own
+    // ram, pin and three ground teeth, leaving daylight between the blades.
+    part(m.black, [1.66, .52, 1.22], [0, .49, -.32], 'bevel');
+    rod(m.hem, [0, .87, -.97], [0, .87, .16], .24);
+    for (const z of [-.71, -.45, -.19]) part(m.black, [.29, .22, .108], [0, .93, z]);
     for (const s of [-1, 1]) {
-      part(m.claw, [.33, .40, 1.68], [s * .70, .62, .73], 'bevel', [0, -s * .10, 0]);
-      for (const z of [.27, .66, 1.05, 1.40])
-        rangeRod(frame, m.plate, [s * .65, .68, z], [s * .30, .49, z + .15], .24, 'spike');
-      part(m.amber, [.21, .10, 1.22], [s * .72, .87, .72], 'bevel');
+      stamp(frame, die([[.13, -.85], [.42, -1.07], [.73, -.94], [.88, -.45], [.76, -.04],
+        [.40, .13], [.16, -.10]], s), m.shell, .55, .52);
+      for (let j = 0; j < 3; j++)
+        part(m.black, [.32, .048, .073], [s * (.44 + .026 * j), 1.077, -.78 + j * .15], 'box', [0, -.30 * s, 0]);
+      rod(m.black, [s * .75, .61, -.77], [s * 1.04, .64, .05], .23);
+      rod(m.hem, [s * 1.04, .64, .05], [s * .80, .65, .73], .14);
+      rod(m.shell, [s * 1.04, .64, .05], [s * .92, .64, .40], .224);
+      stamp(frame, die([[.45, .15], [.83, .10], [.81, .84], [.64, 1.40], [.35, 1.53],
+        [.53, 1.11], [.24, 1.14], [.48, .77], [.24, .79], [.47, .43]], s), m.plate, .46, .28);
+      stamp(frame, die([[.52, -.05], [.83, .02], [.85, .78], [.66, 1.39], [.57, 1.43],
+        [.63, .82]], s), m.claw, .62, .25);
+      part(m.amber, [.077, .044, .53], [s * .735, .883, .61]);
+      for (const [mat, size, y] of [[m.black, .64, .90], [m.hem, .49, 1.024], [m.black, .24, 1.09]])
+        part(mat, [size, .14, size], [s * .60, y, .119], 'piston');
+      part(m.claw, [.17, .04, .055], [s * .6, 1.161, .119], 'box', [0, s * .64, 0]);
     }
   } else if (id === 'flywheel') {
-    part(m.cyan, [.90, .38, .90], [0, 1.16, -.10], 'disc');
-    for (let i = 1; i < 8; i++) {
-      const a = i * Math.PI / 4, dx = Math.sin(a), dz = Math.cos(a);
-      rangeRod(works, m.plate, [dx * .24, 1.37, dz * .24], [dx * 1.15, 1.37, dz * 1.15], .20);
-      rangePart(works, m.bright, [.35, .18, .41], [dx * 1.12, 1.39, dz * 1.12], 'bevel', [0, a, 0]);
+    // Seven heavy rim weights and one sheared spoke. The wheel free-runs;
+    // the actual opening in the travelling shock is shown by the field tell.
+    part(m.black, [1.91, .60, 1.76], [0, .50, -.02], 'piston');
+    part(m.shell, [1.69, .24, 1.63], [0, .87, 0], 'piston');
+    part(m.black, [1.42, .13, 1.42], [0, 1.02, 0], 'disc');
+    for (let i = 0; i < 12; i++) {
+      const a = i * RANGE_TAU / 12;
+      part(m.hem, [.105, .09, .36], [.57 * Math.sin(a), 1.10, .57 * Math.cos(a)], 'box', [0, a + .37, 0]);
     }
+    const shoe = die([[-.22, .88], [.22, .88], [.39, 1.13], [.30, 1.26], [-.30, 1.26], [-.39, 1.13]]);
+    for (let i = 1; i < 8; i++) {
+      const a = i * Math.PI / 4, x = Math.sin(a), z = Math.cos(a);
+      rangePart(works, m.hem, [.214, .17, .86], [x * .67, 1.26, z * .67], 'bevel', [0, a, 0]);
+      stamp(works, shoe, m.plate, 1.15, .24, a);
+      rangePart(works, m.black, [.53, .055, .22], [x * 1.14, 1.40, z * 1.14], 'box', [0, a, 0]);
+      rangePart(works, m.bright, [.39, .046, .116], [x * 1.14, 1.44, z * 1.14], 'box', [0, a, 0]);
+    }
+    stamp(works, die([[-.092, .24], [.092, .24], [.092, .50], [.01, .43], [-.092, .60]]), m.hem, 1.19, .15);
+    for (const [mat, d, y] of [[m.black, .85, 1.24], [m.plate, .65, 1.36], [m.black, .49, 1.405], [m.bright, .28, 1.44]])
+      rangePart(works, mat, [d, .11, d], [0, y, 0], 'piston');
   } else {
-    part(m.claw, [2.16, .18, 1.27], [0, .25, .89], 'bevel', [-.26, 0, 0]);
-    for (const s of [-1, 1])
-      rangeRod(frame, m.plate, [s * .94, .38, 1.46], [s * .58, 1.40, .28], .23);
-    for (const x of [-.74, -.37, 0, .37, .74])
-      rangeRod(frame, m.cyan, [x, .29, 1.42], [x * .68, 1.38, .28], .12);
-    part(m.bright, [1.30, .18, .31], [0, 1.32, .36]);
+    // A scrap baler behind a wide, black intake. The stepped feed rollers
+    // sit deep in the throat, not across the leading edge of the scoop.
+    part(m.black, [1.73, .72, 1.21], [0, .56, -.44], 'bevel');
+    part(m.hem, [1.41, .22, .76], [0, .93, -.61], 'bevel');
+    part(m.black, [1.17, .21, .61], [0, 1.013, -.60], 'bevel');
+    for (const [x, z, yaw] of [[-.36, -.66, .51], [-.03, -.57, -.17], [.35, -.68, -.62]])
+      part(x > 0 ? m.claw : m.hem, [.36, .19, .39], [x, 1.093, z], 'gem', [.24, yaw, .16]);
+    stamp(frame, die([[-.64, .03], [.64, .03], [1.04, 1.43], [-1.04, 1.43]]), m.black, .10, .22);
+    part(m.claw, [2.12, .16, .18], [0, .35, 1.41], 'bevel');
+    for (const s of [-1, 1]) {
+      stamp(frame, die([[.58, .13], [.77, .04], [1.06, 1.31], [.85, 1.39]], s), m.claw, .24, .25);
+      rod(m.hem, [s * .96, .44, 1.35], [s * .70, 1.18, .13], .18);
+      rod(m.cyan, [s * .94, .49, 1.24], [s * .81, .86, .66], .20);
+      part(m.shell, [.35, .50, 1.01], [s * .72, .97, -.37], 'bevel', [0, -s * .13, 0]);
+      part(m.black, [.32, .39, .32], [s * .70, 1.05, .20], 'piston');
+      part(m.claw, [.20, .075, .20], [s * .70, 1.26, .20], 'piston');
+    }
+    rod(m.hem, [-.71, .70, .493], [.71, .70, .493], .34);
+    for (let i = -2; i <= 2; i++) {
+      const x = i * .26;
+      rod(m.black, [x - .077, .70, .493], [x + .077, .70, .493], .41);
+      part(m.claw, [.121, .11, .211], [x, .874, .50 + (i % 2 ? .064 : -.045)], 'box', [.16, 0, 0]);
+      part(m.hem, [.106, .11, .405], [x * 1.42, .35, 1.31], 'bevel', [0, x * .51, 0]);
+    }
+    part(m.black, [1.28, .26, .40], [0, 1.12, .06], 'bevel');
+    part(m.bright, [1.03, .094, .108], [0, 1.26, .12], 'bevel');
   }
-  return [frame, works, new THREE.Group()].map(group => rangeBake(group).children.map(mesh =>
-    [mesh.geometry, mesh.material]));
+  return rangeMachineParts([frame, works, new THREE.Group()]);
 }
 
 function rangeMachineParts(groups) {
   return groups.map(group => rangeBake(group).children.map(mesh => [mesh.geometry, mesh.material]));
+}
+
+function rangeBoardPanel(seat, { black, gold, enamel, brass }) {
+  const panel = new THREE.Group();
+  const p = (mat, size, pos, kind = 'bevel', rot) => rangePart(panel, mat, size, pos, kind, rot);
+  // The bevel's extrusion axis becomes panel Y. Author the deck in panel axes.
+  const deck = (mat, [width, height, depth], pos) =>
+    p(mat, [width, depth, height], pos, 'bevel', [-Math.PI / 2, 0, 0]);
+  const rib = (mat, from, to, width) => rangeRod(panel, mat, from, to, width, 'bevel');
+
+  // Narrow hinge heel and broad shoulders pack into the closed six-part shell.
+  deck(black, [.81, .38, .61], [0, -.025, -.012]);
+  deck(black, [.46, .34, .43], [0, -.061, -.324]);
+  deck(enamel, [.52, .077, .45], [0, .198, -.025]);
+  deck(black, [.39, .19, .41], [0, -.209, .233]);
+  p(gold, [.26, .148, .26], [0, -.179, .18], 'piston', [0, 0, Math.PI / 2]);
+  p(brass, [.18, .063, .18], [0, .133, -.426], 'piston', [0, 0, 0]);
+  for (const s of [-1, 1]) {
+    rib(gold, [s * .187, .151, -.372], [s * .355, .184, -.028], .103);
+    p(black, [.12, .196, .294], [s * .347, .110, .126], 'bevel', [0, -s * .058, 0]);
+    p(brass, [.096, .104, .25], [s * .355, .214, .137], 'bevel', [0, -s * .058, 0]);
+    p(black, [.067, .037, .067], [s * .343, .262, .196], 'piston', [0, 0, 0]);
+  }
+
+  switch (seat) {
+    case 0: // The rake becomes the inside cutting edge of the right mandible.
+      p(black, [.47, .24, .246], [-.09, -.007, .268], 'bevel', [0, -.25, 0]);
+      rib(brass, [.094, .232, -.167], [-.204, .171, .289], .105);
+      p(gold, [.211, .098, .146], [-.145, .115, .320], 'bevel', [0, -.25, 0]);
+      break;
+    case 1: // Three bullion bars across a single lacquered field.
+      deck(black, [.54, .228, .25], [0, -.015, .28]);
+      for (const x of [-.137, 0, .137])
+        deck(brass, [.072, .055, x ? .205 : .30], [x, .244, -.009]);
+      deck(gold, [.42, .098, .094], [0, .098, .32]);
+      break;
+    case 2: // The left mandible closes on a forked, stepped anvil.
+      p(black, [.47, .24, .24], [.09, -.007, .268], 'bevel', [0, .25, 0]);
+      for (const offset of [-.059, .059])
+        rib(gold, [-.085 + offset, .232, -.162], [.17 + offset, .204, .241], .082);
+      p(brass, [.15, .110, .172], [.203, .116, .310], 'bevel', [0, .25, 0]);
+      break;
+    case 3: // A divided hood with a heavy, angular chevron.
+      for (const s of [-1, 1]) {
+        p(black, [.207, .233, .253], [s * .162, -.021, .268], 'bevel', [0, -s * .13, 0]);
+        rib(brass, [s * .218, .212, -.086], [0, .212, .15], .096);
+      }
+      deck(gold, [.12, .096, .118], [0, .088, .292]);
+      break;
+    case 4: // The third petal carries an exposed ram flanked by clamp blocks.
+      deck(black, [.49, .297, .26], [0, -.014, .258]);
+      p(gold, [.222, .366, .222], [0, .059, .21], 'piston', [Math.PI / 2, 0, 0]);
+      p(black, [.131, .033, .131], [0, .059, .397], 'piston', [Math.PI / 2, 0, 0]);
+      for (const x of [-.182, .182]) deck(brass, [.087, .068, .197], [x, .237, .062]);
+      break;
+    case 5: // A split radiator set into a solid crash bar.
+      deck(black, [.60, .187, .176], [0, -.02, .305]);
+      deck(enamel, [.424, .076, .37], [0, .21, .021]);
+      for (const z of [-.075, .044, .163]) deck(gold, [.32, .05, .055], [0, .249, z]);
+      deck(brass, [.41, .073, .082], [0, .069, .348]);
+      break;
+  }
+  return panel;
+}
+
+function rangeBoardModel(base, motion, m, k) {
+  const { black, gold, core } = k;
+  const enamel = rangeSolid('#293039', .25, .29);
+  const brass = rangeSolid('#efc37b', .24, .34);
+  const p = (mat, size, pos, kind = 'piston', rot) => rangePart(base, mat, size, pos, kind, rot);
+  const q = (mat, size, pos, kind = 'piston', rot) => rangePart(motion, mat, size, pos, kind, rot);
+
+  // Six fixed bearing blocks surround the socket the reactor rises out of.
+  p(black, [1.54, .25, 1.54], [0, .205, 0]);
+  p(gold, [1.49, .071, 1.49], [0, .356, 0]);
+  p(black, [1.42, .226, 1.42], [0, .473, 0]);
+  p(enamel, [1.25, .066, 1.25], [0, .607, 0]);
+  p(black, [.84, .144, .84], [0, .674, 0]);
+  p(gold, [.624, .068, .624], [0, .762, 0]);
+  p(black, [.414, .039, .414], [0, .79, 0]);
+  for (let i = 0; i < 6; i++) {
+    const a = (i + .5) * RANGE_TAU / 6;
+    const at = (r, y) => [Math.sin(a) * r, y, Math.cos(a) * r];
+    p(enamel, [.249, .219, .255], at(.573, .478), 'bevel', [0, a, 0]);
+    p(brass, [.144, .068, .19], at(.626, .57), 'bevel', [0, a, 0]);
+    rangeRod(base, black, at(.574, .559), at(.367, .778), .163);
+    rangeRod(base, gold, at(.548, .638), at(.39, .805), .091);
+    p(enamel, [.187, .113, .135], at(.353, .810), 'bevel', [0, a, 0]);
+  }
+
+  // An open three-arm cradle leaves the crystal visible from above as it spins.
+  q(black, [.47, .14, .47], [0, .714, 0]);
+  q(gold, [.65, .098, .65], [0, .786, 0]);
+  q(enamel, [.49, .082, .49], [0, .844, 0]);
+  q(core, [.61, .98, .61], [0, 1.08, 0], 'gem', [0, Math.PI / 4, 0]);
+  q(gold, [.311, .11, .311], [0, 1.466, 0]);
+  q(black, [.243, .08, .243], [0, 1.55, 0]);
+  q(m.lamp, [.19, .11, .19], [0, 1.58, 0], 'gem');
+  for (let i = 0; i < 3; i++) {
+    const a = i * RANGE_TAU / 3;
+    const at = (r, y) => [Math.sin(a) * r, y, Math.cos(a) * r];
+    rangeRod(motion, black, at(.249, .762), at(.35, .922), .154);
+    q(gold, [.192, .22, .147], at(.329, .969), 'bevel', [0, a, 0]);
+    rangeRod(motion, brass, at(.335, 1.04), at(.334, 1.21), .116, 'bevel');
+    rangeRod(motion, gold, at(.334, 1.21), at(.25, 1.375), .099, 'bevel');
+    rangeRod(motion, brass, at(.25, 1.375), at(.109, 1.469), .091, 'bevel');
+    q(black, [.111, .071, .041], at(.396, .977), 'bevel', [0, a, 0]);
+  }
+
+  const finish = { black, gold, enamel, brass };
+  return rangeMachineParts([base, motion, ...Array.from({ length: 6 }, (_, seat) => rangeBoardPanel(seat, finish))]);
 }
 
 function rangeMachineModel(id) {
@@ -6476,182 +6657,461 @@ function rangeMachineModel(id) {
     p(m.black, [.43, .44, len], [x, .25, z]);
     p(m.hem, [.36, .13, len * .94], [x, .48, z]);
   };
-  if (id === 'board') {
-    p(k.black, [1.54, .48, 1.54], [0, .32, 0], 'piston');
-    p(k.gold, [1.38, .08, 1.38], [0, .58, 0], 'piston');
-    p(k.black, [.94, .46, .94], [0, .64, 0], 'bevel');
-    q(k.gold, [.83, .94, .83], [0, 1.03, 0], 'gem');
-    q(k.core, [.61, .98, .61], [0, 1.08, 0], 'gem', [0, Math.PI / 4, 0]);
-    q(m.lamp, [.19, .11, .19], [0, 1.58, 0], 'gem');
-    const panels = Array.from({ length: 6 }, () => {
-      const panel = new THREE.Group();
-      rangePart(panel, k.black, [.85, .55, .88], [0, 0, -.10], 'bevel');
-      rangePart(panel, k.gold, [.08, .078, .65], [-.32, .25, -.03], 'bevel');
-      rangePart(panel, k.gold, [.66, .072, .12], [0, .24, .28], 'bevel');
-      rangePart(panel, k.black, [.54, .18, .40], [0, -.22, .24], 'bevel');
-      return panel;
-    });
-    return rangeMachineParts([base, motion, ...panels]);
-  }
+  if (id === 'board') return rangeBoardModel(base, motion, m, k);
   switch (id) {
-    case 'excavator':
-      for (const side of [-1, 1]) tread(side * .70);
-      p(m.hem, [1.15, .57, 1.46], [0, .45, -.14]);
-      p(k.rust, [.98, .17, .91], [0, .80, -.38]);
-      p(m.amber, [.76, .10, .13], [0, .91, -.33]);
-      q(m.plate, [.77, 1.15, .77], [0, 0, .55], 'spike', [Math.PI / 2, 0, 0]);
-      for (let i = 0; i < 5; i++) {
-        const a = i * 2.4, r = .34 - i * .033;
-        q(k.rust, [.21, .17, .23], [Math.cos(a) * r, Math.sin(a) * r, .13 + i * .18], 'gem');
+    case 'excavator': {
+      // Low crawler and split ochre cowling around a rotating rock auger.
+      for (const s of [-1, 1]) {
+        tread(s * .70);
+        for (let i = -3; i <= 3; i++)
+          p(m.black, [.40, .108, .12], [s * .70, .536, .234 * i], 'box');
+        p(k.rust, [.22, .27, 1.11], [s * .486, .56, -.21]);
+        p(m.claw, [.22, .16, .98], [s * .45, .73, -.25]);
+        rib(m.hem, [s * .54, .62, .32], [s * .37, .56, .73], .126);
       }
+      p(m.black, [1.15, .57, 1.34], [0, .45, -.14]);
+      p(k.rust, [.74, .29, .89], [0, .756, -.38]);
+      for (let i = 0; i < 3; i++) p(m.black, [.50, .063, .084], [0, .90, -.69 + .15 * i], 'box');
+      p(m.amber, [.55, .082, .12], [0, .92, -.156]);
+      p(m.claw, [.87, .34, .82], [0, .55, .427], 'piston', [Math.PI / 2, 0, 0]);
+      p(m.black, [.78, .13, .78], [0, .55, .61], 'piston', [Math.PI / 2, 0, 0]);
+      q(m.black, [.62, 1.09, .62], [0, 0, .535], 'spike', [Math.PI / 2, 0, 0]);
+      // Two continuous turns with a triangular cutting section. The root
+      // sinks into the cone and the narrow crest catches light as it rolls.
+      const teeth = [];
+      let prior;
+      for (let i = 0; i <= 48; i++) {
+        const t = i / 48, a = t * RANGE_TAU * 2, z = .145 + t * .83;
+        const point = (r, dz) => [r * Math.cos(a), r * Math.sin(a), z + dz];
+        const r = .20 - .17 * t;
+        const edge = [point(r, -.077), point(r + .185 - .071 * t, 0), point(r, .077)];
+        if (prior) for (let j = 0; j < 2; j++) {
+          teeth.push(...prior[j], ...edge[j], ...edge[j + 1], ...prior[j], ...edge[j + 1], ...prior[j + 1]);
+        }
+        if (i % 8 === 1) q(k.rust, [.146, .15, .119], edge[1], 'gem', [0, 0, a]);
+        prior = edge;
+      }
+      const flight = new THREE.BufferGeometry();
+      flight.setAttribute('position', new THREE.Float32BufferAttribute(teeth, 3));
+      flight.computeVertexNormals();
+      motion.add(new THREE.Mesh(flight, m.plate));
+      q(m.hem, [.16, .16, .16], [0, 0, 1.04], 'gem');
       break;
-    case 'foundry':
-      tread(-1.03, -.18, 1.35); tread(1.03, -.18, 1.35);
+    }
+    case 'foundry': {
+      const melt = rangeEmber(rangeArt.tint.helio, .57);
       p(m.black, [2.32, .63, 1.26], [0, .46, -.12]);
-      p(k.rust, [1.98, .42, 1.24], [0, .88, -.08], 'piston');
-      p(m.amber, [1.63, .08, .85], [0, 1.10, -.06], 'piston');
-      for (const side of [-1, 1]) {
-        p(m.black, [.30, .85, .30], [side * .84, 1.05, -.49], 'piston');
-        q(k.rust, [.64, .22, .82], [side * .52, 0, .35]);
-        q(m.amber, [.34, .07, .56], [side * .52, .13, .42]);
-      }
-      break;
-    case 'surveyor':
-      p(m.hem, [.75, 1.06, .76], [0, .65, 0], 'piston');
-      for (let i = 0; i < 3; i++) {
-        const a = i * RANGE_TAU / 3;
-        rib(m.plate, [0, .78, 0], [Math.sin(a) * 1.01, .16, Math.cos(a) * 1.01], .19);
-        p(m.black, [.35, .20, .51], [Math.sin(a) * 1.01, .14, Math.cos(a) * 1.01], 'bevel', [0, a, 0]);
-      }
-      q(m.cyan, [.31, .30, 1.64], [.18, 0, .42]);
-      q(m.bright, [.39, .32, .26], [.18, 0, 1.23], 'gem');
-      q(m.trim, [.63, .39, .56], [0, 0, -.37]);
-      break;
-    case 'architect':
+      // An open crucible with a stepped refractory lining, islands of slag
+      // and a hot centre. The pouring channels alone pivot with the tell.
+      for (const [mat, w, d, y, h] of [[k.rust, 1.96, 1.24, .88, .42], [m.hem, 1.76, 1.11, 1.065, .13],
+        [m.black, 1.56, 1.00, 1.101, .089], [melt, 1.39, .83, 1.127, .068], [m.amber, .91, .53, 1.163, .033]])
+        p(mat, [w, h, d], [0, y, -.08], 'piston');
+      for (const [x, z, w] of [[-.37, -.26, .28], [-.17, -.35, .14], [.40, .039, .26], [.19, .17, .15]])
+        p(k.rust, [w, .076, .155], [x, 1.17, z], 'gem', [0, -.45, 0]);
       for (const s of [-1, 1]) {
-        tread(s * .91, 0, 2.01);
-        p(m.hem, [.43, .68, 1.72], [s * .91, .67, 0]);
-        q(m.claw, [.49, .27, .52], [s * .91, 0, .78]);
-        q(m.black, [.37, .11, .39], [s * .91, -.18, .78]);
+        tread(s * 1.03, -.18, 1.35);
+        for (const z of [-.14, .09, .32]) p(m.black, [.31, .121, .114], [s * 1.075, .59, z], 'box');
+        const stack = (mat, d, y, h) => p(mat, [d, h, d], [s * .876, y, -.536], 'piston');
+        stack(m.black, .48, .927, .73);
+        stack(k.rust, .54, 1.16, .147);
+        stack(m.hem, .46, 1.34, .17);
+        stack(m.black, .34, 1.42, .075);
+        p(k.rust, [.31, .34, .59], [s * .928, .82, .189]);
+        p(m.hem, [.21, .085, .41], [s * .928, 1, .189]);
+        q(k.rust, [.64, .22, .82], [s * .52, 0, .35]);
+        q(m.black, [.48, .095, .75], [s * .52, .122, .383]);
+        q(melt, [.326, .07, .71], [s * .52, .162, .401]);
+        q(m.amber, [.14, .041, .55], [s * .52, .193, .375]);
       }
-      p(k.rust, [1.71, .32, .55], [0, .97, -.05]);
-      p(m.amber, [1.44, .07, .21], [0, 1.16, -.05]);
       break;
-    case 'switchboard':
-      p(m.black, [2.15, .36, 1.17], [0, .29, 0]);
-      for (const x of [-.74, 0, .74]) {
-        p(m.cyan, [.39, .63, .78], [x, .60, -.05]);
-        for (const s of [-1, 1]) q(m.plate, [.13, .34, .19], [x + s * .13, 0, -.06]);
-        q(k.arc, [.24, .12, .23], [x, .08, -.06], 'gem');
-      }
-      p(k.arc, [1.55, .08, .18], [0, .48, .53]);
-      break;
-    case 'locomotive':
-      for (const side of [-1, 1]) tread(side * .59, -.24, 2.38);
-      p(m.black, [.91, .61, 2.40], [0, .52, -.14]);
-      p(k.rust, [1.17, .38, 1.19], [0, .92, -.25]);
-      p(m.plate, [1.27, .37, .87], [0, .28, 1.22], 'bevel', [-.28, 0, 0]);
-      for (const x of [-.28, .28]) for (const z of [-.85, -.51]) {
-        p(m.hem, [.32, .39, .32], [x, 1.10, z], 'piston');
-        q(m.amber, [.24, .12, .24], [x, 1.31, z], 'piston');
-      }
-      p(m.lamp, [.73, .12, .14], [0, .62, 1.52]);
-      break;
-    case 'quartermaster':
-      p(m.black, [2.08, .48, 1.44], [0, .52, 0]);
-      p(m.hem, [.52, .69, 1.47], [0, .86, -.04]);
-      for (const s of [-1, 1]) {
-        p(m.trim, [.25, .40, 1.49], [s * 1.09, .64, -.03]);
-        p(s < 0 ? k.repair : k.rust, [.53, .09, .89], [s * .66, .78, .15]);
-        q(m.plate, [.53, .12, .81], [s * .69, .92, -.31]);
-      }
-      p(m.lamp, [.26, .11, .30], [0, 1.24, .55], 'gem');
-      break;
-    case 'centrifuge':
-      p(m.black, [1.77, .42, 1.77], [0, .34, 0], 'disc');
-      p(k.rust, [1.18, .48, 1.18], [0, .70, 0], 'piston');
-      q(m.amber, [.57, .26, .57], [0, .08, 0], 'gem');
+    }
+    case 'surveyor': {
+      // A three-point levelling base. Keep the instrument well above the
+      // struts so its optical axis stays legible through the entire sweep.
+      p(m.black, [.76, .86, .76], [0, .59, 0], 'piston');
       for (let i = 0; i < 3; i++) {
-        const a = i * RANGE_TAU / 3;
-        q(m.hem, [.26, .20, 1.25], [Math.sin(a) * .76, 0, Math.cos(a) * .76], 'bevel', [0, a, 0]);
-        q(m.claw, [.46, .22, .41], [Math.sin(a) * 1.45, .02, Math.cos(a) * 1.45], 'bevel', [0, a, 0]);
+        const a = i * RANGE_TAU / 3, x = Math.sin(a), z = Math.cos(a);
+        const at = (r, y, side = 0) => [x * r + z * side, y, z * r - x * side];
+        p(m.black, [.385, .20, .47], at(1.015, .14), 'bevel', [0, a, 0]);
+        p(k.gold, [.29, .122, .263], at(1.017, .258), 'piston');
+        for (const s of [-1, 1]) rib(m.plate, at(.27, .84, s * .164), at(.98, .26, s * .067), .125);
+        rib(m.black, at(.33, .788), at(.92, .31), .114);
+        p(k.gold, [.403, .157, .173], at(.60, .61), 'box', [0, a, 0]);
       }
+      p(k.gold, [.96, .18, .96], [0, .89, 0], 'piston');
+      p(m.black, [.843, .136, .843], [0, 1.03, 0], 'disc');
+      q(m.black, [.84, .325, .54], [0, 0, -.35]);
+      q(m.plate, [.69, .11, .37], [0, .14, -.40]);
+      q(m.black, [.29, .16, .29], [-.25, .11, .053], 'piston');
+      q(k.gold, [.18, .048, .18], [-.25, .186, .053], 'piston');
+      q(m.cyan, [.40, .287, 1.13], [.18, 0, .39]);
+      q(m.black, [.124, .077, .65], [.18, .14, .324], 'box');
+      // Stacked lens hoods, then an upward-canted, faceted objective.
+      for (const z of [.63, .76]) q(k.gold, [.47, .088, .39], [.18, 0, z], 'piston', [Math.PI / 2, 0, 0]);
+      q(m.black, [.575, .36, .405], [.18, 0, .973], 'piston', [Math.PI / 2, 0, 0]);
+      q(m.plate, [.528, .178, .43], [.18, .014, 1.123], 'piston', [.91, 0, 0]);
+      q(m.black, [.405, .125, .349], [.18, .073, 1.189], 'piston', [.91, 0, 0]);
+      q(m.bright, [.30, .182, .285], [.18, .127, 1.236], 'gem', [.91, 0, 0]);
       break;
-    case 'undertow':
-      p(m.black, [2.15, .36, 1.47], [0, .32, 0], 'disc');
-      for (const [i, s] of [-1, 1].entries()) {
-        const x = s * .61;
-        p(m.cyan, [.94, .56, .95], [x, .54, 0], 'disc');
-        p(m.black, [.74, .16, .74], [x, .84, 0], 'disc');
-        const fan = i ? trim : motion;
-        for (let arm = 0; arm < 4; arm++) {
-          const a = arm * RANGE_TAU / 4;
-          rangePart(fan, m.bright, [.097, .09, .35], [Math.sin(a) * .17, 0, Math.cos(a) * .17], 'bevel', [0, a + .45, 0]);
+    }
+    case 'architect': {
+      const ochre = rangeSolid('#c58b3c', .24, .55);
+      // Two portal frames ride on the same tracks; keep daylight between them.
+      for (const s of [-1, 1]) {
+        const x = s * .91;
+        tread(x, 0, 2.01);
+        p(m.joint, [.31, .24, 1.80], [x, .28, 0]);
+        for (let i = -3; i <= 3; i++)
+          p(m.trim, [.44, .077, .13], [x, .49, i * .27]);
+        p(ochre, [.23, .14, 1.47], [x, .56, -.05]);
+        p(m.hem, [.21, .13, 1.45], [x, 1.045, -.05]);
+        for (const z of [-.61, .54]) {
+          p(ochre, [.26, .60, .24], [x, .79, z]);
+          p(m.hem, [.32, .19, .32], [x, .61, z]);
+          rib(m.hem, [x, .60, z], [x, 1.02, -.05], .12, 'bevel');
+        }
+        p(m.trim, [.31, .44, .34], [x, .80, .66]);
+        p(k.rust, [.28, .29, .29], [x, .80, .69]);
+        // The existing lift joint carries both bright rams and their crushing shoes.
+        q(m.plate, [.17, .43, .17], [x, .04, .78], 'piston');
+        q(ochre, [.46, .23, .40], [x, -.015, .78]);
+        q(m.black, [.39, .13, .33], [x, -.153, .78]);
+        q(m.claw, [.36, .066, .083], [x, -.139, .979]);
+      }
+      for (const z of [-.61, .54]) {
+        p(ochre, [2.03, .19, .21], [0, 1.052, z]);
+        for (const s of [-1, 1]) {
+          rib(ochre, [s * .89, .76, z], [s * .53, 1.045, z], .13, 'bevel');
+          p(m.black, [.12, .041, .16], [s * .63, 1.157, z], 'bevel', [0, -.43, 0]);
         }
       }
+      p(m.amber, [.66, .064, .14], [0, 1.16, .54]);
+      break;
+    }
+    case 'switchboard': {
+      const enamel = rangeSolid('#37606a', .24, .47);
+      const copper = rangeSolid('#d89760', .36, .38);
+      const porcelain = rangeSolid('#dadcce', .08, .39);
+      p(m.black, [2.15, .36, 1.17], [0, .29, 0]);
+      p(m.hem, [2.05, .13, 1.10], [0, .426, 0]);
+      for (const x of [-.71, 0, .71]) {
+        p(m.joint, [.60, .44, .76], [x, .64, -.048]);
+        p(enamel, [.49, .43, .68], [x, .665, -.048]);
+        for (const fin of [-1, 0, 1])
+          p(enamel, [.087, .32, .15], [x + fin * .155, .638, .321]);
+        p(m.hem, [.59, .105, .75], [x, .842, -.048]);
+        for (const s of [-1, 1]) {
+          const pin = x + s * .144;
+          p(m.black, [.19, .09, .21], [pin, .901, -.06], 'piston');
+          q(porcelain, [.109, .31, .109], [pin, .008, -.06], 'piston');
+          for (const y of [-.061, .017, .095])
+            q(porcelain, [.175, .049, .175], [pin, y, -.06], 'piston');
+          q(copper, [.13, .054, .13], [pin, .151, -.06], 'piston');
+        }
+        p(copper, [.12, .15, .29], [x, .708, -.36]);
+        p(copper, [.14, .095, .185], [x, .607, .41]);
+        q(k.arc, [.23, .14, .20], [x, .085, .072], 'gem');
+      }
+      p(copper, [1.92, .087, .114], [0, .755, -.479]);
+      p(copper, [1.92, .076, .118], [0, .607, .484]);
+      p(k.arc, [1.55, .063, .11], [0, .48, .53]);
+      break;
+    }
+    case 'locomotive': {
+      const armor = rangeSolid('#3a434e', .38, .45);
+      const blade = rangeSolid('#aab7bb', .37, .41);
+      p(m.black, [1.02, .57, 2.34], [0, .47, -.20]);
+      p(armor, [1.13, .44, 1.12], [0, .91, -.50]);
+      p(k.rust, [.89, .15, .91], [0, 1.10, -.55]);
+      p(armor, [.91, .43, 1.33], [0, .745, .48], 'bevel', [.12, 0, 0]);
+      p(m.black, [.86, .18, .27], [0, .676, 1.106], 'bevel', [-.32, 0, 0]);
+      p(m.lamp, [.56, .106, .16], [0, .755, 1.217], 'bevel', [-.32, 0, 0]);
+      p(armor, [.24, .30, .30], [0, .25, 1.42]);
+      for (const s of [-1, 1]) {
+        tread(s * .59, -.24, 2.38);
+        p(armor, [.23, .23, 1.86], [s * .655, .563, -.28]);
+        for (const z of [-1.05, -.50, .05, .60]) {
+          p(m.joint, [.27, .14, .27], [s * .746, .27, z], 'piston', [0, 0, Math.PI / 2]);
+          p(m.hem, [.135, .074, .135], [s * .786, .27, z], 'piston', [0, 0, Math.PI / 2]);
+        }
+        for (let i = -3; i <= 3; i++)
+          p(m.joint, [.37, .064, .127], [s * .606, .496, i * .31 - .27], 'bevel', [0, s * .19, 0]);
+        p(k.rust, [.18, .16, .64], [s * .55, .68, .30], 'bevel', [0, s * .075, 0]);
+        const wing = [-.24, s * .61, 0];
+        p(armor, [.83, .39, .17], [s * .335, .306, 1.315], 'bevel', wing);
+        p(blade, [.76, .22, .115], [s * .351, .282, 1.377], 'bevel', wing);
+        p(m.plate, [.81, .068, .12], [s * .351, .166, 1.399], 'bevel', wing);
+        for (const z of [-.85, -.51]) {
+          const x = s * .28;
+          p(m.joint, [.30, .30, .30], [x, 1.112, z], 'piston');
+          p(blade, [.269, .079, .269], [x, 1.222, z], 'piston');
+          q(m.amber, [.227, .069, .227], [x, 1.288, z], 'piston');
+          q(m.black, [.142, .030, .142], [x, 1.314, z], 'piston');
+        }
+      }
+      break;
+    }
+    case 'quartermaster': {
+      const slate = rangeSolid('#4b5551', .25, .51);
+      const sand = rangeSolid('#b9ad8d', .14, .54);
+      p(m.black, [2.10, .42, 1.44], [0, .43, 0]);
+      p(slate, [2.26, .18, 1.44], [0, .63, 0]);
+      p(m.hem, [.34, .64, 1.43], [-.09, .89, -.038]);
+      p(sand, [.30, .18, .82], [-.10, 1.148, -.255]);
+      p(m.black, [.27, .16, .32], [-.09, 1.154, .50], 'bevel', [-.29, 0, 0]);
+      p(m.lamp, [.17, .082, .146], [-.09, 1.244, .549]);
+      for (const s of [-1, 1]) {
+        const repair = s < 0, x = repair ? -.67 : .64, wall = repair ? sand : slate;
+        const signal = repair ? k.repair : m.amber;
+        // Raised coamings frame the dark lift floors; the shutters slide over them.
+        p(m.black, [.69, .08, 1.24], [x, .721, .03]);
+        p(wall, [.22, repair ? .44 : .33, 1.47], [s * 1.092, .752, -.024]);
+        p(slate, [.27, .26, .95], [s * .995, .383, repair ? -.22 : .16]);
+        p(m.hem, [.69, .24, .16], [x, .806, .676]);
+        p(m.hem, [.54, .065, .52], [x, .777, .31]);
+        p(signal, [.33, .035, .081], [x, .815, .49]);
+        p(wall, [.13, .10, 1.30], [x + s * .306, .926, -.087]);
+        p(m.trim, [.092, .10, 1.23], [x - s * .309, .921, -.11]);
+        q(m.black, [.56, .10, .74], [x, .943, -.31]);
+        for (const z of [-.57, -.395, -.22, -.045])
+          q(repair ? sand : k.rust, [.51, .072, .148], [x, 1.016, z]);
+        for (const dx of [-.219, .219]) {
+          q(m.hem, [.105, .123, .237], [x + dx, 1.035, .009]);
+          q(signal, [.077, .035, .108], [x + dx, 1.099, .031]);
+        }
+        if (repair) {
+          q(k.repair, [.235, .038, .083], [x, 1.061, -.318]);
+          q(k.repair, [.081, .038, .217], [x, 1.065, -.318]);
+        } else {
+          q(m.joint, [.31, .049, .103], [x, 1.06, -.318]);
+        }
+      }
+      break;
+    }
+    case 'centrifuge': {
+      const steel = rangeSolid('#919c9d', .38, .46);
+      p(m.black, [1.77, .42, 1.77], [0, .34, 0], 'disc');
+      p(m.hem, [1.65, .145, 1.65], [0, .505, 0], 'piston');
+      p(k.rust, [1.20, .31, 1.20], [0, .657, 0], 'piston');
+      p(m.joint, [.97, .15, .97], [0, .825, 0], 'piston');
+      q(steel, [.64, .16, .64], [0, .064, 0], 'piston');
+      q(m.black, [.46, .11, .46], [0, .154, 0], 'piston');
+      q(m.amber, [.32, .13, .32], [0, .204, 0], 'gem');
+      for (let i = 0; i < 3; i++) {
+        const a = i * RANGE_TAU / 3;
+        const sin = Math.sin(a), cos = Math.cos(a);
+        const armPart = (mat, size, x, y, z, kind = 'bevel', cant = 0) =>
+          q(mat, size, [cos * x + sin * z, y, cos * z - sin * x], kind, [0, a + cant, 0]);
+        armPart(m.hem, [.31, .20, .43], 0, .033, .405);
+        armPart(m.black, [.30, .22, .30], 0, .055, .65, 'piston');
+        armPart(steel, [.27, .105, .27], 0, .164, .65, 'piston');
+        for (const s of [-1, 1])
+          armPart(k.rust, [.134, .165, .52], s * .104, .025, .878, 'bevel', -s * .12);
+        armPart(m.hem, [.34, .20, .26], 0, .03, 1.144, 'piston');
+        armPart(m.claw, [.25, .07, .25], 0, .153, 1.144, 'piston');
+        armPart(m.joint, [.50, .265, .397], 0, .025, 1.442);
+        armPart(steel, [.47, .115, .315], 0, .167, 1.448);
+        armPart(m.claw, [.459, .21, .104], 0, .005, 1.603);
+      }
+      break;
+    }
+    case 'undertow': {
+      const marine = rangeSolid('#32686b', .30, .52);
+      const rim = rangeSolid('#729b98', .37, .45);
+      const bronze = rangeSolid('#ac8055', .35, .45);
+      p(m.black, [2.15, .36, 1.47], [0, .32, 0], 'disc');
+      p(m.trim, [1.86, .21, 1.30], [0, .47, 0]);
+      p(marine, [.33, .26, 1.37], [0, .57, 0]);
+      for (const [i, s] of [-1, 1].entries()) {
+        const x = s * .61;
+        p(marine, [.94, .44, .94], [x, .545, 0], 'disc');
+        p(m.black, [.89, .124, .89], [x, .738, 0], 'disc');
+        for (let j = 0; j < 12; j++) {
+          const a = j * RANGE_TAU / 12;
+          p(rim, [.211, .163, .118], [x + Math.sin(a) * .404, .852, Math.cos(a) * .404],
+            'bevel', [0, a, 0]);
+        }
+        rangeFlat(base, rim, x, .941, 0, .935, .935, 'ring');
+        p(marine, [.55, .23, .32], [x * .87, .575, -.551]);
+        p(m.hem, [.408, .153, .217], [x * .87, .722, -.578]);
+        p(bronze, [.181, .095, .181], [x * .87, .808, -.583], 'piston');
+        rib(bronze, [s * .11, .652, .50], [s * .42, .652, .55], .12);
+        rib(bronze, [s * .42, .652, .55], [s * .66, .608, .37], .12);
+        p(m.trim, [.17, .17, .16], [s * .42, .643, .549]);
+        const fan = i ? trim : motion;
+        rangePart(fan, rim, [.235, .110, .235], [0, -.014, 0], 'piston');
+        for (let arm = 0; arm < 4; arm++) {
+          const a = arm * RANGE_TAU / 4;
+          const b = a + s * .38;
+          rangePart(fan, m.plate, [.116, .073, .227], [Math.sin(a) * .169, -.026, Math.cos(a) * .169],
+            'bevel', [0, a + s * .44, 0]);
+          rangePart(fan, m.plate, [.120, .069, .166], [Math.sin(b) * .259, -.027, Math.cos(b) * .259],
+            'bevel', [0, b + s * .71, 0]);
+          rangePart(fan, m.bright, [.056, .030, .122], [Math.sin(b) * .259, .013, Math.cos(b) * .259],
+            'bevel', [0, b + s * .71, 0]);
+        }
+      }
+      p(m.black, [.28, .23, .29], [0, .612, .595]);
       p(m.lamp, [.19, .13, .25], [0, .66, .66], 'gem');
       break;
-    case 'guillotine':
-      p(m.black, [1.91, .42, 1.15], [0, .25, -.23]);
+    }
+    case 'guillotine': {
+      // Leave the throat open above the anvil, even with the slide fully down.
+      p(m.black, [1.87, .23, .77], [0, .15, .02]);
+      p(m.hem, [1.54, .09, .19], [0, .25, .34]);
+      p(k.rust, [1.84, .26, .28], [0, 1.81, -.05]);
+      p(m.black, [1.17, .06, .25], [0, 1.92, -.05]);
+      for (let i = -2; i <= 2; i++)
+        p(m.amber, [.105, .042, .22], [i * .22, 1.95, -.05], 'box', [0, -.43, 0]);
       for (const s of [-1, 1]) {
-        p(m.hem, [.29, 1.62, .34], [s * .78, .98, .22]);
-        p(m.amber, [.12, .89, .13], [s * .78, 1.14, .41]);
+        const x = s * .79;
+        p(m.black, [.33, .37, 1.25], [x, .23, -.17]);
+        p(m.hem, [.29, 1.55, .38], [x, .99, .12]);
+        p(m.black, [.20, 1.38, .17], [x, .99, .35]);
+        p(m.plate, [.10, 1.38, .10], [x, 1, .43], 'piston');
+        p(k.rust, [.34, .24, .56], [x, 1.80, .13]);
+        p(m.amber, [.15, .09, .32], [x, 1.90, .18]);
+        // Twin return drums and slabs of ballast behind the uprights.
+        rib(m.hem, [x, 1.77, -.10], [s * .65, 1.21, -.56], .14);
+        p(m.black, [.49, .88, .46], [s * .65, .80, -.55]);
+        p(k.rust, [.45, .23, .43], [s * .65, 1.24, -.55]);
+        p(m.hem, [.31, .18, .31], [s * .65, 1.38, -.55], 'piston');
+        p(m.amber, [.14, .05, .14], [s * .65, 1.48, -.55], 'piston');
+        q(k.rust, [.25, .29, .36], [s * .70, .03, .28]);
       }
-      p(k.rust, [1.81, .24, .36], [0, 1.83, .22]);
-      q(m.plate, [1.46, .44, .32], [0, 0, .27], 'bevel', [0, 0, -.12]);
-      q(m.claw, [1.33, .07, .12], [0, -.19, .43], 'bevel', [0, 0, -.12]);
+      // Rake the polished face forward as well as across the cut for the high camera.
+      const rake = [.61, -.23, -.17, 'YXZ'];
+      q(m.hem, [1.34, .18, .21], [.026, .066, .13], 'bevel', rake);
+      q(m.plate, [1.33, .14, .31], [0, -.024, .26], 'bevel', rake);
+      q(m.lamp, [1.29, .064, .082], [-.034, -.126, .403], 'bevel', rake);
       break;
+    }
     case 'cathedral':
-      p(m.hem, [2.30, .42, .67], [0, .43, -.25]);
-      p(m.black, [.79, .55, 2.19], [0, .41, 0]);
-      p(m.plate, [1.28, .18, .65], [0, .80, -.25]);
+      p(m.black, [.72, .47, 2.17], [0, .32, 0]);
+      p(m.hem, [2.27, .41, .64], [0, .39, -.24]);
+      p(m.black, [1.49, .31, .77], [0, .59, -.24]);
+      p(m.violet, [.24, .13, 1.95], [0, .58, 0]);
       for (const s of [-1, 1]) {
-        p(m.trim, [.29, .83, .40], [s * .92, .78, -.25]);
-        p(m.violet, [.19, .13, .31], [s * .92, 1.22, -.25], 'gem');
+        p(m.plate, [.14, .22, 2.05], [s * .29, .57, 0]);
+        p(m.black, [.43, .59, .59], [s * .91, .53, -.24]);
+        p(m.violet, [.31, .27, .48], [s * .91, .78, -.24], 'gem');
+        for (const z of [-.50, .02]) p(m.plate, [.39, .24, .105], [s * .91, .79, z]);
+        // Descending pipe banks flank the rear optics, below the rotating barrel.
+        for (let i = 0; i < 3; i++) {
+          const x = s * (.21 + i * .24), y = .89 - i * .083, z = -.96 + i * .15;
+          p(m.hem, [.245, y - .21, .245], [x, (y + .21) / 2, z], 'piston');
+          p(m.plate, [.26, .096, .26], [x, y - .05, z], 'piston');
+          p(m.black, [.15, .06, .15], [x, y, z], 'piston');
+        }
       }
-      q(m.hem, [.53, .47, .65], [0, .95, .02]);
-      barrel(m.plate, [.26, .93, .26], [0, .94, .64]);
-      q(m.violet, [.23, .24, .15], [0, .94, 1.06], 'gem');
+      p(m.hem, [.86, .21, .86], [0, .79, 0], 'piston');
+      q(m.black, [.70, .31, .74], [0, .98, -.06]);
+      q(m.plate, [.61, .13, .61], [0, 1.14, -.08], 'piston');
+      q(m.violet, [.49, .30, .49], [0, 1.17, -.08], 'gem');
+      barrel(m.black, [.31, .75, .31], [0, 1.09, .62]);
+      q(m.violet, [.14, .12, .62], [0, 1.21, .58]);
+      barrel(m.plate, [.37, .20, .37], [0, 1.11, .95]);
+      barrel(m.black, [.26, .11, .26], [0, 1.11, 1.025]);
+      barrel(m.violet, [.16, .08, .16], [0, 1.11, 1.065]);
       break;
-    case 'hydra':
-      p(m.black, [1.37, .64, 1.56], [0, .43, -.13], 'gem');
+    case 'hydra': {
+      p(m.black, [1.28, .67, 1.28], [0, .43, -.03], 'gem');
+      // Three insulated cable roots turn up into the neck through luminous elbows.
+      for (const s of [-1, 0, 1]) {
+        const heel = [s * .88, .27, s ? .53 : -.60];
+        const elbow = [s * .79, .46, s ? -.09 : -.51];
+        const neck = [s * .31, .56, s ? -.32 : -.22];
+        p(m.hem, [.42, .35, .42], heel, 'piston');
+        for (const [a, b] of [[heel, elbow], [elbow, neck]]) {
+          rib(m.black, a, b, .31);
+          rib(k.arc, [a[0], a[1] + .14, a[2]], [b[0], b[1] + .14, b[2]], .12);
+        }
+        p(m.cyan, [.34, .30, .34], elbow, 'piston');
+        p(k.arc, [.18, .09, .18], [elbow[0], .62, elbow[2]], 'piston');
+      }
+      q(m.black, [1.16, .46, 1.29], [0, .70, .07], 'gem');
       for (const s of [-1, 1]) {
-        rib(m.hem, [s * .20, .43, -.04], [s * .97, .20, .64], .25);
-        p(m.hem, [.31, .25, .61], [s * .86, .23, .57]);
+        q(m.hem, [.26, .27, .72], [s * .37, .67, .34], 'bevel', [0, -s * .42, 0]);
+        q(m.plate, [.17, .18, .33], [s * .20, .70, .65], 'bevel', [0, -s * .39, 0]);
+        q(m.cyan, [.34, .28, .97], [s * .32, .80, -.01], 'bevel', [0, -s * .58, 0]);
       }
-      q(m.cyan, [1.06, .46, 1.26], [0, .74, 0], 'gem');
-      for (const x of [-.25, 0, .25]) q(k.arc, [.105, .15, .39], [x, .91, .37]);
+      q(m.black, [.58, .19, .57], [0, .83, .13]);
+      for (const x of [-.19, 0, .19]) q(k.arc, [.115, .10, .39], [x, .93, .14]);
       break;
-    case 'event-horizon':
-      p(m.black, [1.34, .26, 1.35], [0, .21, 0], 'piston');
-      p(m.violet, [.94, .09, .94], [0, .39, 0], 'piston');
-      for (let i = 0; i < 12; i++) {
-        const a = i * RANGE_TAU / 12;
-        q(i % 4 === 0 ? m.violet : m.hem, [.24, .23, .43],
-          [Math.sin(a) * 1.05, .91 + Math.sin(a) * .25, Math.cos(a) * 1.05], 'bevel', [0, a, 0]);
+    }
+    case 'event-horizon': {
+      p(m.black, [1.34, .26, 1.34], [0, .21, 0], 'piston');
+      p(m.violet, [.86, .41, .86], [0, .47, 0], 'piston');
+      // Three broken arcs share a tilted plane. Leave an open gap between the pole shoes.
+      const tilt = .25;
+      for (let i = 0; i < 3; i++) for (const side of [-1, 0, 1]) {
+        const a = i * RANGE_TAU / 3 + side * .51;
+        const pole = (mat, size, r, h) => {
+          const x = r * Math.sin(a);
+          q(mat, size, [x * Math.cos(tilt) - h * Math.sin(tilt),
+            .90 + x * Math.sin(tilt) + h * Math.cos(tilt), r * Math.cos(a)], 'bevel', [0, a, tilt, 'ZYX']);
+        };
+        pole(m.black, [.57, .20, .33], 1.04, 0);
+        if (side) {
+          pole(m.hem, [.36, .24, .51], .95, .005);
+          pole(m.violet, [.39, .21, .14], .74, .01);
+        } else {
+          pole(m.hem, [.48, .26, .38], 1.04, 0);
+          pole(m.violet, [.40, .055, .11], 1.04, .13);
+        }
       }
-      rangePart(trim, m.black, [.72, .71, .72], [0, .86, 0], 'gem');
-      rangePart(trim, m.violet, [.37, .19, .37], [0, 1.16, 0], 'gem');
+      // Black silhouette against the equatorial collar. The core joint counter-rotates.
+      rangePart(trim, m.violet, [1.07, .095, 1.07], [0, .83, 0], 'disc');
+      rangePart(trim, m.black, [.89, .84, .89], [0, .84, 0], 'orb');
+      for (const s of [-1, 1])
+        rangePart(trim, m.hem, [.16, .15, .39], [s * .49, .85, 0], 'bevel');
       break;
+    }
     case 'director':
-      tread(-.82, -.1, 1.60); tread(.82, -.1, 1.60);
-      p(m.hem, [1.93, .67, 1.13], [0, .64, -.15]);
-      p(m.black, [1.18, .41, .83], [0, .93, .19]);
-      p(m.lamp, [.86, .09, .14], [0, 1.11, .61]);
+      for (const s of [-1, 1]) {
+        tread(s * .82, -.10, 1.60);
+        p(m.hem, [.40, .43, .75], [s * .82, .69, .29]);
+        p(k.rust, [.28, .14, .54], [s * .82, .93, .35]);
+      }
+      p(m.black, [1.90, .46, 1.36], [0, .33, -.14]);
+      p(m.hem, [1.47, .55, .60], [0, .77, .33]);
+      p(m.black, [1.21, .32, .44], [0, .95, .43]);
+      p(m.lamp, [.92, .11, .15], [0, 1.07, .59]);
+      p(m.hem, [1.15, .18, .35], [0, 1.13, .34], 'bevel', [.15, 0, 0]);
+      // A trunnion under each cassette keeps the rear clear as the racks elevate.
       for (const x of [-.68, 0, .68]) {
-        q(k.rust, [.48, .31, .80], [x, 0, -.34]);
-        for (const z of [-.53, -.28]) q(m.amber, [.22, .14, .22], [x, .16, z], 'piston');
+        const z = x ? -.29 : -.37;
+        p(m.hem, [.36, .58, .25], [x, .81, -.15]);
+        q(k.rust, [.55, .34, .83], [x, 0, z]);
+        q(m.hem, [.43, .11, .79], [x, .17, z]);
+        for (const row of [-1, 0, 1]) {
+          const cell = z + row * .26;
+          q(m.black, [.26, .12, .26], [x, .22, cell], 'piston');
+          q(m.amber, [.15, .08, .15], [x, .26, cell], 'piston');
+        }
       }
       break;
     case 'auditor':
-      p(m.hem, [.74, .58, 1.89], [-.14, .43, 0]);
-      p(m.black, [.41, .36, 1.20], [.52, .36, -.17]);
-      q(m.cyan, [.54, .20, 1.03], [0, .85, .24]);
+      // Fixed scale on the long left bed, short drive housing on the right.
+      p(m.hem, [.67, .54, 1.87], [-.20, .39, 0]);
+      p(m.black, [.44, .17, 1.78], [-.20, .65, 0]);
+      for (const x of [-.34, -.06]) p(m.cyan, [.085, .09, 1.70], [x, .73, 0]);
+      p(m.black, [.65, .38, .65], [.32, .36, -.22]);
+      p(m.hem, [.39, .49, 1.13], [.52, .42, -.19]);
+      for (let i = 0; i < 5; i++)
+        p(m.black, [i % 2 ? .15 : .28, .07, .085], [.47, .66, -.57 + i * .19], 'box');
+      q(m.black, [.54, .16, .97], [-.12, .82, -.07]);
+      q(m.cyan, [.87, .18, .33], [.01, .86, .24]);
       for (const s of [-1, 1]) {
-        q(m.plate, [.17, .18, .87], [s * .24, .89, .79], 'bevel', [0, s * .08, 0]);
-        q(k.arc, [.14, .14, .22], [s * .27, .91, 1.16]);
+        const end = s < 0 ? 1.25 : 1.05;
+        q(m.plate, [.17, .18, end - .19], [s * .34, .89, (end + .19) / 2]);
+        q(m.black, [.26, .20, .23], [s * .31, .89, end - .10]);
+        q(k.arc, [.22, .13, .13], [s * .22, .94, end - .10]);
       }
-      q(m.lamp, [.20, .12, .21], [0, .96, .47], 'gem');
+      q(m.plate, [.57, .16, .57], [-.12, .92, .06], 'piston');
+      q(m.black, [.45, .14, .45], [-.12, .96, .06], 'piston');
+      q(k.arc, [.33, .16, .33], [-.12, 1, .06], 'orb');
+      q(m.lamp, [.12, .07, .12], [-.16, 1.068, .11], 'piston');
       break;
   }
   return rangeMachineParts([base, motion, trim]);
@@ -6695,11 +7155,17 @@ function rangeBossAuxModel(id) {
     q(m.violet, [.25, .19, .13], [0, .67, .68], 'gem');
   } else {
     p(m.hem, [.80, .44, 1.04], [0, .43, 0], 'gem');
-    for (const s of [-1, 1]) p(m.black, [.26, .28, .76], [s * .40, .27, .11]);
-    q(m.cyan, [.63, .32, .76], [0, .62, .12], 'gem');
-    rangePart(detail, k.arc, [.105, .13, .34], [0, .78, .19], 'bevel');
+    for (const s of [-1, 1]) {
+      p(m.black, [.26, .28, .76], [s * .40, .27, .11]);
+      p(k.arc, [.10, .08, .35], [s * .40, .41, .26]);
+      q(m.hem, [.18, .21, .48], [s * .25, .55, .22], 'bevel', [0, -s * .42, 0]);
+      q(m.plate, [.12, .13, .20], [s * .15, .58, .41], 'bevel', [0, -s * .39, 0]);
+      q(m.cyan, [.24, .22, .69], [s * .23, .66, -.04], 'bevel', [0, -s * .58, 0]);
+    }
+    q(m.black, [.46, .17, .42], [0, .68, .09]);
+    rangePart(detail, k.arc, [.105, .13, .32], [0, .78, .10], 'bevel');
     const secondNotch = new THREE.Group();
-    rangePart(secondNotch, k.arc, [.105, .13, .34], [.14, .78, .19], 'bevel');
+    rangePart(secondNotch, k.arc, [.105, .13, .32], [.14, .78, .10], 'bevel');
     return rangeMachineParts([base, motion, detail, secondNotch]);
   }
   return rangeMachineParts([base, motion, detail]);
@@ -10843,7 +11309,9 @@ function rangeMachinePose(e, set, i, strike, pose, foot, matrix, shadowY = null)
   if (hover) pose.position.y += Math.sin(time * 5.2 + i * 1.1) * .064;
   pose.position.y += lift;
   // During a ride the simulation already owns the engine's position and heading.
-  if (hazard && (strike.ride && !active || kind === 'guillotine' && strike.shape === 'sweep'))
+  // Turn the whole Hydra head so its offset notches stay attached through the sweep.
+  if (hazard && (strike.ride && !active || kind === 'guillotine' && strike.shape === 'sweep' ||
+      kind === 'head' && strike.source === e && !strike.spent))
     pose.rotation.y = Math.PI / 2 - hazard.angle;
   if (kind === 'pylon' || kind === 'barricade' || kind === 'turret') pose.rotation.y = 0;
   pose.updateMatrix();

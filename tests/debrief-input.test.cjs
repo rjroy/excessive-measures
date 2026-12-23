@@ -77,6 +77,17 @@ test('debrief input and Field preference in Chromium', {
         }
       }
       const placeFoundryBody = (body, { x, z }) => Object.assign(body, { x, z, vx: 0, vz: 0 });
+      // The final instance group is the floor shadow, not part of the model.
+      const modelBodyGroups = kind => rangeArt.creatures[kind]?.set.slice(0, -1) ?? [];
+      function aboveGroundGroups(groups, index) {
+        const matrix = new THREE.Matrix4(), bounds = new THREE.Box3();
+        return groups.filter(group => group.some(mesh => {
+          if (!mesh.visible || mesh.count <= index) return false;
+          if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+          mesh.getMatrixAt(index, matrix);
+          return bounds.copy(mesh.geometry.boundingBox).applyMatrix4(matrix).max.y > 0;
+        })).length;
+      }
       window.debriefTest = {
         frame,
         lose() { sim.p.hp = 0; frame(); },
@@ -90,6 +101,100 @@ test('debrief input and Field preference in Chromium', {
         },
         award(id) { trialAward(id); return trialFlush(); },
         siteName() { return sim.site.name; },
+        bossModelSmoke() {
+          const matrix = new THREE.Matrix4();
+          const spawn = profile => {
+            sim.enemies.length = 0;
+            if (!combatEnterBoss(profile, () => false, 0)) throw new Error('Could not spawn ' + profile.id);
+            return Object.assign(sim.enemies.at(-1), { x: 3, z: 0, angle: .4 });
+          };
+          const sample = boss => {
+            const label = boss.bossId + ' phase ' + boss.bossPhase;
+            drawWorld(0);
+            const groups = modelBodyGroups(boss.bossId);
+            const meshes = groups.flat().filter(mesh => mesh.visible && mesh.count > 0);
+            if (!aboveGroundGroups(groups, 0)) throw new Error('No visible body geometry for ' + label);
+            for (const mesh of meshes) {
+              mesh.getMatrixAt(0, matrix);
+              if (!matrix.elements.every(Number.isFinite)) throw new Error('Nonfinite pose for ' + label);
+            }
+            let submitted = false;
+            const hooks = meshes.map(mesh => mesh.onAfterRender);
+            try {
+              for (const mesh of meshes) mesh.onAfterRender = () => { submitted = true; };
+              renderer.render(scene, camera);
+            } finally {
+              meshes.forEach((mesh, i) => { mesh.onAfterRender = hooks[i]; });
+            }
+            if (!submitted) throw new Error('Renderer did not draw ' + label);
+          };
+          const boardPhases = [], armor = [];
+          const boardArmor = () => aboveGroundGroups(modelBodyGroups('board').slice(2), 0);
+          for (const profile of combatBosses) {
+            const boss = spawn(profile);
+            if (profile.id !== 'board') {
+              sample(boss);
+              continue;
+            }
+            for (const hull of [.9, .7, .5, .3, .1]) {
+              boss.hp = boss.maxHP * hull;
+              combatBoardPhase(boss);
+              drawWorld(0); // Register the phase change before advancing its pose transition.
+              sim.time += .5;
+              sample(boss);
+              boardPhases.push(boss.bossPhase);
+              armor.push(boardArmor());
+            }
+          }
+          const oldBoardMeshes = rangeArt.creatures.board.set.flat();
+          resetCombat('range');
+          drawWorld(0);
+          if (oldBoardMeshes.some(mesh => mesh.count > 0)) throw new Error('Board instances survived a field reset');
+          const freshBoard = spawn(combatBossById.get('board'));
+          sample(freshBoard);
+          return { roster: combatBosses.length, boardPhases, armor,
+            freshPhase: freshBoard.bossPhase, freshArmor: boardArmor() };
+        },
+        hydraJawSmoke() {
+          sim.enemies.length = sim.strikes.length = 0;
+          placeFoundryBody(sim.p, { x: 0, z: 0 });
+          if (!combatEnterBoss(combatBossById.get('hydra'), () => false, 0)) throw new Error('Could not spawn Hydra');
+          const hydra = Object.assign(sim.enemies.at(-1), { x: 3, z: 0 });
+          combatBossTell(hydra);
+          const heads = combatBossUnits(hydra, 'head');
+          const strikes = sim.strikes.filter(strike => strike.owner === hydra && strike.shape === 'strip');
+          if (heads.length !== 2 || strikes.length !== 2) throw new Error('Expected both Hydra heads to commit strips');
+          const matrix = new THREE.Matrix4(), forward = new THREE.Vector3();
+          const sample = (strike, targets, rigX) => {
+            placeFoundryBody(sim.p, { x: rigX, z: 0 });
+            combatMoveEnemies(STEP, combat.tuning);
+            drawWorld(0);
+            renderer.render(scene, camera);
+            const index = targets.indexOf(strike.source);
+            const [, jaw, ...notches] = modelBodyGroups('aux-head');
+            const mesh = jaw?.find(mesh => mesh.visible && mesh.count > index);
+            if (index < 0 || !mesh) throw new Error('Expected a posed Hydra jaw for the strike source');
+            mesh.getMatrixAt(index, matrix);
+            forward.set(0, 0, 1).transformDirection(matrix);
+            return {
+              side: strike.source.bossSide, notches: aboveGroundGroups(notches, index),
+              jaw: Math.atan2(forward.z, forward.x),
+              facing: Math.PI / 2 - strike.source.angle,
+              strike: combatBossHazardPose(strike).angle,
+            };
+          };
+          const strips = strikes.map(strike => sample(strike, heads, 9));
+          heads[1].hp = 0;
+          sim.strikes.length = 0;
+          combatBossTell(hydra);
+          const sweep = sim.strikes.find(strike => strike.owner === hydra && strike.shape === 'sweep');
+          if (!sweep || sweep.source !== heads[0]) throw new Error('Expected the surviving head to commit a sweep');
+          const sweepSamples = [.25, .75].map(progress => {
+            sim.time = sweep.at + sweep.travel * progress;
+            return sample(sweep, [heads[0]], -8);
+          });
+          return { strips, sweepSamples };
+        },
         sceneStatus() {
           return {
             scrolling: rangeArt.scrolling,
@@ -661,6 +766,32 @@ test('debrief input and Field preference in Chromium', {
       for (const { text, lines, fits } of readouts) {
         assert.equal(lines, 1, `${text} must be visible on one line`);
         assert.ok(fits, `${text} must fit within its readout`);
+      }
+    });
+
+    await check('every roster boss and Board phase draws its model in Chromium', async ({ page, deploy }) => {
+      await page.getByLabel('Field', { exact: true }).selectOption('range');
+      await deploy();
+      const { roster, boardPhases, armor, freshPhase, freshArmor } =
+        await page.evaluate(() => window.debriefTest.bossModelSmoke());
+      assert.ok(roster >= 19, 'The smoke check covers the full boss roster');
+      assert.deepEqual(boardPhases, [1, 2, 3, 4, 5]);
+      assert.deepEqual(armor, [6, 3, 2, 2, 0], 'Only the remaining armor is above ground in each settled phase');
+      assert.equal(freshPhase, 1, 'The Board draws its first phase again after reset');
+      assert.equal(freshArmor, 6, 'Reset restores all of the Board armor');
+    });
+
+    await check('Hydra jaws follow their committed strip and active sweep instead of the rig', async ({ page, deploy }) => {
+      await page.getByLabel('Field', { exact: true }).selectOption('range');
+      await deploy();
+      const { strips, sweepSamples } = await page.evaluate(() => window.debriefTest.hydraJawSmoke());
+      assert.deepEqual(strips.map(({ side, notches }) => [side, notches]).sort((a, b) => a[0] - b[0]),
+        [[-1, 1], [1, 2]], 'Both Hydra identities keep their visible notch patterns');
+      for (const [attack, samples] of [['strip', strips], ['sweep', sweepSamples]]) {
+        for (const { jaw, facing, strike } of samples) {
+          assert.ok(Math.cos(facing - strike) < .9, `The rig is clear of the committed ${attack} heading`);
+          assert.ok(Math.cos(jaw - strike) > .995, `The jaw faces the committed ${attack}, not the rig`);
+        }
       }
     });
 
