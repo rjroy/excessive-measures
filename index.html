@@ -9992,7 +9992,7 @@ const foundryPowerTiming = { warn: .85, overdrive: 2.25, shutdown: 1.65 };
 const foundryNextCycle = { warn: 'active', active: 'cooldown', cooldown: 'idle' };
 const foundryNextPower = { warn: 'overdrive', overdrive: 'shutdown', shutdown: 'idle' };
 const foundryReverseTime = .48, foundryPowerWindow = 5;
-const foundryBeltSpeed = 1.45, foundryBoostSpeed = 3.2;
+const foundryBeltSpeed = 5.8, foundryBoostSpeed = 10;
 
 function foundryLayout() {
   const box = ([x, z, w, d]) => ({ x, z, w, d });
@@ -14329,9 +14329,9 @@ function combatMoveEnemies(dt, wave, view) {
       if (belt) {
         const pace = foundryBeltPace() * belt.dir;
         if (e.phase === 'charge') {
-          // The belt may speed up or slow a charge, but never shifts its warned lane.
+          // Keep the warned lane and let opposing carry take at most half the charge speed.
           const dx = Math.sin(e.angle), dz = Math.cos(e.angle);
-          const along = pace * (belt.axis === 'x' ? dx : dz);
+          const along = Math.max(-speed * .5, pace * (belt.axis === 'x' ? dx : dz));
           vx += along * dx;
           vz += along * dz;
         } else if (belt.axis === 'x') vx += pace;

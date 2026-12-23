@@ -315,6 +315,39 @@ test('the running belt carries both bodies, but the rig can walk off and stop dr
   assert.ok(Math.abs(game.rig[axis] - at) < .05, 'The belt no longer transports a rig that walked off');
 });
 
+for (const actor of ['stock rig', 'ordinary pursuer']) {
+  test(`a normal belt carries the ${actor} at least two rig widths during a transverse crossing`, () => {
+    const game = foundryGame();
+    const { belt, trip } = game.line;
+    const { axis, dir } = belt;
+    const cross = axis === 'x' ? 'z' : 'x';
+    const halfWidth = (cross === 'x' ? belt.w : belt.d) / 2;
+    const sign = Math.sign(belt[cross] - trip[cross]);
+    const [, , walk] = directions.find(([key, direction]) => key === cross && direction === sign);
+    const from = offset(belt, cross, -sign * (halfWidth + .25));
+    const target = offset(belt, cross, sign * (halfWidth + 6));
+    assert.ok(game.clearPath(from, target), 'The Receiving belt has an open transverse approach');
+
+    let body;
+    if (actor === 'stock rig') {
+      game.place(from);
+      game.hold(walk);
+      body = game.rig;
+    } else {
+      game.place(target);
+      body = game.enemy('normal', from);
+    }
+    assert.ok(game.until(1, () => insideBox(body, belt)), 'The body enters the belt under its own movement');
+    assert.ok(game.until(2.5, () => sign * (body[cross] - belt[cross]) >= halfWidth),
+      'The body crosses to the opposite side');
+    assert.equal(game.foundry.power.phase, 'idle', 'The crossing uses normal power, not overdrive');
+    assert.equal(belt.dir, dir, 'The belt keeps its original direction through the crossing');
+    const rigWidth = game.run('2 * canyonRadius(sim.p)');
+    const carry = dir * (body[axis] - from[axis]);
+    assert.ok(carry >= 2 * rigWidth, `Expected two rig widths of downstream carry; got ${carry.toFixed(2)} units`);
+  });
+}
+
 for (const [control, key] of [['plate', 'press'], ['valve', 'pour']]) {
   test(`walking across the ${control} without staying cancels the pending ${key}`, () => {
     const game = foundryGame();
@@ -479,6 +512,38 @@ test('belt carry does not cancel or rotate an enemy already committed to a charg
   assert.equal(charger.phase, 'charge');
   assert.equal(charger.angle, angle);
   assert.ok(sign * (charger[cross] - belt[cross]) > .2, 'The committed charge still moves forward');
+});
+
+test('an opposing overdrive belt cannot reverse a chilled charger along its warned lane', () => {
+  const game = foundryGame();
+  const { trip, gate, plate } = game.line;
+  const { power, lines } = game.foundry;
+  for (const pad of [trip, gate, plate]) {
+    game.place(pad);
+    game.step();
+  }
+  assert.ok(game.until(cycleLimit, () => power.phase === 'overdrive'), 'The controls start shared overdrive');
+
+  const { belt } = lines[1]; // Use a feed whose trip was not switched.
+  const { axis, dir } = belt;
+  const cross = axis === 'x' ? 'z' : 'x';
+  const halfLength = (axis === 'x' ? belt.w : belt.d) / 2;
+  const from = offset(belt, axis, -dir * (halfLength - 1.5));
+  game.place(offset(from, axis, -dir * 4.5));
+  // Make the staged charger visible to the warning logic in the headless harness.
+  game.run('flatsSpawnView = () => Object.assign(() => false, { bossVisible: () => true })');
+  const charger = game.enemy('charger', from);
+  assert.ok(game.until(.25, () => charger.phase === 'tell'), 'The charger warns along the belt against its flow');
+  const angle = charger.angle;
+  game.run('combatMark')(charger, true, 2);
+  assert.ok(game.until(1, () => charger.phase === 'charge'), 'The chilled charger commits to its warned lane');
+  game.wait(.08);
+  assert.equal(power.phase, 'overdrive');
+  assert.equal(charger.phase, 'charge');
+  assert.ok(charger.chill > 0);
+  assert.equal(charger.angle, angle);
+  assert.ok(Math.abs(charger[cross] - from[cross]) < 1e-6, 'The charge stays on its warned lane');
+  assert.ok(-dir * (charger[axis] - from[axis]) > 0, 'The chilled charge moves forward against the belt');
 });
 
 test('the rig chooses a channel, an enemy holds the valve, and a later gate entry cannot redirect the warned pour', () => {
