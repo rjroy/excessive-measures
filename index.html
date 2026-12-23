@@ -6918,19 +6918,20 @@ const SCRAPYARD_TEAR_LIFT = .104;
 
 function scrapyardColors() {
   const colors = {
-    ground: _light ? '#a09a91' : '#4c4b4d', distance: _light ? '#aaa399' : '#47464b',
-    seam: _light ? '#807b74' : '#3e3d40', paint: _light ? '#696762' : '#84817b',
+    ground: _light ? '#b9ae99' : '#786f65', distance: _light ? '#aaa399' : '#5b524e',
+    seam: _light ? '#807b74' : '#3e3d40', paint: _light ? '#454341' : '#c1b69b',
     apron: _light ? '#8b857d' : '#3e3d3e', rim: _light ? '#373a40' : '#262729',
     rimPaint: _light ? '#e3dbc9' : '#bdb49f',
-    steel: '#656b6c', raw: '#a5a6a1', seamMetal: '#333638', rubber: '#25282b',
-    rust: '#795141', strap: '#373438', glass: '#2a4044', char: '#261d25',
-    hot: '#ffab51', spark: '#fff0ca', fuel: '#af4436', copper: '#b79164',
-    battery: '#484857', cell: '#8c9e96', gas: '#487e88', brass: '#bd9a51',
+    steel: '#778084', raw: '#c4c5b8', seamMetal: '#383a40', rubber: '#22242a',
+    rust: '#984d2c', strap: '#2f292a', glass: '#253942', char: '#201e23',
+    hot: '#ffab51', spark: '#fff0ca', fuel: '#d3402b', copper: '#df8746',
+    battery: '#424757', cell: '#8fc3b5', gas: '#388aa0', brass: '#d9a348',
+    enamel: '#eab750', wire: '#ca5231',
   };
   const looks = [
-    ['#a58047', '#427d78', '#72948d', '#c5b99a'], // Municipal bodies
-    ['#557483', '#997369', '#b26555', '#c2b5a0'], // Delivery vans
-    ['#786f82', '#527876', '#687ea0', '#a3a394'], // Press offcuts
+    ['#a58047', '#377977', '#5f9188', '#d1c9aa'], // Municipal bodies
+    ['#557483', '#874e39', '#b86141', '#c2b5a0'], // Delivery vans
+    ['#786f82', '#527876', '#697f97', '#a3a394'], // Press offcuts
   ];
   return {
     ...Object.fromEntries(Object.entries(colors).map(([key, hex]) => [key, new THREE.Color(hex)])),
@@ -6990,6 +6991,16 @@ function scrapyardTear(tri, c, stage, heat = false) {
   strip(-width * .63, width * .76, SCRAPYARD_TEAR_LIFT + .006, c.char);
 }
 
+// Lay a two-tone insulated lead along a bent path in the normalized XZ footprint.
+function scrapyardCable(part, color, sleeve, y, path, w = .028) {
+  for (let i = 1; i < path.length; i++) {
+    const [x, z] = path[i - 1], [u, v] = path[i];
+    const rot = [0, Math.atan2(u - x, v - z), 0], length = Math.hypot(u - x, v - z) + .012;
+    part(sleeve, [(x + u) / 2, y, (z + v) / 2], [w * 1.6, .052, length], rangeArt.geo.box, rot);
+    part(color, [(x + u) / 2, y + .031, (z + v) / 2], [w, .027, length], rangeArt.geo.box, rot);
+  }
+}
+
 // Readable from above by shape: round drums, square terminals, long bottles,
 // and a pointed cassette. None of these pieces overhang the bale.
 function scrapyardPayload(c, part, stage, kind) {
@@ -7012,8 +7023,11 @@ function scrapyardPayload(c, part, stage, kind) {
     for (const side of [-1, 1]) {
       const z = side * .268;
       fit(c.cell, -.231, .369, z, .334, .061, .138, bevel);
-      fit(c.copper, -.231, .453, z, .168, .116, .126, piston);
+      fit(side < 0 ? c.wire : c.copper, -.231, .453, z, .168, .116, .126, piston);
       fit(c.raw, -.231, .528, z, .105, .040, .086, piston);
+      const lead = [[-.19, z], [-.114, z * 1.34], [.025, z * 1.45]];
+      if (!stage) lead.push([.213, z * .86], [.29, z * .39]);
+      scrapyardCable(part, side < 0 ? c.wire : c.copper, c.rubber, scrapyardTopY(stage, -.23) + .46 * flatten, lead);
     }
     for (const z of [-.12, 0, .12]) fit(c.steel, -.230, .368, z, .323, .034, .040, box);
     fit(c.strap, -.215, .402, .011, .053, .060, .373, box);
@@ -7027,6 +7041,7 @@ function scrapyardPayload(c, part, stage, kind) {
       fit(c.raw, x, .153, z + sign * .307, .094, .051, .162, piston, axis);
       fit(c.copper, x, .153, z + sign * .347, .061, .046, .109, piston, axis);
       fit(c.cell, x, .153, z - sign * .146, .167, .064, .316 * flatten, piston, axis);
+      fit(c.raw, x, .153, z - sign * .207, .168, .026, .32 * flatten, piston, axis);
     }
   } else if (kind === 'munitions') {
     fit(c.seamMetal, -.231, .060, .014, .462, .125, .820);
@@ -7035,6 +7050,7 @@ function scrapyardPayload(c, part, stage, kind) {
       const x = -.378 + i * .143, z = i === 1 ? .054 : .016, axis = [Math.PI / 2, 0, 0];
       fit(c.brass, x, .215, z - .096, .123, .372, .251 * flatten, piston, axis);
       fit(c.raw, x, .215, z + .192, .122, .236, .248 * flatten, spike, axis);
+      fit(c.wire, x, .215, z + .071, .129, .068, .254 * flatten, piston, axis);
       fit(c.seamMetal, x, .215, z - .283, .143, .050, .281 * flatten, piston, axis);
     }
   }
@@ -7043,54 +7059,92 @@ function scrapyardPayload(c, part, stage, kind) {
 function scrapyardBale(c, look, stage, kind) {
   return scrapyardGeometry((part, tri) => {
     const paint = c.looks[look], deck = scrapyardDeck(stage), bevel = rangeArt.geo.bevel, piston = rangeArt.geo.piston;
-    const rim = [[-.472, -.5], [-.5, -.476], [-.5, .473], [-.478, .5],
-      [.473, .5], [.5, .475], [.5, -.475], [.472, -.5]];
+    // Keep the collision sill square. Above it, shear and pleat the skins
+    // differently for each load, leaving gaps over the lower frame.
+    const rim = [[-.46, -.5], [-.5, -.46], [-.5, -.05], [-.5, .46], [-.46, .5], [.08, .5],
+      [.46, .5], [.5, .46], [.5, .12], [.5, -.46], [.46, -.5], [-.08, -.5]];
+    const seed = 27 * SCRAPYARD_KINDS.indexOf(kind) + look;
     const levels = [0, .14, .36, .42, .68, .74, 1];
     const rings = levels.map((level, j) => rim.map(([x, z], i) => {
       const upper = Math.max(0, level - .4), buckled = stage * upper * (x + .5);
-      const scale = [1, .984, .953, .986, .948, .978, .949][j];
-      const seam = j > 0 && j < 6 ? (scrapyardRoll(look + 1, i * 5 + j) - .5) * .115 : 0;
-      return [x * scale - .059 * buckled, deck * level + seam - .21 * buckled, z * scale];
+      const fold = scrapyardRoll(seed, i), crimp = scrapyardRoll(seed + 3, i * 7 + j);
+      const scale = [1, .986, .961, .922, .907, .964, .936][j] - upper * (.46 * fold + .16 * crimp);
+      const seam = j > 0 && j < 6 ? (crimp - .5) * .16 : 0;
+      return [x * scale - .059 * buckled, deck * level + seam - .21 * buckled - upper * .24 * fold, z * scale];
     }));
     const layers = [c.seamMetal, paint[0], c.rust, paint[1], c.seamMetal, paint[2]];
     for (let i = 0; i < rim.length; i++) {
       const k = (i + 1) % rim.length;
       for (let j = 1; j < rings.length; j++) {
         const a = rings[j - 1], b = rings[j], color = layers[j - 1];
-        tri(a[i], a[k], b[k], rangeMix(color, c.rust, .05 + .24 * scrapyardRoll(look, i + j * 8)));
+        tri(a[i], a[k], b[k], rangeMix(color, c.rust, .06 + .56 * scrapyardRoll(seed, i + j * 12)));
         tri(a[i], b[k], b[i], color);
       }
       const top = rings.at(-1);
-      const skin = rangeMix(paint[2], stage === 2 ? c.char : c.rust, [.25, .43, .63][stage]);
+      const skin = rangeMix(paint[2], stage === 2 ? c.char : c.rust, [.10, .31, .51][stage] + .29 * scrapyardRoll(seed, i));
       tri(top[i], top[k], [-.06, deck - .055 * stage, .07], skin);
     }
-    // Side-on clues: compressed door skins, glass seams and jagged bright metal.
+    // Rusted rails and crushed side panels bracket the usable gap at ground level.
     for (let side = 0; side < 4; side++) {
       const angle = side * Math.PI / 2, sin = Math.sin(angle), cos = Math.cos(angle);
       const panel = (color, x, y, z, w, h, slope = 0) =>
-        part(color, [x * cos + z * sin, y, z * cos - x * sin], [w, h, .013], bevel, [0, angle, slope]);
-      panel(paint[3], -.10, deck * .34, .483, .52, .131, -.065);
-      panel(c.glass, -.12, deck * .59, .482, .40, .126, .08);
-      panel(paint[1], .21, deck * .57, .482, .26, .131, .20);
-      panel(c.rust, .15, deck * .25, .485, .33, .100, -.13);
-      panel(c.raw, -.16, deck * .72, .486, .22, .039, .11);
-      if (stage) {
-        const tear = (side % 2 ? 1 : -1) * .23;
-        panel(c.seamMetal, tear, deck * .84, .487, .22, .094, -.51);
-        panel(c.raw, tear - .04, deck * .86, .491, .17, .027, -.53);
-      }
+        part(color, [x * cos + z * sin, y, z * cos - x * sin], [w, h, .041], rangeArt.geo.box, [0, angle, slope]);
+      panel(c.rubber, 0, deck * .28, .478, .92, .30);
+      panel(c.rust, -.19, deck * .41, .465, .53, .16, -.18);
+      panel(paint[1], .27, deck * .38, .465, .34, .17, .16);
+      panel(c.raw, -.24, deck * .48, .46, .21, .04, -.18);
+      panel(c.steel, .37, deck * .31, .478, .11, .34);
     }
     const top = (color, x, y, z, w, h, d, angle = 0, shape = bevel) =>
       part(color, [x, scrapyardTopY(stage, x) + y, z], [w, h, d], shape, [0, angle, 0]);
-    // The broad pale roof breaks into two displaced pieces, then loses its windshield.
+    // A heavy backing plate carries the payload above the dented skins.
+    top(c.seamMetal, -.215, -.125, -.002, .443, .25, .772, .055);
     if (kind !== 'metal') {
-      top(stage === 2 ? c.char : paint[3], .307, .045, -.126, .245, .120, .471, stage ? -.31 : -.08);
-      top(stage ? c.raw : paint[1], .339, .082, .279, .169, .087, .171, stage ? .39 : .14);
+      top(c.seamMetal, .289, -.058, -.112, .287, .35, .57, -.09);
+      if (kind === 'battery') {
+        // Broken copper windings, still plugged into the exposed terminals.
+        for (const z of [-.233, .041]) {
+          top(c.rubber, .289, .122, z, .292, .14, .281, 0, piston);
+          top(c.copper, .289, .204, z, .241, .14, .235, 0, piston);
+          top(c.rust, .289, .265, z, .165, .051, .169, 0, piston);
+          top(c.char, .289, .289, z, .121, .035, .122, 0, piston);
+        }
+      } else if (kind === 'gas') {
+        for (let i = 0; i < 3; i++) {
+          const z = -.274 + i * .169, angle = i === 1 ? -.24 : .12;
+          top(i === 1 ? c.rust : paint[1], .297, .101, z, .322, .15, .175, angle);
+          top(c.raw, .298, .176, z, .271, .024, .031, angle);
+        }
+      } else {
+        top(stage === 2 ? c.char : paint[2], .299, .11, -.126, .255, .120, .471, stage ? -.31 : -.08);
+        for (let i = 0; i < 4; i++)
+          top(i === 3 ? c.rust : c.strap, .296 + .005 * i, .172, -.273 + i * .066, .186, .031, .032, -.08, rangeArt.geo.box);
+        top(paint[3], .297, .203, .075, .211, .043, .067, -.09);
+      }
+      if (kind !== 'battery' && !stage)
+        scrapyardCable(part, c.copper, c.rubber, deck + .228,
+          [[-.115, .12], [.024, .17], [.144, .157], [.211, .04], [.287, .064]]);
+    } else if (look === 1 && !stage) {
+      // Broken radiator pack, still carrying its fan and return hose.
+      top(c.rust, .229, -.022, -.018, .397, .39, .728, .12);
+      top(c.rubber, .238, .176, -.059, .347, .12, .563, .12);
+      for (let i = 0; i < 7; i++)
+        top(c.steel, .098 + i * .044, .242, -.065, .019, .049, .482, .12, rangeArt.geo.box);
+      top(c.char, .228, .283, -.081, .32, .074, .336, 0, piston);
+      for (let i = 0; i < 6; i++) {
+        const a = i * RANGE_TAU / 6;
+        top(paint[3], .228 + Math.sin(a) * .086, .331, -.081 + Math.cos(a) * .086,
+          .054, .04, .121, a + .33, rangeArt.geo.box);
+      }
+      top(c.rust, .228, .362, -.081, .11, .047, .115, 0, piston);
+      scrapyardCable(part, c.wire, c.rubber, deck + .335,
+        [[.119, -.21], [.198, -.32], [.36, -.31], [.422, -.204], [.398, .143]]);
     } else if (!stage) {
+      // The pale cab breaks into two displaced pieces, then loses its windshield.
       top(c.rust, .22, .012, .06, .34, .12, .63, -.13);
       top(paint[3], .23, .065, .04, .30, .105, .55, -.13);
       top(c.glass, .222, .119, .16, .253, .031, .16, -.13);
-      top(paint[look === 1 ? 0 : 2], .25, .122, -.064, .27, .026, .255, -.13);
+      top(paint[2], .25, .122, -.064, .27, .026, .255, -.13);
       top(c.raw, .294, .14, -.064, .013, .009, .226, -.13);
     } else if (stage === 1) {
       top(paint[3], .258, .062, -.130, .264, .098, .326, -.33);
@@ -7106,7 +7160,7 @@ function scrapyardBale(c, look, stage, kind) {
       top(paint[1], -.07, .053, -.32, .44, .104, .18, .16);
       top(c.rust, -.08, .107, -.33, .20, .013, .085, -.19);
       // Exposed engine block with rocker covers, ribs and exhaust ports.
-      if (look !== 1) {
+      if (look === 0) {
         top(c.seamMetal, -.213, .063, -.127, .28, .18, .27);
         top(c.steel, -.204, .13, -.12, .273, .13, .239);
         for (const side of [-1, 1]) {
@@ -7115,6 +7169,14 @@ function scrapyardBale(c, look, stage, kind) {
             .028, .017, .031, 0, piston);
         }
         for (let i = 0; i < 4; i++) top(c.raw, -.302 + i * .066, .112, .005, .021, .082, .059);
+      } else if (look === 2) {
+        // Exposed cut pipe bundle on the press offcuts.
+        for (let i = 0; i < 3; i++) {
+          const x = -.382 + i * .109, z = -.108 + .042 * i;
+          top(i === 1 ? c.copper : c.steel, x, .148, z, .09, .19, .45, -.09);
+          top(c.raw, x + .015, .235, z - .146, .096, .08, .066, -.09);
+          top(c.char, x - .013, .234, z + .158, .093, .071, .055, -.09);
+        }
       }
       const wheel = (x, z, size) => {
         top(c.rubber, x, .08, z, size, .15, size * .91, .2, piston);
@@ -7125,8 +7187,8 @@ function scrapyardBale(c, look, stage, kind) {
           top(c.raw, x + Math.cos(a) * size * .25, .187, z + Math.sin(a) * size * .21, .027, .017, .029, 0, piston);
         }
       };
-      wheel(-.215, .235, look === 2 ? .27 : .31);
-      if (look === 1) wheel(-.236, -.092, .29);
+      wheel(-.24, .235, look === 2 ? .27 : .35);
+      if (look === 1) wheel(-.236, -.132, .37);
     } else scrapyardPayload(c, part, stage, kind);
     // Black press bands follow the footprint; a failed band leaves separated,
     // curled tips with an exposed tear in the skin between them.
@@ -7148,53 +7210,181 @@ function scrapyardBale(c, look, stage, kind) {
           [.082, .038, .046], bevel, [0, side * .45, -.49]);
       }
     }
+    // Every load can detonate, including plain metal. A common striped
+    // latch sits beside the payload, away from the central fracture.
+    const latch = stage ? .349 : .278, skew = stage ? .064 : .089;
+    top(c.rust, latch, -.058, .311, stage ? .24 : .337, .376, .245, -.08);
+    top(c.rubber, latch, .172, .314, stage ? .231 : .329, .118, .193, -.08);
+    for (let i = -1; i <= 1; i++)
+      part(c.enamel, [latch + i * skew, scrapyardTopY(stage, latch) + .242, .314 + i * .007],
+        [skew * .53, .026, stage ? .129 : .153], rangeArt.geo.box, [0, -.48, 0]);
     if (stage) scrapyardTear(tri, c, stage);
   });
 }
 
 function scrapyardScar(c) {
   return scrapyardGeometry((part, tri) => {
-    const soot = rangeMix(c.ground, c.char, .63), flake = rangeMix(c.ground, c.rust, .70);
-    for (let i = 0; i < 11; i++) {
+    // Stay low and open: only splinters of the old harness and hub survive.
+    const soot = rangeMix(c.ground, c.char, .84), flake = rangeMix(c.ground, c.rust, .70);
+    for (let i = 0; i < 21; i++) {
       const point = j => {
-        const a = j * RANGE_TAU / 11, r = .60 + .40 * scrapyardRoll(19, j % 11);
-        return [Math.cos(a) * r * .47, .011, Math.sin(a) * r * .41];
+        const a = j * RANGE_TAU / 21, r = .38 + .62 * scrapyardRoll(19, j % 21);
+        return [Math.cos(a) * r * .51, .011, Math.sin(a) * r * .49];
       };
-      tri(point(i + 1), point(i), [-.04, .011, .06], soot);
+      tri(point(i + 1), point(i), [-.04, .011, .06], i % 4 ? soot : c.char);
     }
-    for (let i = 0; i < 19; i++) {
+    for (let i = 0; i < 35; i++) {
       const roll = n => scrapyardRoll(i + 133, n);
-      const color = i % 4 === 0 ? rangeMix(c.ground, c.raw, .28) : i % 3 === 0 ? soot : flake;
-      part(color, [(roll(0) - .5) * .75, .022, (roll(1) - .5) * .71],
-        [.028 + roll(2) * .092, .014, .016 + roll(3) * .057], rangeArt.geo.box, [0, roll(4) * 6, 0]);
+      const color = i % 4 === 0 ? c.steel : i % 3 === 0 ? soot : flake;
+      const a = roll(0) * RANGE_TAU, dist = .19 + roll(1) * .45;
+      part(color, [Math.cos(a) * dist, .025, Math.sin(a) * dist],
+        [.018 + roll(2) * .108, .013, .014 + roll(3) * .036], rangeArt.geo.box, [0, -a + roll(4) - .5, 0]);
     }
+    part(c.rubber, [-.287, .029, -.24], [.219, .026, .183], rangeArt.geo.piston);
+    part(c.steel, [-.287, .044, -.24], [.152, .012, .113], rangeArt.geo.piston);
+    part(c.char, [-.287, .052, -.24], [.113, .011, .077], rangeArt.geo.piston);
+    scrapyardCable(part, c.rust, c.rubber, .021, [[.39, .31], [.33, .12], [.215, .07], [.15, -.08]], .019);
   });
 }
 
+// The fixed sorting yard survives retries. Bake its compacted dirt, worn-out
+// service road and leaks once; live collapses and scorches sit above it.
 function scrapyardPaving(root, c, piles) {
+  const width = 2 * SCRAPYARD_X + 24, depth = 2 * SCRAPYARD_Z + 24;
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 512;
-  const ctx = canvas.getContext('2d');
-  ctx.fillStyle = '#eeeeee';
-  ctx.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 4700; i++) {
-    const x = scrapyardRoll(301, i * 2), z = scrapyardRoll(301, i * 2 + 1);
-    ctx.fillStyle = i % 3 ? 'rgba(12,11,14,.06)' : 'rgba(255,255,255,.30)';
-    ctx.fillRect(x * 512, z * 512, 1 + i % 5, 1 + i % 3);
+  canvas.width = 2048;
+  canvas.height = 1536;
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.scale(canvas.width / width, canvas.height / depth);
+  let index = 0;
+  const roll = () => scrapyardRoll(301, index++);
+  const tar = '#28252a', oxide = '#ab572d', sand = '#d8b17c', chalk = '#e5d6b3', oil = '#22262d';
+  const fill = (color, alpha, x, z, w, d) => {
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = color;
+    ctx.fillRect(x, z, w, d);
+  };
+  const stroke = (color, alpha, w) => {
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = color;
+    ctx.lineWidth = w;
+    ctx.stroke();
+  };
+  const stain = (color, alpha, x, z, w, d) => {
+    ctx.beginPath();
+    for (let i = 0; i < 23; i++) {
+      const a = i * RANGE_TAU / 23, r = .67 + roll() * .49;
+      ctx.lineTo(x + w * r * Math.cos(a), z + d * r * Math.sin(a));
+    }
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.fill();
+  };
+  fill(c.ground.getStyle(), 1, -width / 2, -depth / 2, width, depth);
+  for (let i = 0; i < 430; i++) {
+    const x = (roll() - .5) * width, z = (roll() - .5) * depth;
+    stain(i % 3 ? oxide : sand, .04 + .12 * roll(), x, z, 3 + 10 * roll(), 2 + 5 * roll());
+  }
+  // A patchwork of old slab repairs under the turning lanes.
+  const patch = c.seam.getStyle(), concrete = _light ? ['#d5cbb4', '#bcb8ae'] : ['#97918b', '#696968'];
+  for (let x = -7; x < 7; x++) for (let z = -6; z < 6; z++) {
+    const u = x * 10 - 5, v = z * 8 - 4 + (x % 2 ? 2 : 0);
+    const road = !x || !z;
+    if (!road && roll() < .36) continue;
+    fill(patch, road ? .48 : .18, u, v, 10, 8);
+    fill(concrete[roll() < .35 ? 0 : 1], road ? .53 : .22, u + .085, v + .10, 9.92, 7.91);
+    fill(chalk, .15, u + .14, v + .09, 9.79, .07);
+    if (roll() < .42) {
+      ctx.beginPath();
+      ctx.moveTo(u, v + 2);
+      for (let j = 1; j <= 9; j++) ctx.lineTo(u + j * .37, v + 2 + .35 * roll() - .26 * j);
+      stroke(tar, .35, .075);
+    }
+  }
+  for (const sign of [-1, 1]) {
+    for (let z = -39; z < 42; z += 5) {
+      const x = 4.28 * sign;
+      fill('#eeb45c', .52, x - .08, z, .19, 3.2);
+      for (let k = 0; k < 11; k++)
+        fill(patch, .25 + .41 * roll(), x + roll() * .24 - .19, z + roll() * 3, .23, .08 + roll() * .27);
+    }
+  }
+  // Paired ruts with broken tread prints. Curves continue past the field edge.
+  ctx.lineCap = 'round';
+  for (const [x, z, angle, run] of [[-1, -47, 1.53, 97], [-68, 3, -.064, 136],
+    [-65, -21, -.09, 131], [-64, 22, .07, 131], [31, -50, 1.46, 101], [-31, 48, -1.73, 96]]) {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.rotate(angle);
+    const bend = t => 2.8 * Math.sin(t * .102) + 1.5 * Math.cos(t * .173);
+    for (const side of [-1, 1]) {
+      ctx.beginPath();
+      for (let i = 0; i < run; i++) ctx.lineTo(i, bend(i) + side * 1.33);
+      stroke(sand, .19, 1.37);
+      stroke(tar, .20, .86);
+      stroke(tar, .11, .42);
+      for (let t = 0; t < run; t += .48) {
+        if (roll() < .31) continue;
+        const v = bend(t) + side * 1.33;
+        ctx.beginPath();
+        ctx.moveTo(t, v - .32);
+        ctx.lineTo(t + .19, v);
+        ctx.lineTo(t, v + .32);
+        stroke(oil, .09 + .24 * roll(), .14);
+      }
+    }
+    ctx.restore();
+  }
+  // Rust washed out from each compressed load and the blue sheen on used oil.
+  for (const { bounds: [x0, z0, x1, z1], kind } of piles) {
+    const x = (x0 + x1) / 2, z = (z0 + z1) / 2, w = x1 - x0, d = z1 - z0;
+    for (let i = 0; i < 4; i++) stain(i % 2 ? tar : oxide, .26, x, z, w * .67 + roll(), d * .66 + roll());
+    const u = x + (roll() < .5 ? -.48 : .48) * w, v = z + (roll() - .5) * d;
+    const slick = kind === 'fuel' || kind === 'metal';
+    if (slick || roll() < .37) {
+      const reach = slick ? 2.45 : 1.35;
+      stain(oil, .50, u, v, reach, 1.45);
+      stain('#27333b', .51, u + .26, v, reach * .91, 1.23);
+      stain(oil, .45, u - .08, v, reach * .66, .87);
+      for (let i = 0; i < 7; i++) {
+        fill('#99a3a4', .22, u + (roll() - .5) * reach, v + roll() - .5, roll() * .81, .065);
+        const r = .08 + roll() * .22;
+        stain(oil, .45, u + (roll() - .5) * 5, v + (roll() - .5) * 3, r, .8 * r);
+      }
+    }
+    for (let i = 0; i < 25; i++) {
+      const dx = x + (roll() - .5) * (w + 2.6), dz = z + (roll() - .5) * (d + 3.7);
+      fill(i % 4 ? tar : oxide, .37, dx, dz, .11 + roll() ** 3 * .71, .08 + .13 * roll());
+    }
+  }
+  // Weather crosses old seams and wheel tracks rather than stopping at them.
+  for (let i = 0; i < 3100; i++) {
+    const x = (roll() - .5) * width, z = (roll() - .5) * depth;
+    const color = i % 4 === 0 ? chalk : i % 3 ? tar : oxide;
+    for (let j = 0; j < 4; j++)
+      fill(color, .06 + roll() * .19, x + roll() * 1.9, z + roll() * 1.3, .073 + roll() ** 5 * .68, .07 + roll() * .12);
+  }
+  for (let side = 0; side < 4; side++) {
+    ctx.rotate(Math.PI / 2);
+    // After the first quarter-turn, local +Z points toward the west edge.
+    const edge = (side % 2 ? depth : width) / 2, span = side % 2 ? width : depth;
+    const fade = ctx.createLinearGradient(0, edge - 7, 0, edge - .5);
+    fade.addColorStop(0, `#${c.distance.getHexString()}00`);
+    fade.addColorStop(1, c.distance.getStyle());
+    fill(fade, 1, -span / 2, edge - 7, span, 8);
   }
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
-  map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.repeat.set(49, 49);
-  const ground = new THREE.MeshStandardMaterial({ map, color: c.ground, roughness: .97 });
+  map.generateMipmaps = false;
+  map.minFilter = THREE.LinearFilter;
+  map.center.set(.5, .5);
+  map.repeat.set(520 / width, 520 / depth);
+  const ground = new THREE.MeshLambertMaterial({ map });
   rangeFlat(root, ground, 0, -.018, 0, 520, 520).receiveShadow = true;
-  const markings = new THREE.Group(), seam = rangeInk(c.seam), paint = rangeInk(c.paint),
+  const markings = new THREE.Group(), paint = rangeInk(c.paint),
     apron = rangeInk(c.apron), rim = rangeInk(c.rim), rimPaint = rangeInk(c.rimPaint);
-  for (let x = -50; x < SCRAPYARD_X; x += 10) {
-    rangeFlat(markings, seam, x, -.013, 0, .033, 2 * SCRAPYARD_Z);
-    for (let z = -35; z < SCRAPYARD_Z; z += 10)
-      rangeFlat(markings, seam, x - 5, -.012, z + (x % 20 ? 1.6 : -.93), 10, .036);
-  }
   for (const side of [-1, 1]) {
     // A continuous curb painted on the ground, not another collision object.
     rangeFlat(markings, apron, 0, -.016, side * (SCRAPYARD_Z + 1.7), 2 * (SCRAPYARD_X + 3.4), 3.4);
@@ -7246,6 +7436,11 @@ const scrapyardHazardFrag = `
     vec2 ab=b-a, ap=p-a;
     return length(ap-ab*clamp(dot(ap,ab)/dot(ab,ab),0.,1.));
   }
+  // The hot tip follows the exact amount remaining, even in a gap between ticks.
+  float fuseTip(float clock,float ratio,float d,float inset,float px){
+    vec2 delta=vec2((fract(clock-ratio+.5)-.5)*TAU*inset,d-inset);
+    return 1.-smoothstep(.014,max(.052,px*2.),length(delta));
+  }
   // Small stamped shapes echo the salvage on the piles. Hazard identity doesn't
   // depend on color, even when several warnings share a patch of pavement.
   float payloadMark(vec2 p,float kind){
@@ -7287,8 +7482,9 @@ const scrapyardHazardFrag = `
           float clock=fract(a/TAU+.25);
           float lever=step(clock,ratio)*step(.20,fract(clock*18.));
           float fw=min(.060,max(.095/radius,px*1.22));
-          float fuse=stroke(d,.86,fw)*lever;
-          float underFuse=stroke(d,.86,fw+px*.68+.011)*lever;
+          float tip=fuseTip(clock,ratio,d,.86,px);
+          float fuse=max(stroke(d,.86,fw)*lever,tip);
+          float underFuse=max(stroke(d,.86,fw+px*.68+.011)*lever,tip);
           gl_FragColor=vec4(mix(ink,mix(pale,tone,.12*fuse),max(edge,fuse)),
             max(backing,underFuse)*.99);
         }else{
@@ -7300,15 +7496,18 @@ const scrapyardHazardFrag = `
         #include <colorspace_fragment>
         return;
       }
-      float width=min(.105,max((age<0. ? .091 : .136)/radius,px*1.04));
+      float width=min(.105,max((age<0. ? .133 : .136)/radius,px*1.12));
       float rim=stroke(d,1.,width), bed=stroke(d,1.,width+px*.82+.012);
       float clock=fract(a/TAU+.25);
       float minute=step(clock,ratio)*step(.22,fract(clock*24.));
-      float fuse=stroke(d,.81,min(.105,max(px*.82,.067/radius)))*minute*(age<0. ? 1. : 0.);
+      float fw=min(.090,max(px*1.14,.091/radius));
+      float tip=age<0. ? fuseTip(clock,ratio,d,.81,px) : 0.;
+      float fuse=age<0. ? max(tip,stroke(d,.81,fw)*minute) : 0.;
+      float underFuse=age<0. ? stroke(d,.81,fw+px*.76+.009)*minute : 0.;
       float ticks=step(.78,cos(a*12.))*stroke(d,.945,max(px*.75,.043/radius));
       vec3 lit=mix(tone,pale,age<0. ? .40 : .63);
-      gl_FragColor=vec4(mix(ink,lit,max(rim,max(fuse,ticks*.67))),
-        clamp(max(max(bed*.94,fuse*.96),ticks*.8),0.,1.));
+      gl_FragColor=vec4(mix(ink,mix(lit,pale,tip),max(rim,max(fuse,ticks*.67))),
+        max(max(bed*.96,max(fuse,underFuse)*.97),ticks*.8));
     }else{
       float inside=1.-smoothstep(.98,1.,d);
       if(inside<=0.) discard;
@@ -7316,7 +7515,9 @@ const scrapyardHazardFrag = `
       if(age<0.){
         // The floor stays quiet in the warning phase; the inset counter does the work.
         pulse=stroke(d,.16+ratio*.085,max(px,.021))*(.5+.5*cos(a*4.));
-        amount=.077+.17*pulse+.046*(1.-ratio);
+        float lamp=(1.-smoothstep(.09,.32,d))*(1.-ratio);
+        amount=.077+.17*pulse+.046*(1.-ratio)+.32*lamp;
+        pulse+=lamp;
       }else{
         float travel=sqrt(clamp(age*2.9,0.,1.)), snap=exp(-age*5.7);
         if(kind<.5){
@@ -7350,6 +7551,13 @@ const scrapyardHazardFrag = `
           flash=(1.-smoothstep(.06,.52,d))*snap;
           amount=.045+.51*pulse+.64*flash;
         }
+        // Stop decorative spray with the effects clock, never the actual shock front.
+        if(time>0. && age<.73){
+          float rays=pow(max(0.,cos(a*21.+sin(a*9.)*2.)),8.);
+          float jets=rays*stroke(d,travel*.61,.28)*snap;
+          flash+=.92*jets;
+          amount+=.69*jets;
+        }
       }
       vec3 lit=mix(tone,pale,clamp(flash*.86+pulse*.24,0.,.94));
       vec3 pigment=mix(ink,lit,clamp(.31+flash+pulse,0.,1.));
@@ -7376,25 +7584,57 @@ function scrapyardHazardMesh(geometry, material, capacity, order = 0) {
 }
 
 function scrapyardScorches(c) {
+  // Bake one irregular blast print. The alpha carries the soot; the sparse
+  // white chips in the red channel cool independently of the damage timer.
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.translate(128, 128);
+  const ash = ctx.createRadialGradient(0, 0, 12, 0, 0, 102);
+  ash.addColorStop(0, '#000000e5');
+  ash.addColorStop(.57, '#00000099');
+  ash.addColorStop(1, '#00000000');
+  ctx.fillStyle = ash;
+  ctx.fillRect(-128, -128, 256, 256);
+  for (let i = 0; i < 95; i++) {
+    const roll = j => scrapyardRoll(745 + i, j);
+    ctx.rotate(2.39996);
+    ctx.fillStyle = i % 4 ? '#00000087' : '#00000043';
+    ctx.beginPath();
+    ctx.moveTo(13, -5);
+    ctx.lineTo(45 + 78 * roll(0), 6 * roll(1));
+    ctx.lineTo(38, 1 + roll(2) * 10);
+    ctx.fill();
+    for (let j = 0; j < 4; j++) {
+      ctx.fillStyle = j ? '#0000008a' : i % 3 ? '#ffffffde' : '#888888c9';
+      ctx.fillRect(12 + roll(j + 3) * (j ? 101 : 75), -6 + j * 3, 1 + roll(j + 7) * 6, 1 + roll(j + 11) * 2);
+    }
+  }
   const geometry = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+  geometry.setAttribute('ignition', new THREE.InstancedBufferAttribute(new Float32Array(SCRAPYARD_SCORCH_LIMIT), 1)
+    .setUsage(THREE.DynamicDrawUsage));
   const material = new THREE.ShaderMaterial({
-    uniforms: { carbon: { value: c.char } }, transparent: true, depthWrite: false,
+    uniforms: { carbon: { value: c.char }, stamp: { value: new THREE.CanvasTexture(canvas) }, time: { value: 0 } },
+    transparent: true, depthWrite: false,
     vertexShader: `
+      attribute float ignition;
+      uniform float time;
+      varying float heat;
       varying vec2 burnUV;
       void main(){
-        burnUV=2.*uv-1.;
+        burnUV=uv;
+        heat=1.-smoothstep(.16,2.35,time-ignition);
         gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);
       }`,
     fragmentShader: `
       uniform vec3 carbon;
+      uniform sampler2D stamp;
+      varying float heat;
       varying vec2 burnUV;
       void main(){
-        vec2 p=burnUV;
-        float a=atan(p.y,p.x+1e-6);
-        float d=length(vec2(p.x,.90*p.y))+.10*sin(a*5.)+.075*cos(a*13.);
-        float soot=1.-smoothstep(.18,.82+.08*sin(a*9.),d);
-        float grain=.88+.12*cos(p.x*145.+p.y*151.);
-        gl_FragColor=vec4(carbon,soot*soot*.60*grain);
+        vec4 mask=texture2D(stamp,burnUV);
+        vec3 cinder=mix(vec3(.13,.103,.085),vec3(1.,.235,.023),heat);
+        gl_FragColor=vec4(mix(carbon,cinder,mask.r),mask.a*.88);
         #include <colorspace_fragment>
       }`,
   });
@@ -7570,13 +7810,14 @@ function scrapyardImpactFlecks(c, h, kind, age, spark) {
   }
 }
 
-function scrapyardDrawHazards(layer, pose, hazards, time, spark) {
+function scrapyardDrawHazards(layer, pose, hazards, time, spark, reduced) {
   scrapyardHazardCapacity(layer, hazards.length);
   if (!layer.capacity) return;
   const { fill, rim, liveRim, flight, info, scorches, air, c } = layer;
   fill.count = rim.count = liveRim.count = flight.count = air.count = 0;
-  for (const mat of layer.mats) mat.uniforms.time.value = time;
-  air.material.uniforms.time.value = time;
+  for (const mat of layer.mats) mat.uniforms.time.value = reduced ? 0 : time;
+  air.material.uniforms.time.value = reduced ? 0 : time;
+  scorches.material.uniforms.time.value = time;
   for (const h of hazards) {
     const { x, z, r, delay, warn, duration, life } = h;
     if (!(r > 0)) continue;
@@ -7594,16 +7835,20 @@ function scrapyardDrawHazards(layer, pose, hazards, time, spark) {
     edge.setMatrixAt(edge.count++, pose.matrix);
     if (active) {
       if (kind === 1) scrapyardFuelFlames(air, pose, h, age, life);
-      scrapyardImpactFlecks(c, h, kind, age, spark);
+      if (!reduced) scrapyardImpactFlecks(c, h, kind, age, spark);
       if (!layer.seen.has(h)) {
         layer.seen.add(h);
-        const scorch = Math.min(5.4, r * (kind === 1 ? .61 : .38));
+        const scorch = Math.min(6.2, r * (kind === 1 ? .86 : .74));
         if (scorch > .22) {
-          pose.position.set(x, .017, z);
+          pose.position.set(x, .016, z);
           pose.rotation.set(0, x * .83 + z * .91, 0);
-          pose.scale.set(scorch * 1.20, 1, scorch);
+          pose.scale.set(scorch * 1.12, 1, scorch);
           pose.updateMatrix();
-          scorches.setMatrixAt(layer.nextScorch++ % SCRAPYARD_SCORCH_LIMIT, pose.matrix);
+          const slot = layer.nextScorch++ % SCRAPYARD_SCORCH_LIMIT;
+          scorches.setMatrixAt(slot, pose.matrix);
+          const ignition = scorches.geometry.attributes.ignition;
+          ignition.setX(slot, time - age);
+          ignition.needsUpdate = true;
           scorches.count = Math.min(layer.nextScorch, SCRAPYARD_SCORCH_LIMIT);
           scorches.instanceMatrix.needsUpdate = true;
         }
@@ -7632,6 +7877,7 @@ function rangeScrapyardArena(yard) {
   root.add(chips);
   scrapyardPaving(root, c, yard.piles);
   return { root, c, pose, specs, meshes: [], chips, hazards: scrapyardHazardLayer(root, c, material),
+    reduced: matchMedia('(prefers-reduced-motion: reduce)'),
     sparks: rangeParticlePool(384, true, root), bursts: [], capacity: 0,
     marker: new THREE.Vector3(), fog: new THREE.Fog(c.distance, FLATS_FOG_NEAR, FLATS_FOG_NEAR + FLATS_FOG_SPAN) };
 }
@@ -7650,7 +7896,7 @@ function scrapyardBind(view, yard) {
     pose.scale.set(turn % 2 ? d : w, .88 + .32 * scrapyardRoll(seed, 2), turn % 2 ? w : d);
     pose.updateMatrix();
     const payload = Math.max(0, SCRAPYARD_KINDS.indexOf(kind));
-    const model = payload ? payload + view.c.looks.length - 1 : Math.floor(scrapyardRoll(seed, 3) * view.c.looks.length);
+    const model = payload ? payload + view.c.looks.length - 1 : Math.floor(scrapyardRoll(seed, 5) * view.c.looks.length);
     return { x, z, w, d, seed, payload, model, matrix: pose.matrix.clone(), stage: -1 };
   });
   if (view.capacity >= Math.max(1, view.piles.length)) return;
@@ -7677,7 +7923,7 @@ function scrapyardReadPiles(view, yard, time) {
     const p = view.piles[i], { hp, maxHp } = yard.piles[i];
     const stage = hp <= 0 ? 3 : hp <= maxHp * .35 ? 2 : hp < maxHp ? 1 : 0;
     if (stage === p.stage) continue;
-    if (stage === 3 && p.stage >= 0 && view.bursts.length < SCRAP_BURSTS &&
+    if (stage === 3 && p.stage >= 0 && !view.reduced.matches && view.bursts.length < SCRAP_BURSTS &&
       (p.x - sim.p.x) ** 2 + (p.z - sim.p.z) ** 2 < 44 ** 2) view.bursts.push({ p, at: time });
     p.stage = stage;
     changed = true;
@@ -7695,14 +7941,15 @@ function scrapyardReadPiles(view, yard, time) {
 
 function rangeScrapyardDraw(view, yard) {
   const time = sim.time, { pose, chips, sparks, c, marker } = view;
-  view.bursts = view.bursts.filter(({ at }) => time - at < .90);
+  const reduced = view.reduced.matches;
+  view.bursts = view.bursts.filter(({ at }) => !reduced && time - at < .90);
   scrapyardReadPiles(view, yard, time);
   let flecks = 0, count = 0;
   const spark = (x, y, z, size, color, alpha, flake = 1) => {
     if (alpha > 0 && flecks < sparks.capacity && (x - sim.p.x) ** 2 + (z - sim.p.z) ** 2 < 46 ** 2)
       rangeWriteFleck(sparks.arrays, flecks++, x, y, z, size, color, alpha, flake);
   };
-  scrapyardDrawHazards(view.hazards, pose, yard.hazards ?? [], time, spark);
+  scrapyardDrawHazards(view.hazards, pose, yard.hazards ?? [], time, spark, reduced);
   for (const { p, at } of view.bursts) for (let i = 0; i < SCRAP_PER_BURST; i++) {
     const a = (i / SCRAP_PER_BURST + scrapyardRoll(p.seed, i) * .087) * RANGE_TAU;
     const t = time - at, r = .29 + t * (2.6 + 3.8 * scrapyardRoll(p.seed, i + 43));
@@ -7719,7 +7966,7 @@ function rangeScrapyardDraw(view, yard) {
     if (i % 2 === 0 && t < .31) spark(x, y + .16, z, .16, i % 4 ? c.hot : c.spark, .94 * (1 - t / .31));
   }
   for (const p of view.piles) {
-    if (p.stage !== 2 || (p.x - sim.p.x) ** 2 + (p.z - sim.p.z) ** 2 >= 35 ** 2) continue;
+    if (reduced || p.stage !== 2 || (p.x - sim.p.x) ** 2 + (p.z - sim.p.z) ** 2 >= 35 ** 2) continue;
     for (let i = 0; i < 4; i++) {
       const t = (time * 1.6 + .16 * i + scrapyardRoll(p.seed, 77)) % 1;
       if (t >= .31) continue;
