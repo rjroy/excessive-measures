@@ -3810,77 +3810,335 @@ function iceDraw(view) {
   rangeFlushParticles(spray, sprayCount);
 }
 
-function rangeArena() {
-  const a = rangeArt, m = a.mat, root = new THREE.Group(), hard = new THREE.Group();
-  root.add(hard);
-  rangePart(hard, m.black, [76, 0.38, 62], [0, -0.42, 0]);
-  rangePart(hard, m.joint, [37.5, 0.52, 23.6], [0, -0.34, 0], 'bevel');
-  rangePart(hard, m.black, [32.6, 0.22, 18.6], [0, -0.12, 0]);
+// The entire working deck is one flush shadow receiver. All engraving, wear
+// and reflected strip light lie below the rig shadow and the live trial ink.
+function rangeArmoredDeck() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1536;
+  canvas.height = 864;
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+  ctx.setTransform(48, 0, 0, 48, 768, 432);
+  let seed = 713;
+  const random = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+  const dark = '#172431', silver = '#e2f3ed', paint = _light ? '#152c39' : '#def1e9';
+  const rect = (x, z, w, d, color, opacity = 1) => {
+    ctx.globalAlpha = opacity;
+    ctx.fillStyle = color;
+    ctx.fillRect(x - w / 2, z - d / 2, w, d);
+  };
+  const stroke = (w, color, opacity) => {
+    ctx.globalAlpha = opacity;
+    ctx.lineWidth = w;
+    ctx.strokeStyle = color;
+    ctx.stroke();
+  };
+  const stamp = (text, x, z, size, width, opacity) => {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.scale(1 / 48, 1 / 48);
+    ctx.font = `bold ${Math.round(size * 48)}px monospace`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = paint;
+    ctx.globalAlpha = opacity;
+    ctx.fillText(text, 0, 0, width * 48);
+    ctx.restore();
+  };
+  const wash = (x, z, w, d, color, opacity) => {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.scale(w, d);
+    const fade = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+    fade.addColorStop(0, color);
+    fade.addColorStop(1, color + '00');
+    rect(0, 0, 2, 2, fade, opacity);
+    ctx.restore();
+  };
+  // Interlocking plate shoulders, countersunk fasteners and a burnished lip.
+  rect(0, 0, 32, 18, _light ? '#80979e' : '#41535f');
+  const steel = ctx.createLinearGradient(-.9, -1.5, .7, 1.5);
+  steel.addColorStop(0, _light ? '#bfcecf' : '#788f9a');
+  steel.addColorStop(.62, _light ? '#b2c3c8' : '#6c808d');
+  steel.addColorStop(1, _light ? '#b9cace' : '#718894');
   for (let i = 0; i < 8; i++) for (let j = 0; j < 6; j++) {
-    const x = (i - 3.5) * 4, z = (j - 2.5) * 3;
-    rangePart(hard, m.deck[(i * 7 + j * 3 + (i ^ j)) % 4], [3.974, 0.10, 2.974], [x, -.05, z]);
+    ctx.save();
+    ctx.translate(i * 4 - 14, j * 3 - 7.5);
+    ctx.beginPath();
+    for (const s of [1, -1]) {
+      for (const [x, z] of [[-1.976, -1.30], [-1.80, -1.476], [1.80, -1.476],
+        [1.976, -1.30], [1.976, -.55], [1.87, -.44], [1.87, .44], [1.976, .55]])
+        ctx.lineTo(x * s, z * s);
+    }
+    ctx.closePath();
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = steel;
+    ctx.fill();
+    ctx.clip();
+    rect(0, 0, 4, 3, i === 0 || i === 7 || !j || j === 5 ? silver : dark, .025 + random() * .09);
+    stroke(.105, dark, .28);
+    stroke(.041, silver, .52);
     for (const s of [-1, 1]) {
-      rangePart(hard, m.seam, [0.17, 0.012, 0.035], [x + s * 1.71, 0.006, z - 1.37]);
-      rangePart(hard, m.ink, [0.046, 0.013, 0.046], [x + s * 1.83, 0.006, z + 1.32], 'piston');
-    }
-  }
-  for (const s of [-1, 1]) {
-    rangePart(hard, m.ink, [31.7, 0.012, 0.03], [0, 0.012, s * 8.81]);
-    rangePart(hard, m.ink, [0.03, 0.012, 17.5], [s * 15.79, 0.012, 0]);
-    rangePart(hard, m.trim, [33.7, 0.16, 0.31], [0, -0.06, s * 9.30]);
-    rangePart(hard, m.trim, [0.32, 0.15, 18.5], [s * 16.49, -0.06, 0]);
-    rangePart(hard, m.black, [36.4, 0.11, 0.51], [0, -0.02, s * 9.92]);
-    rangePart(hard, m.black, [0.45, 0.14, 20.8], [s * 17.07, -0.02, 0]);
-    for (let i = -12; i <= 12; i++) {
-      rangePart(hard, m.safety, [0.13, 0.013, 0.39], [i * 1.28, 0.018, s * 9.93], 'box', [0, -.64, 0]);
-      if (i % 2 === 0) rangePart(hard, m.seam, [0.43, 0.010, 0.035], [i * 1.24, 0.009, s * 7.49]);
-    }
-    for (let j = -6; j <= 6; j++) {
-      rangePart(hard, m.safety, [0.32, 0.015, 0.12], [s * 17.07, 0.06, j * 1.47], 'box', [0, -.64, 0]);
-    }
-    for (const x of [-15.23, 15.23]) {
-      rangePart(hard, m.stripe, [1.08, 0.016, 0.10], [x - Math.sign(x) * .45, .017, s * 8.35]);
-      rangePart(hard, m.stripe, [0.10, 0.016, 1.10], [x, .017, s * 7.83]);
-    }
-    for (const x of [-13, -6.5, 6.5, 13]) {
-      rangePart(hard, m.joint, [3.8, 0.43, 0.78], [x, .02, s * 10.59], 'bevel');
-      rangePart(hard, m.trim, [3.53, 0.18, .60], [x, .29, s * 10.59], 'bevel');
-      rangePart(hard, m.stripe, [1.45, 0.025, .11], [x, .392, s * 10.59]);
-      for (let i = -3; i <= 3; i++) {
-        rangePart(hard, m.black, [0.12, .019, .20], [x + i * .34, .392, s * 10.41]);
+      rect(s * 1.79, 0, .034, .54, dark, .43);
+      for (const t of [-1, 1]) {
+        rect(s * 1.71, t * 1.24 + .033, .105, .105, silver, .38);
+        rect(s * 1.71, t * 1.24, .109, .10, dark, .72);
       }
-      rangePart(hard, m.bright, [.24, .025, .093], [x + 1.43, .391, s * 10.72]);
+      if (i === 0 || i === 7) for (let k = 0; k < 4; k++)
+        rect((i ? 1 : -1) * 1.50, s * (.65 + .12 * k), .22, .057, dark, .49);
     }
-    for (const z of [-7.8, 0, 7.8]) {
-      rangePart(hard, m.joint, [1.35, 0.45, 1.63], [s * 18.05, .15, z], 'bevel');
-      rangePart(hard, m.trim, [.98, .38, 1.09], [s * 18.08, .49, z], 'bevel');
-      rangePart(hard, m.amber, [.19, .025, .34], [s * 17.87, .69, z - .20]);
-      rangePart(hard, m.black, [.31, .055, .60], [s * 18.23, .70, z + .09], 'bevel');
+    for (let k = 0; k < 47; k++)
+      rect(random() * 4 - 2, random() * 3 - 1.5, .07 + random() ** 4 * 2, .026, k % 2 ? dark : silver, .058);
+    ctx.restore();
+  }
+  // Faint light through the sloping gallery glass, broken by its mullions.
+  const reflection = ctx.createLinearGradient(0, -9, 0, -5);
+  reflection.addColorStop(0, '#96e9f0');
+  reflection.addColorStop(1, '#96e9f000');
+  ctx.save();
+  ctx.transform(1, 0, -.27, 1, -2.43, 0);
+  for (let i = -2; i <= 2; i++) rect(i * 1.988, -7, 1.77, 4, reflection, .21);
+  ctx.restore();
+  // Keep the dark-theme plate cool and bright at the spawn rails, but
+  // give the blue HOLD tape a quieter ground in the middle of the room.
+  wash(0, 0, 10.6, 9, _light ? '#fbfff6' : '#172334', .51);
+  for (const s of [-1, 1]) {
+    for (const x of [-13.2, -7.8, 7.8, 13.2]) wash(x, s * 9, 3.9, 2.9, '#bdf8fc', .29);
+    for (const z of [-5.85, 0, 5.85]) wash(s * 16, z, 2.9, 3.5, '#bdf8fc', .34);
+    for (const x of [-11.5, 11.5]) {
+      rect(x, s * 4.7, .62, .059, paint, .43);
+      rect(x, s * 4.7, .059, .62, paint, .43);
     }
-    for (const x of [17.85, 18.19]) rangeRod(hard, m.trim, [s * x, .12, -7.9], [s * x, .12, 7.9], .16);
-    rangePart(hard, m.deck[0], [35.6, 0.17, 2.25], [0, -.17, s * 12.27], 'bevel');
-    rangePart(hard, m.seam, [35.2, 0.012, .10], [0, -.08, s * 13.10]);
+    rect(0, s * 8.81, 31.64, .062, paint, .63);
+    rect(s * 15.79, 0, .062, 17.6, paint, .63);
+    for (let k = -23; k <= 23; k++) {
+      if (Math.abs(k) < 6) continue;
+      rect(k * .5, s * 8.63, .045, k % 4 ? .12 : .26, paint, .56);
+    }
+    for (const x of [-1, 1]) {
+      // The original cyan corners on a thin insulating keyline.
+      for (const [color, w] of [[dark, .235], [_light ? '#008ea1' : '#42f8ff', .113]]) {
+        ctx.beginPath();
+        ctx.moveTo(x * 14.15, s * 8.35);
+        ctx.lineTo(x * 15.23, s * 8.35);
+        ctx.lineTo(x * 15.23, s * 7.25);
+        stroke(w, color, 1);
+      }
+      rect(x * 15.48, s * 4.3, .12, 4.95, '#edc178', .67);
+    }
   }
-  rangeFlat(hard, m.seam, 0, .013, 0, 5.8, 5.8, 'ring');
-  rangeFlat(hard, m.deck[1], 0, .014, 0, 5.7, 5.7, 'ring');
-  rangeFlat(hard, m.seam, 0, .015, 0, 3.8, 3.8, 'ring');
-  rangeFlat(hard, m.deck[1], 0, .016, 0, 3.71, 3.71, 'ring');
-  for (let i = 0; i < 24; i++) {
-    const r = i * RANGE_TAU / 24;
-    rangePart(hard, i % 6 === 0 ? m.ink : m.seam,
-      [i % 6 === 0 ? .075 : .035, .01, i % 6 === 0 ? .42 : .18], [Math.sin(r) * 3.14, .016, Math.cos(r) * 3.14], 'box', [0, r, 0]);
+  stamp('PROVING GROUND', 0, -8.17, .51, 5.1, .84);
+  stamp('KEEP CLEAR', 0, 8.23, .50, 3.9, .84);
+  for (const s of [-1, 1]) {
+    rect(s * 13, -8.18, 1.94, .64, _light ? silver : dark, .53);
+    stamp(s < 0 ? 'BAY A' : 'BAY B', s * 13, -8.18, .49, 1.85, .91);
   }
-  for (const x of [-11.5, 11.5]) for (const z of [-4.7, 4.7]) {
-    rangePart(hard, m.seam, [.56, .012, .055], [x, .012, z]);
-    rangePart(hard, m.seam, [.055, .012, .56], [x, .012, z]);
+  // The oversized bay number is old paint, not an illuminated objective.
+  stamp('07', -10, .15, 3.2, 3.36, .35);
+  stamp('TEST RANGE', -10, -1.42, .49, 3.4, .63);
+  for (let i = 0; i < 10; i++) {
+    ctx.save();
+    ctx.translate(-11.38 + .31 * i, 1.62);
+    ctx.transform(1, 0, -.55, 1, 0, 0);
+    rect(0, 0, .17, .25, paint, .52);
+    ctx.restore();
   }
-  rangeBake(hard, { receive: true });
-  const text = rangeTone('foreground', 0.26, 0.39);
-  root.add(rangeStencil('07', text, 1.64, .79, [0, .024, 0]));
-  root.add(rangeStencil('PROVING GROUND', text, 4.6, .44, [0, .024, -8.12]));
-  root.add(rangeStencil('KEEP CLEAR', text, 3.0, .39, [0, .024, 8.19]));
-  root.add(rangeStencil('BAY A', text, 1.75, .39, [-13.89, .024, -8.2]));
-  root.add(rangeStencil('BAY B', text, 1.75, .39, [13.89, .024, -8.2]));
+  // An oblique muzzle wash, then individual ricochet furrows and torn
+  // bright metal along their downrange edges. No live hit colours.
+  for (const [x, z, angle, size] of [[8.4, 1.8, -.61, 1.07], [-8.8, -4.3, -2.79, .81],
+    [-6.7, 5.55, 2.21, .62], [6.4, -5.6, -.27, .56]]) {
+    ctx.save();
+    ctx.translate(x, z);
+    ctx.rotate(angle);
+    ctx.scale(size, size);
+    wash(.72, 0, 3.30, 1.42, '#352e31', .35);
+    for (let i = 0; i < 53; i++) {
+      ctx.save();
+      ctx.rotate((random() - .5) * .96);
+      const d = random() * 3.79;
+      rect(d * .53, (random() - .5) * .61, d, .03 + .11 * random(), dark, .076);
+      ctx.restore();
+    }
+    for (let i = 0; i < 12; i++) {
+      const u = (random() - .36) * 2.5, v = (random() - .5) * 1.39;
+      const length = .16 + random() ** 2 * 1.55;
+      rect(u, v + .042, length, .043, silver, .39);
+      rect(u, v, length, .06, dark, .56);
+      rect(u - length / 2, v, .14, .115, dark, .63);
+    }
+    ctx.restore();
+  }
+  // Match the surrounding steel. Short recessed seams between fasteners
+  // leave the continuous circle to the live HOLD boundary.
+  ctx.beginPath();
+  ctx.arc(0, 0, 2.93, 0, RANGE_TAU);
+  ctx.fillStyle = _light ? '#c5d2d3' : '#4c616e';
+  ctx.globalAlpha = 1;
+  ctx.fill();
+  wash(-.42, -.91, 2.3, 2.1, '#8dd3dc', .14);
+  for (let i = 0; i < 48; i++) {
+    ctx.rotate(RANGE_TAU / 48);
+    rect(0, 2.58, i % 6 ? .046 : .09, i % 6 ? .12 : .21, paint, i % 6 ? .13 : .25);
+    if (i % 4) continue;
+    rect(0, 2.87, .11, .085, silver, .24);
+    rect(0, 2.83, .11, .085, dark, _light ? .23 : .42);
+    const start = Math.PI / 2 + .09, end = Math.PI / 2 + RANGE_TAU / 12 - .09;
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.86, start, end);
+    stroke(.065, dark, _light ? .12 : .26);
+    ctx.beginPath();
+    ctx.arc(0, 0, 2.80, start, end);
+    stroke(.045, silver, _light ? .35 : .12);
+  }
+  stamp('07', 0, .04, .83, 1.4, .51);
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return map;
+}
+
+// Raked blast glass over the observation gallery. The console silhouettes,
+// light boxes and reflections are all in one opaque pane behind the mullions.
+function rangeGallery(root, hard, steel) {
+  const m = rangeArt.mat, canvas = document.createElement('canvas');
+  canvas.width = 640;
+  canvas.height = 112;
+  const ctx = canvas.getContext('2d', { alpha: false });
+  const glass = ctx.createLinearGradient(0, 0, 0, 112);
+  glass.addColorStop(0, '#102432');
+  glass.addColorStop(.47, '#32728a');
+  glass.addColorStop(.79, '#4596a6');
+  glass.addColorStop(1, '#162e3c');
+  ctx.fillStyle = glass;
+  ctx.fillRect(0, 0, 640, 112);
+  for (let i = 0; i < 5; i++) {
+    const x = i * 128;
+    ctx.fillStyle = '#87d7df';
+    ctx.fillRect(x + 21, 14, 86, 5);
+    ctx.fillStyle = '#1a394c';
+    ctx.fillRect(x + 13, 42, 32, 26);
+    ctx.fillRect(x + 50, 42, 64, 26);
+    ctx.fillStyle = i === 1 || i === 3 ? '#53b2cb' : '#34778f';
+    ctx.fillRect(x + 54, 46, 56, 18);
+    ctx.fillStyle = '#122634';
+    ctx.fillRect(x, 89, 128, 23);
+    ctx.fillRect(x + 17, 78, 39, 15);
+    ctx.fillRect(x + 72, 75, 38, 20);
+    ctx.fillStyle = '#dcb16a';
+    ctx.fillRect(x + 27, 86, 13, 4);
+  }
+  ctx.transform(1, 0, -.62, 1, 0, 0);
+  ctx.fillStyle = '#affaff35';
+  for (const x of [53, 247, 489, 611]) {
+    ctx.fillRect(x, 0, 31, 112);
+    ctx.fillRect(x + 39, 0, 7, 112);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  rangePart(hard, m.black, [10.72, .84, 2.56], [0, .31, -11.06], 'bevel');
+  rangePart(root, new THREE.MeshBasicMaterial({ map }), [9.94, 1.74, 1],
+    [0, 1.01, -11.04], 'plane', [-1.33, 0, 0]);
+  for (let i = 0; i <= 5; i++) {
+    const x = (i - 2.5) * 1.988;
+    rangePart(hard, m.joint, [.16, .18, 1.81], [x, 1.05, -11.04], 'box', [.24, 0, 0]);
+    rangePart(hard, steel, [.052, .032, 1.79], [x, 1.15, -11.04], 'box', [.24, 0, 0]);
+  }
+  rangePart(hard, m.trim, [10.36, .32, .41], [0, .74, -10.04], 'bevel');
+  rangePart(hard, steel, [10.32, .33, .53], [0, 1.19, -12.08], 'bevel');
+  rangePart(hard, m.joint, [11.32, .68, 1.41], [0, .52, -12.85], 'bevel');
+  for (const x of [-3.9, 0, 3.9]) {
+    rangePart(hard, m.black, [2.49, .17, .56], [x, .87, -12.94]);
+    for (let i = -4; i <= 4; i++)
+      rangePart(hard, m.trim, [.13, .12, .53], [x + .255 * i, .966, -12.94]);
+  }
+}
+
+function rangeArena() {
+  const m = rangeArt.mat, root = new THREE.Group(), hard = new THREE.Group();
+  const deck = rangeFlat(root, new THREE.MeshLambertMaterial({ map: rangeArmoredDeck() }), 0, 0, 0, 32, 18);
+  deck.receiveShadow = true;
+  const steel = rangeSolid(_light ? '#8196a3' : '#637d90', .24, .46);
+  const armor = rangeSolid(_light ? '#5e7587' : '#3b5265', .21, .55);
+  const enamel = rangeSolid('#b1c4c6', .11, .54);
+  const caution = rangeInk('#c69450'), tube = rangeInk('#9edce0');
+  rangePart(hard, m.black, [76, .38, 62], [0, -.64, 0]);
+  rangePart(hard, m.joint, [38.1, .32, 24], [0, -.255, 0], 'bevel');
+  // Local u runs along a wall, v goes outward from the exact play limit.
+  // Only a low sill and recessed strips lie within a unit of the rig.
+  for (let side = 0; side < 4; side++) {
+    const end = side % 2 === 0, edge = end ? 9 : 16, span = end ? 16 : 9;
+    const yaw = side * Math.PI / 2, c = Math.cos(yaw), s = Math.sin(yaw);
+    const pos = (u, y, v) => [u * c + (edge + v) * s, y, (edge + v) * c - u * s];
+    const panel = (mat, u, v, w, d, top, h, kind = 'box', angle = 0) =>
+      rangePart(hard, mat, [w, h, d], pos(u, top - h / 2, v), kind, [0, yaw + angle, 0]);
+    panel(m.black, 0, .50, span * 2, 1, -.016, .18);
+    panel(steel, 0, .18, span * 2, .21, .025, .068);
+    panel(m.trim, 0, .81, span * 2, .31, .044, .11);
+    panel(m.black, 0, 2.5, span * 2, 3.31, .08, .44);
+    panel(m.joint, 0, 3.94, span * 2, 1.18, .21, .51);
+    for (const v of [3.33, 3.65]) {
+      rangeRod(hard, v < 3.5 ? armor : m.trim, pos(-span, .32, v), pos(span, .32, v), .205);
+    }
+    // Armoured cassettes have a graphite gasket, chamfered cap, vented
+    // heat sink, and a recessed task light facing the steel deck.
+    for (const u of end ? [-13.2, -7.8, 7.8, 13.2] : [-5.85, 0, 5.85]) {
+      panel(armor, u, 1.94, 4.94, 1.74, .54, .59, 'bevel');
+      panel(m.joint, u, 1.98, 4.46, 1.41, .61, .21, 'bevel');
+      panel(steel, u, 2.17, 4.22, .87, .72, .18, 'bevel');
+      panel(m.black, u, 2.17, 2.84, .59, .745, .061);
+      for (let i = -5; i <= 5; i++)
+        panel(armor, u + i * .247, 2.17, .12, .56, .81, .085, 'box', -.22);
+      for (const sign of [-1, 1]) {
+        panel(enamel, u + sign * 1.76, 2.17, .18, .78, .753, .09);
+        panel(m.black, u + sign * 1.74, 1.51, .68, .15, .63, .084);
+      }
+      panel(m.stripe, u, 1.50, 2.62, .17, .634, .072);
+      panel(m.black, u, .85, 3.93, .53, .089, .14, 'bevel');
+      panel(m.stripe, u, .84, 3.57, .34, .113, .064);
+      panel(tube, u, .78, 3.24, .143, .128, .052);
+      panel(m.joint, u, 3.77, 2.27, .89, .48, .33, 'bevel');
+      panel(m.trim, u, 3.82, 1.69, .46, .533, .09);
+    }
+    // Projecting buttresses bridge the paired recoil cylinders. Amber
+    // paint stays outside the safety line, away from active enemy tells.
+    for (const u of end ? [-10.5, -5.10, 5.10, 10.5] : [-2.93, 2.93]) {
+      panel(m.joint, u, 2.78, 1.20, 3.87, .77, .86, 'bevel');
+      panel(steel, u, 2.14, .93, 2.32, .96, .33, 'bevel');
+      panel(armor, u, 2.44, .64, 1.37, 1.03, .14);
+      panel(m.black, u, 2.49, .32, .87, 1.05, .07);
+      panel(m.amber, u, 1.40, .43, .15, .992, .076);
+      panel(m.trim, u, 4.10, .76, .83, .92, .29, 'bevel');
+      for (let j = -2; j <= 2; j++) panel(caution, u + .41 * j, .49, .174, .37, .068, .062, 'box', -.57);
+    }
+  }
+  // Split blast door beneath the camera, with opposing hydraulic locks.
+  for (const s of [-1, 1]) {
+    rangePart(hard, armor, [4.43, .55, 3.02], [s * 2.27, .30, 11.36], 'bevel');
+    rangePart(hard, m.joint, [3.99, .16, 2.35], [s * 2.28, .583, 11.49], 'bevel');
+    for (let i = 0; i < 5; i++)
+      rangePart(hard, m.trim, [3.64, .063, .28], [s * 2.25, .69, 10.71 + i * .38]);
+    for (let j = 0; j < 8; j++)
+      rangePart(hard, caution, [.19, .036, .39], [s * (.51 + j * .47), .12, 9.75], 'box', [0, s * .66, 0]);
+    rangePart(hard, steel, [.39, .35, 2.67], [s * .38, .63, 11.41], 'bevel');
+    for (const z of [10.85, 11.92]) {
+      rangePart(hard, m.black, [2.51, .17, .47], [s * 1.76, .76, z]);
+      rangeRod(hard, steel, [s * .61, .88, z], [s * 2.55, .88, z], .21);
+      rangePart(hard, armor, [1.48, .41, .69], [s * 2.93, .85, z], 'bevel');
+      rangePart(hard, caution, [.26, .03, .66], [s * 2.54, 1.064, z]);
+    }
+    for (const t of [-1, 1]) {
+      const cap = (mat, x, y, z, w, h, d, kind = 'bevel') =>
+        rangePart(hard, mat, [w, h, d], [s * x, y, t * z], kind);
+      cap(m.joint, 18.30, .15, 11.18, 3.72, .89, 3.63);
+      cap(armor, 18.16, .58, 10.99, 2.84, .41, 2.80);
+      cap(steel, 18.05, .79, 10.88, 2.29, .24, 2.14);
+      cap(m.joint, 18.07, .93, 10.89, 1.56, .22, 1.56, 'piston');
+      cap(m.trim, 18.07, 1.04, 10.89, 1.15, .12, 1.15, 'piston');
+      cap(m.black, 18.07, 1.10, 10.89, .69, .12, .69, 'piston');
+      cap(caution, 18.07, 1.17, 10.89, .42, .034, .13, 'box');
+      cap(m.amber, 18.07, .94, 10.00, .95, .074, .11, 'box');
+    }
+  }
+  rangeGallery(root, hard, steel);
+  root.add(rangeBake(hard, { receive: true }));
   return root;
 }
 
@@ -7040,7 +7298,7 @@ function buildWorld() {
   a.background = scene.background;
   a.stageFog = new THREE.Fog(a.tint.base, 9, 24);
   a.arena = new THREE.Group();
-  a.range = rangeArena();
+  a.range = new THREE.Group();
   a.arena.add(a.range);
   a.sunHome = sun.position.clone();
   scene.add(sun.target);
@@ -10005,6 +10263,11 @@ function resizeWorld() {
     if (!a.inScrapyard) a.scrapyard.source = null;
   }
   if (a.freight) a.freight.root.visible = a.inFreight;
+  // Keep the trial parent available, but only bake the fixed bay on its first display.
+  if (!title && !a.scrolling && !a.rangeBay) {
+    a.rangeBay = rangeArena();
+    a.range.add(a.rangeBay);
+  }
   a.range.visible = !a.scrolling;
   if (a.flats) a.flats.visible = a.inFlats;
   if (a.narrows) a.narrows.visible = a.inNarrows;
