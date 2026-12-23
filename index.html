@@ -6632,30 +6632,202 @@ function buildWorld() {
 const FREIGHT_YARD_X = 60, FREIGHT_YARD_Z = 42, FREIGHT_RAIL_END = 124;
 
 function rangeFreightMaterials() {
-  const steel = rangeSolid(_light ? '#414b4a' : '#323d3c', .26, .74);
-  const alloy = rangeSolid('#9faaa2', .25, .56);
-  const concrete = rangeSolid(_light ? '#a8b0a4' : '#52615c', .04, .93);
   return {
-    steel, alloy, concrete, patch: rangeSolid(_light ? '#959e93' : '#495954', .05, .96),
-    loadingDeck: rangeSolid(_light ? '#726351' : '#9a8464', .12, .82),
-    ballast: rangeSolid(_light ? '#676d65' : '#343b36', .08, .99),
-    sleeper: rangeSolid(_light ? '#4c5149' : '#262f2b', .10, .94),
-    seam: rangeInk(_light ? '#777f75' : '#3b4944'), paint: rangeInk(_light ? '#e5ddbc' : '#b8b79b'),
-    pale: rangeSolid('#d8ccac', .16, .57), ochre: rangeSolid('#b68a43', .20, .58),
-    oxide: rangeSolid('#8b5040', .18, .76), enamel: rangeSolid('#3f676b', .19, .59),
-    glass: rangeSolid('#172f34', .14, .37), lamp: rangeInk('#ffe7a8'), tail: rangeInk('#e89076'),
+    distance: _light ? '#a8b0a4' : '#52615c',
+    paint: rangeInk(_light ? '#f2ebd1' : '#c3c1a7'),
+    steel: rangeSolid('#323d40', .26, .74), alloy: rangeSolid('#bac3bb', .25, .56),
+    iron: rangeSolid('#21272b', .27, .83), rust: rangeSolid('#74432e', .17, .84),
+    timber: rangeSolid('#937553', .09, .83), pale: rangeSolid('#e3d6b5', .16, .57),
+    ochre: rangeSolid('#dea746', .20, .58), orange: rangeSolid('#de692b', .19, .64),
+    oxide: rangeSolid('#ac4e36', .18, .76), enamel: rangeSolid('#35787a', .19, .59),
+    glass: rangeSolid('#152d36', .14, .37), lamp: rangeInk('#fff4c5'), tail: rangeInk('#ff8565'),
   };
 }
 
-function rangeFreightRail(group, m, z, halfWidth) {
-  const length = FREIGHT_RAIL_END * 2;
-  rangeFlat(group, m.ballast, 0, .013, z, length, 2 * halfWidth + .45);
-  for (let x = -FREIGHT_RAIL_END + .9; x < FREIGHT_RAIL_END; x += 1.36) {
-    rangePart(group, m.sleeper, [.32, .07, 2 * halfWidth - .26], [x, .052, z]);
+// Local deterministic paint, independent of the simulation and of other fields.
+function rangeFreightSheet(width, height, seed) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+  const roll = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+  const fill = (color, alpha, x, z, w, d) => {
+    ctx.fillStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.fillRect(x, z, w, d);
+  };
+  const stroke = (color, alpha, width) => {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.globalAlpha = alpha;
+    ctx.stroke();
+  };
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  return { ctx, roll, fill, stroke, map };
+}
+
+function rangeFreightApron(root, m, freight) {
+  const width = 2 * (FREIGHT_YARD_X + 12), depth = 2 * (FREIGHT_YARD_Z + 12);
+  const { ctx, roll, fill, stroke, map } = rangeFreightSheet(2048, 1536, 933);
+  ctx.translate(1024, 768);
+  ctx.scale(2048 / width, 1536 / depth);
+  const tar = '#22282b', salt = '#ece3c5', rust = '#a95933', marking = '#e4bd70';
+  fill(m.distance, 1, -width / 2, -depth / 2, width, depth);
+  // Saw-cut slab joints, tar repairs and runoff from the steelwork.
+  for (let x = -66; x < 66; x += 12) for (let z = -48; z < 48; z += 8) {
+    const shade = roll();
+    fill(shade < .24 ? tar : salt, .028 + .116 * roll(), x, z, 12, 8);
+    fill(tar, .47, x, z, .075, 8);
+    fill(tar, .43, x, z, 12, .086);
+    fill(salt, .15, x + .08, z + .09, .068, 7.91);
+    if (shade < .25) {
+      const u = x + 1 + roll() * 5, v = z + roll() * 4;
+      fill(tar, .26, u, v, 4.2, 2.4);
+      fill(_light ? '#abaead' : '#646966', .74, u + .09, v + .09, 4.02, 2.22);
+    }
+    if (roll() < .58) {
+      ctx.beginPath();
+      ctx.moveTo(x + 1.8, z);
+      for (let j = 1; j <= 9; j++) ctx.lineTo(x + 1.8 - j * .2, z + .22 * j + .39 * roll());
+      stroke(tar, .36, .07);
+    }
+  }
+  for (let i = 0; i < 340; i++) {
+    const x = 132 * roll() - 66, z = 96 * roll() - 48;
+    const stain = ctx.createRadialGradient(x, z, .2, x, z, 1 + 5 * roll());
+    const tone = i % 3 ? tar : rust;
+    stain.addColorStop(0, tone);
+    stain.addColorStop(1, tone + '00');
+    fill(stain, .05 + .18 * roll(), x - 6, z - 6, 12, 12);
+  }
+  // Forklift lanes between the sidings. Keep the central dispatch strip subdued.
+  for (const [x0, z0, x1, z1] of freight.walls) {
+    const w = x1 - x0, d = z1 - z0, mid = (x0 + x1) / 2;
+    fill(tar, .23, x0 - .33, z0 - .27, w + .66, d + .54);
+    fill(tar, .28, x0 - .10, z0 - .16, w + .2, d + .32);
+    for (const sign of [-1, 1]) {
+      const x = sign < 0 ? x0 - .61 : x1 + .61;
+      for (const z of [z0 - .58, z1 + .58]) {
+        fill(marking, .58, x, z, -sign * 1.54, .13);
+        fill(marking, .58, x, z, -sign * .13, z < z0 ? .85 : -.85);
+      }
+      for (let j = 0; j < 26; j++) {
+        const u = mid + (roll() - .5) * w, v = sign < 0 ? z0 : z1;
+        fill(j % 3 ? rust : tar, .07 + .15 * roll(), u, v, .13 + roll() * .46, sign * (roll() ** 3 * 2 + .2));
+      }
+      // Scuffs from turning a loaded reach stacker.
+      const side = mid < 0 ? -1 : 1, approach = z0 < -4 ? -1 : 1;
+      const cx = mid - 4 * side, cz = (approach < 0 ? z0 : z1) + approach * 6;
+      const angle = side > 0 ? 0 : Math.PI;
+      ctx.beginPath();
+      ctx.arc(cx, cz, 4.2 + sign * 1.08, angle, angle - approach * side * 1.66, approach * side > 0);
+      stroke(tar, .105, .65);
+      stroke(tar, .11, .33);
+      stroke(tar, .14, .11);
+    }
   }
   for (const side of [-1, 1]) {
-    rangePart(group, m.steel, [length, .16, .19], [0, .09, z + side * 1.02]);
-    rangePart(group, m.alloy, [length, .055, .105], [0, .176, z + side * 1.02]);
+    for (let x = -65; x < 66; x += 6) {
+      fill(marking, .43, x, side * 15, 4.1, .14);
+      fill(salt, .23, x, side * 36, 3.3, .12);
+    }
+    for (const z of [12.6, 33.4]) for (const wheel of [-1, 1]) {
+      ctx.beginPath();
+      for (let x = -66; x <= 66; x++)
+        ctx.lineTo(x, side * (z + Math.sin(x * .12) * .82 + wheel * 1.11));
+      stroke(tar, .11, .64);
+      stroke(tar, .10, .29);
+    }
+  }
+  for (const { z, halfWidth } of freight.lines) for (const side of [-1, 1]) {
+    const shoulder = z + side * (halfWidth + .225);
+    fill(tar, .34, -66, shoulder, 132, side * .36);
+    fill(rust, .21, -66, shoulder, 132, side * .66);
+    for (let j = 0; j < 1100; j++) {
+      fill(j % 5 ? tar : salt, .15 + .37 * roll(), roll() * 132 - 66,
+        shoulder + side * roll() ** 4 * .84, .08 + .24 * roll(), side * (.06 + .16 * roll()));
+    }
+    // Sumps with steel grate bars and a little red-brown leachate.
+    for (let x = -51; x < 60; x += 15) {
+      const v = shoulder + side * 1.08;
+      fill(rust, .24, x - .37, v - .54, 3.33, 1.13);
+      fill(tar, .59, x, v - .36, 2.48, .72);
+      for (let i = 0; i < 12; i++) fill(salt, .24, x + .08 + i * .20, v - .29, .091, .58);
+    }
+  }
+  for (let i = 0; i < 12500; i++) {
+    const x = 132 * roll() - 66, z = 96 * roll() - 48;
+    fill(i % 4 ? tar : salt, .066 + .18 * roll(), x, z, .075 + .57 * roll() ** 6, .07 + .11 * roll());
+  }
+  // The outermost texels extend across the distant shadow receiver.
+  for (let i = 0; i < 4; i++) {
+    const edge = (i % 2 ? width : depth) / 2, span = i % 2 ? depth : width;
+    const fade = ctx.createLinearGradient(0, edge - 9, 0, edge - 6);
+    fade.addColorStop(0, m.distance + '00');
+    fade.addColorStop(1, m.distance);
+    fill(fade, 1, -span / 2, edge - 9, span, 10);
+    ctx.rotate(Math.PI / 2);
+  }
+  map.generateMipmaps = false;
+  map.minFilter = THREE.LinearFilter;
+  map.center.set(.5, .5);
+  map.repeat.set(520 / width, 520 / depth);
+  rangeFlat(root, new THREE.MeshLambertMaterial({ map }), 0, -.018, 0, 520, 520).receiveShadow = true;
+}
+
+// Share one 24-tie stretch of crushed stone and creosoted timber. Bake the clips
+// below the live warning ribbons, leaving just the steel rails and joints in relief.
+function rangeFreightBed() {
+  const { ctx, roll, fill, map } = rangeFreightSheet(1536, 192, 5471);
+  const ink = '#151b20', raw = '#d1c6a9', oxide = '#a96238';
+  fill(_light ? '#676961' : '#494842', 1, 0, 0, 1536, 192);
+  for (let j = 0; j < 8500; j++) {
+    const x = roll() * 1536, z = roll() * 192, size = 2 + 7 * roll();
+    fill(ink, .32, x, z, size + 1, size * .72);
+    fill(j % 7 ? raw : oxide, .12 + .35 * roll(), x, z, size, size * .48);
+  }
+  for (let x = 32; x < 1536; x += 64) {
+    const y = 14 + 6 * roll();
+    fill(ink, .58, x - 13, y - 2, 26, 164);
+    fill(ink, .90, x - 11, y, 21, 158);
+    fill(roll() < .26 ? '#896143' : '#5b4839', 1, x - 9, y, 17, 156);
+    fill(raw, .35, x - 9, y, 2, 156);
+    for (let r = 0; r < 16; r++) fill(r % 4 ? ink : raw, .26, x - 8 + 14 * roll(),
+      y + 118 * roll(), 1 + roll() * 2, 4 + roll() * 33);
+    for (const z of [45, 147]) {
+      fill(ink, .87, x - 11, z - 17, 22, 34);
+      fill('#6b655a', 1, x - 10, z - 15, 20, 30);
+      for (const side of [-1, 1]) {
+        fill(ink, .84, x - 6, z + side * 10 - 4, 12, 9);
+        fill(raw, .76, x - 5, z + side * 10 - 4, 9, 6);
+      }
+    }
+  }
+  for (const z of [45, 147]) {
+    fill(oxide, .33, 0, z - 22, 1536, 44);
+    fill(ink, .49, 0, z - 7, 1536, 16);
+  }
+  fill(ink, .22, 0, 71, 1536, 50);
+  for (let i = 0; i < 260; i++)
+    fill(ink, .04 + .14 * roll(), 1536 * roll(), 77 + 27 * roll(), 9 + 69 * roll(), 2 + 14 * roll());
+  map.wrapS = THREE.RepeatWrapping;
+  map.repeat.x = FREIGHT_RAIL_END * 2 / (24 * 1.36);
+  return new THREE.MeshLambertMaterial({ map });
+}
+
+function rangeFreightRail(root, group, m, z, halfWidth) {
+  const length = FREIGHT_RAIL_END * 2;
+  rangeFlat(root, m.bed, 0, .013, z, length, 2 * halfWidth + .45).receiveShadow = true;
+  for (const side of [-1, 1]) {
+    const rail = z + side * 1.02;
+    rangePart(group, m.rust, [length, .16, .22], [0, .09, rail]);
+    rangePart(group, m.alloy, [length, .055, .126], [0, .176, rail]);
+    for (let x = -FREIGHT_RAIL_END + 8.16; x < FREIGHT_RAIL_END; x += 16.32) {
+      rangePart(group, m.steel, [.89, .12, .12], [x, .10, rail - side * .127]);
+      for (const dx of [-.31, -.12, .12, .31])
+        rangePart(group, m.alloy, [.081, .06, .084], [x + dx, .153, rail - side * .139]);
+    }
     for (const x of [-30, 0, 30]) {
       for (const delta of [-1.05, -.35, .35, 1.05]) {
         rangeFlat(group, m.paint, x + delta, .024, z + side * (halfWidth + .44), .36, .55);
@@ -6670,6 +6842,120 @@ function rangeFreightRail(group, m, z, halfWidth) {
   }
 }
 
+// One opaque atlas and one top-face batch per consist / cover layout. Paint at
+// a common scale, then trim the UVs for the short hood, cab and longer decks.
+function rangeFreightLivery(group, roofs) {
+  if (!roofs.length) return;
+  const height = Math.ceil(roofs.length / 2) * 128;
+  const { ctx, fill, roll, map } = rangeFreightSheet(1024, height, 713);
+  const positions = [], uv = [], indices = [];
+  const tar = '#1b2326', chalk = '#f0e2bf', rust = '#873a1e', amber = '#f9b548';
+  roofs.forEach(({ x, y, z, w, d, alongX = true, mat, type, id }, i) => {
+    const u = i % 2 * 512, v = Math.floor(i / 2) * 128;
+    const width = Math.min(512, Math.round(128 * w / d)), base = mat.color.getStyle();
+    ctx.save();
+    ctx.translate(u, v);
+    ctx.beginPath();
+    ctx.rect(0, 0, width, 128);
+    ctx.clip();
+    fill(base, 1, 0, 0, width, 128);
+    const label = (text, x, z, size, max, color) => {
+      ctx.font = `900 ${size}px monospace`;
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = color;
+      ctx.globalAlpha = .95;
+      ctx.fillText(text, x, z, max);
+    };
+    if (type === 'deck') {
+      // End grain, recessed bolts, fork scrapes and a square berth stencil.
+      for (let a = 0; a < width; a += 24) {
+        fill(roll() < .5 ? chalk : tar, .06 + .20 * roll(), a, 0, 24, 128);
+        fill(tar, .72, a, 0, 2, 128);
+        fill(chalk, .34, a + 2, 0, 2, 128);
+        for (const b of [15, 110]) fill(tar, .78, a + 10, b, 4, 4);
+        for (let k = 0; k < 10; k++) fill(tar, .16, a + roll() * 22, roll() * 110, 2, 8 + roll() * 42);
+      }
+      for (const a of [79, width - 86]) {
+        fill(tar, .91, a, 0, 8, 128);
+        fill(chalk, .45, a + 1, 0, 3, 128);
+      }
+      fill(tar, .66, width / 2 - 98, 24, 196, 80);
+      label(`BAY ${id}`, width / 2, 68, 55, 173, chalk);
+      for (const b of [31, 94]) fill(chalk, .77, width / 2 - 86, b, 172, 3);
+      for (let k = 0; k < 5; k++) {
+        ctx.save();
+        ctx.translate(k * 10, 0);
+        ctx.transform(1, 0, -.31, 1, 0, 0);
+        fill(tar, 1, 19, 7, 10, 39);
+        fill(amber, .9, 19, 7, 5, 39);
+        fill(tar, 1, width - 68, 82, 10, 39);
+        fill(amber, .9, width - 68, 82, 5, 39);
+        ctx.restore();
+      }
+    } else if (type === 'box') {
+      for (let a = 14; a < width - 16; a += 19) {
+        fill(tar, .30, a, 10, 9, 108);
+        fill(chalk, .29, a + 9, 10, 3, 108);
+      }
+      // Twin slashes are the dispatch house mark. White lifting bars mark the ends.
+      for (const a of [12, width - 24]) fill(chalk, .85, a, 11, 12, 106);
+      fill(base, .90, width / 2 - 110, 22, 220, 84);
+      ctx.save();
+      ctx.transform(1, 0, -.38, 1, 25, 0);
+      for (const a of [-93, -68]) fill(chalk, .98, width / 2 + a, 35, 16, 58);
+      ctx.restore();
+      label(id, width / 2 + 29, 68, 68, 131, chalk);
+      fill(base, .78, width / 2 - 110, 62, 220, 3);
+      fill(tar, .81, width - 67, 17, 33, 22);
+      for (let j = 0; j < 3; j++) fill(chalk, .81, width - 63, 20 + 6 * j, j ? 16 : 25, 3);
+    } else if (type === 'cab') {
+      label(id, width / 2, 66, 65, width - 24, tar);
+      fill(base, .94, 0, 63, width, 3);
+      for (const b of [9, 111]) fill(tar, .74, 5, b, width - 10, 8);
+    } else if (type === 'hood') {
+      // Narrow bonnet with a sun-bleached racing stripe.
+      fill(chalk, .94, 0, 55, width, 18);
+      for (const b of [17, 82]) {
+        fill(tar, .49, 8, b, width - 16, 30);
+        for (let k = 11; k < width - 10; k += 7) fill(base, .89, k, b, 4, 28);
+      }
+    } else {
+      // Exhaust deposits run aft from the twin stacks across the fan shrouds.
+      for (let k = 0; k < 160; k++) {
+        const b = (k % 2 ? 28 : 85) + (roll() - .5) * 44;
+        fill(tar, .07 + .21 * roll(), width - 17 - roll() * 63, b, -roll() * 128, 3 + roll() * 10);
+      }
+      for (const a of [96, 202]) fill(tar, .73, a, 0, 4, 128);
+      for (let a = 9; a < width; a += 18)
+        for (const b of [9, 115]) fill(chalk, .82, a, b, 4, 4);
+    }
+    for (let k = 0; k < width * 1.6; k++) {
+      const a = roll() * width, b = roll() * 128;
+      const nearEdge = Math.min(a, width - a, b, 128 - b) < 17;
+      fill(k % 5 === 0 ? chalk : nearEdge ? rust : tar, roll() * (nearEdge ? .67 : .32),
+        a, b, 1 + 6 * roll(), 1 + (nearEdge ? 18 : 6) * roll() ** 3);
+    }
+    for (const b of [0, 120]) fill(tar, .28, 0, b, width, 8);
+    ctx.restore();
+    const start = positions.length / 3;
+    for (const [a, b] of [[-1, -1], [-1, 1], [1, 1], [1, -1]]) {
+      const dx = a * w / 2, dz = b * d / 2;
+      positions.push(x + (alongX ? dx : -dz), y, z + (alongX ? dz : dx));
+      uv.push((u + (a < 0 ? 2 : width - 2)) / 1024, 1 - (v + (b < 0 ? 2 : 126)) / height);
+    }
+    indices.push(start, start + 1, start + 2, start, start + 2, start + 3);
+  });
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshLambertMaterial({ map }));
+  mesh.receiveShadow = true;
+  group.add(mesh);
+}
+
 function rangeFreightWalls(view, walls) {
   if (view.walls === walls) return;
   // Resets may supply a new array with the same fixed layout.
@@ -6678,20 +6964,23 @@ function rangeFreightWalls(view, walls) {
   if (view.layout === layout) return;
   view.layout = layout;
   const { root, cover, mats: m } = view;
-  const group = new THREE.Group();
+  const group = new THREE.Group(), roofs = [];
   walls.forEach(([x0, z0, x1, z1], i) => {
     const w = x1 - x0, d = z1 - z0, alongX = w >= d;
     const l = Math.max(w, d), b = Math.min(w, d);
     const isPlatform = b >= 4 || l / b >= 3.5;
-    const h = isPlatform ? 1.42 : 2.35;
+    const h = (isPlatform ? 1.42 : 2.35) - .043;
     const tint = isPlatform ? m.steel : [m.enamel, m.oxide, m.ochre][i % 3];
+    const lid = isPlatform ? m.timber : tint;
     const part = (mat, a, y, c, length, height, depth) => rangePart(group, mat,
       alongX ? [length, height, depth] : [depth, height, length],
       [(x0 + x1) / 2 + (alongX ? a : c), y, (z0 + z1) / 2 + (alongX ? c : a)]);
     // Tuck the body and end frames inside the roof lip without sharing exposed planes.
     const capDepth = .11, bodyHeight = h - capDepth + .02;
     part(tint, 0, bodyHeight / 2, 0, l - .12, bodyHeight, b - .12);
-    part(isPlatform ? m.loadingDeck : m.alloy, 0, h - capDepth / 2, 0, l, capDepth, b);
+    part(lid, 0, h - capDepth / 2, 0, l - .04, capDepth, b - .04);
+    roofs.push({ x: (x0 + x1) / 2, y: h + .008, z: (z0 + z1) / 2, alongX, w: l, d: b,
+      type: isPlatform ? 'deck' : 'box', mat: lid, id: String(i + 1).padStart(2, '0') });
     for (const side of [-1, 1]) {
       part(m.steel, 0, .22, side * (b / 2 - .08), l, .18, .16);
       part(m.steel, side * (l / 2 - .12), bodyHeight / 2, 0, .18, bodyHeight, b - .06);
@@ -6700,71 +6989,177 @@ function rangeFreightWalls(view, walls) {
         part(isPlatform ? m.alloy : tint, l * (r / ribs - .5), h * .52,
           side * (b / 2 - .065), .10, h - .40, .09);
       }
-      if (isPlatform) {
-        for (let r = 0; r < 5; r++) {
-          part(m.ochre, side * (l / 2 - .3 - r * .32), h + .014, side * (b / 2 - .24), .16, .026, .44);
+      part(m.steel, 0, h - .045, side * (b / 2 - .062), l, .136, .124);
+      part(m.steel, side * (l / 2 - .07), h - .043, 0, .14, .132, b - .24);
+      for (const end of [-1, 1]) {
+        const a = end * (l / 2 - .23), c = side * (b / 2 - .17);
+        part(m.alloy, a, h + .031, c, .46, .046, .34);
+        part(m.iron, a, h + .059, c, .22, .021, .16);
+        if (isPlatform) {
+          part(m.iron, end * (l / 2 - .88), .71, side * (b / 2 - .08), 1.25, .72, .14);
+          part(m.ochre, end * (l / 2 - .88), .76, side * (b / 2 - .06), .83, .17, .12);
+        } else {
+          part(m.alloy, end * (l / 2 - .034), h / 2, side * .77, .068, h - .34, .088);
         }
-      } else {
-        part(m.pale, side * (l / 2 - .65), h + .014, 0, .76, .026, b - .52);
       }
     }
   });
   if (cover) {
-    for (const mesh of cover.children) mesh.geometry.dispose();
+    for (const mesh of cover.children) {
+      mesh.geometry.dispose();
+      if (mesh.material.map) {
+        mesh.material.map.dispose();
+        mesh.material.dispose();
+      }
+    }
     root.remove(cover);
   }
   view.cover = rangeBake(group, { receive: true });
+  rangeFreightLivery(view.cover, roofs);
   root.add(view.cover);
 }
 
 function rangeFreightTrain(m) {
-  const train = new THREE.Group(), length = 54;
+  const train = new THREE.Group(), roofs = [], length = 54;
   const part = (mat, span, x, y, z = 0, kind = 'box', rot) =>
     rangePart(train, mat, span, [x, y, z], kind, rot);
+  const cylinder = (mat, diameter, run, x, y, z) =>
+    part(mat, [diameter, run, diameter], x, y, z, 'piston', [0, 0, Math.PI / 2]);
   const locomotive = 9.4, car = (length - locomotive) / 4;
+  // One solid drawbar through each coupling. The pilot starts at local X=0;
+  // the last buffer ends at -54, including its two marker lamps.
   for (let i = 0; i <= 4; i++) {
     const span = i ? car : locomotive;
     const lead = i ? -locomotive - (i - 1) * car : 0;
     const x = lead - span / 2;
     part(m.steel, [span - .44, .31, 2.86], x, .71);
-    part(m.steel, [span - .08, .15, .52], x, .58);
-    for (const axle of [-1.1, -.57, .57, 1.1]) {
-      const wheelX = x + Math.sign(axle) * (span * .24 + (Math.abs(axle) - .8));
-      for (const side of [-1, 1]) {
-        part(m.steel, [.66, .24, .66], wheelX, .44, side * 1.05, 'piston', [Math.PI / 2, 0, 0]);
+    part(m.iron, [span, .22, .56], x, .61);
+    for (const side of [-1, 1]) {
+      const z = side * 1.34;
+      for (const end of [-1, 1]) {
+        const truck = x + end * (span * .31);
+        part(m.iron, [2.36, .32, .24], truck, .49, z * .92);
+        for (const offset of [-.66, .66]) {
+          part(m.iron, [.66, .24, .66], truck + offset, .52, side * 1.02, 'piston', [Math.PI / 2, 0, 0]);
+          part(m.rust, [.33, .14, .33], truck + offset, .52, z, 'piston', [Math.PI / 2, 0, 0]);
+        }
+        part(m.ochre, [.43, .11, .10], x + end * (span / 2 - .62), .74, side * 1.39);
       }
     }
-    if (!i) continue;
-    const tint = i % 2 ? m.oxide : m.enamel;
-    const y = i === 3 ? 1.42 : 1.81, h = i === 3 ? 1.15 : 1.94;
-    part(tint, [span - 1.0, h, 2.65], x, y);
-    part(m.steel, [span - .75, .115, 2.76], x, y + h / 2);
-    for (const side of [-1, 1]) {
-      for (let r = -7; r <= 7; r++) part(tint, [.12, h - .26, .11], x + r * .60, y, side * 1.34);
-      part(m.pale, [span - 1.15, .10, .06], x, y + h / 2 - .26, side * 1.351);
-      part(m.alloy, [.20, h, 2.74], x + side * (span / 2 - .62), y);
-      part(m.pale, [.62, .026, 2.19], x + side * (span / 2 - 1.13), y + h / 2 + .081);
-      if (i === 4) part(m.tail, [.08, .17, .18], -length + .20, .86, side * .93);
+    if (i === 1) {
+      // High cube, corrugated walls, bare metal corner posts.
+      part(m.oxide, [span - 1, 1.92, 2.65], x, 1.81);
+      part(m.rust, [span - .75, .13, 2.76], x, 2.77);
+      roofs.push({ x, y: 2.844, z: 0, w: span - .98, d: 2.60, type: 'box', mat: m.oxide, id: 'F27' });
+      for (const side of [-1, 1]) {
+        for (let r = -7; r <= 7; r++) part(m.oxide, [.14, 1.66, .11], x + r * .62, 1.80, side * 1.34);
+        part(m.pale, [span - 1.18, .12, .06], x, 2.46, side * 1.37);
+        part(m.alloy, [.18, 2, 2.73], x + side * (span / 2 - .60), 1.86);
+        part(m.rust, [span - 1.2, .11, .094], x, 2.81, side * 1.33);
+      }
+    } else if (i === 2) {
+      // Pressurized tank with domed ends, cradle straps, ladder and inspection hatch.
+      cylinder(m.alloy, 2.10, 8.37, x, 1.87, 0);
+      for (const side of [-1, 1]) {
+        part(m.alloy, [1.55, 2.09, 2.09], x + side * 4.16, 1.87, 0, 'orb');
+        cylinder(m.orange, 2.13, .42, x + side * 3.79, 1.87, 0);
+        cylinder(m.steel, 2.17, .19, x + side * 2.49, 1.87, 0);
+        part(m.iron, [.54, .50, 2.36], x + side * 2.49, 1.08);
+        part(m.ochre, [.065, 1.92, .081], x + side * .48, 1.81, 1.18);
+        part(m.ochre, [.065, .28, 1.11], x + side * .48, 2.75, .69);
+        part(m.steel, [3.62, .08, .32], x, 2.85, side * .54);
+      }
+      for (let j = 0; j < 5; j++) part(m.alloy, [.95, .074, .076], x, 1.16 + .34 * j, 1.18);
+      part(m.iron, [1.16, .15, 1.16], x, 2.96, 0, 'piston');
+      part(m.orange, [.86, .09, .86], x, 3.05, 0, 'piston');
+      part(m.steel, [.58, .048, .12], x, 3.101);
+    } else if (i === 3) {
+      // Open flat with two courses of staggered, hollow pipe on timber bearers.
+      part(m.timber, [span - .71, .12, 2.62], x, .91);
+      for (const side of [-1, 1]) {
+        const u = x + side * 3.16;
+        part(m.iron, [.54, .23, 2.77], u, 1.04);
+        part(m.ochre, [.22, .091, 2.32], u, 2.28);
+        for (const edge of [-1, 1]) {
+          part(m.ochre, [.22, 1.17, .072], u, 1.67, edge * 1.13);
+          part(m.rust, [.19, .91, .18], x + side * 4.38, 1.31, edge * 1.28);
+        }
+      }
+      for (let j = 0; j < 7; j++) {
+        const upper = j >= 4, z = .59 * (upper ? j - 5 : j - 1.5);
+        const u = x + (j % 3 - 1) * .21, y = upper ? 1.94 : 1.43;
+        cylinder([m.rust, m.oxide, m.steel][j % 3], .58, 9.46, u, y, z);
+        for (const end of [-1, 1]) {
+          cylinder(m.alloy, .60, .13, u + end * 4.68, y, z);
+          cylinder(m.iron, .43, .028, u + end * 4.75, y, z);
+        }
+      }
+    } else if (i === 4) {
+      // Ribbed ore gondola with three heaps left by the loading chute.
+      part(m.iron, [span - 1, 1.27, 2.49], x, 1.49);
+      for (const side of [-1, 1]) {
+        part(m.enamel, [span - .88, 1.57, .18], x, 1.62, side * 1.25);
+        part(m.enamel, [.19, 1.56, 2.63], x + side * (span / 2 - .54), 1.63);
+        for (let j = -5; j <= 5; j++) part(m.enamel, [.16, 1.53, .14], x + j * .97, 1.61, side * 1.35);
+        part(m.alloy, [span - .8, .08, .14], x, 2.43, side * 1.29);
+        part(m.pale, [.24, .09, 2.71], x + side * (span / 2 - .53), 2.44);
+      }
+      for (let j = -1; j <= 1; j++) {
+        part(m.iron, [3.56, 1.48, 2.18], x + j * 3.07, 2.04, 0, 'orb');
+        for (let k = 0; k < 19; k++) {
+          const a = k * 2.4 + j, r = Math.sqrt(k / 19);
+          part(k % 4 ? m.steel : m.iron, [.87, .51, .59], x + j * 3.07 + 1.4 * r * Math.cos(a),
+            2.67 - .43 * r * r, .88 * r * Math.sin(a), 'gem', [a, k, 0]);
+        }
+      }
+      part(m.iron, [.24, .60, 2.84], -length + .12, .74);
+      for (const side of [-1, 1]) part(m.tail, [.18, .18, .39], -length + .10, 1.08, side * 1.07);
     }
   }
-  part(m.steel, [1.08, .36, 2.96], -.54, .49);
-  part(m.ochre, [2.04, .94, 2.45], -1.40, 1.32);
-  part(m.ochre, [3.15, 1.50, 2.40], -6.92, 1.61);
-  part(m.enamel, [2.02, 2.19, 2.80], -3.55, 1.88);
-  part(m.steel, [2.32, .18, 2.95], -3.55, 3.035);
-  part(m.glass, [.10, .67, 2.24], -2.51, 2.50);
-  part(m.pale, [.12, .10, 2.55], -.33, 1.73);
-  part(m.steel, [.67, .49, .67], -5.65, 2.54);
-  for (let r = 0; r < 5; r++) part(m.steel, [.22, .075, 1.76], -6.65 - r * .30, 2.40);
-  for (const side of [-1, 1]) {
-    part(m.glass, [1.52, .67, .09], -3.55, 2.50, side * 1.405);
-    part(m.enamel, [.11, .69, .104], -3.55, 2.50, side * 1.407);
-    part(m.pale, [2.65, .15, .055], -6.95, 1.81, side * 1.218);
-    part(m.lamp, [.08, .31, .37], -.28, 1.41, side * .74);
-    for (let r = 0; r < 3; r++) part(m.ochre, [.026, .27, .11], -.009, .50, side * (.39 + r * .32), 'box',
-      [side * -.47, 0, 0]);
+
+  // Road switcher: short striped pilot, wide glazed cab, narrow rear engine
+  // housing. Keep even the lamps and handrails inside the original envelope.
+  part(m.iron, [.52, .57, 2.96], -.26, .603);
+  part(m.orange, [1.94, 1.03, 2.07], -1.34, 1.36, 0, 'bevel');
+  roofs.push({ x: -1.34, y: 1.887, z: 0, w: 1.59, d: 1.91, mat: m.orange, type: 'hood' });
+  part(m.enamel, [2.21, 1.25, 2.77], -3.44, 1.47);
+  part(m.glass, [2.15, .85, 2.70], -3.44, 2.48, 0, 'bevel');
+  part(m.steel, [2.27, .16, 2.94], -3.44, 2.948);
+  part(m.pale, [2.14, .10, 2.78], -3.44, 3.062);
+  roofs.push({ x: -3.44, y: 3.125, z: 0, w: 2.12, d: 2.76, mat: m.pale, type: 'cab', id: '07' });
+  part(m.orange, [4.32, 1.42, 2.02], -6.73, 1.56);
+  part(m.rust, [4.28, .12, 1.92], -6.73, 2.30);
+  roofs.push({ x: -6.73, y: 2.37, z: 0, w: 4.25, d: 1.90, mat: m.orange, type: 'engine' });
+  part(m.iron, [.81, .31, 1.72], -5.18, 2.46);
+  for (const x of [-6.38, -8.0]) {
+    part(m.steel, [1.56, .15, 1.56], x, 2.41, 0, 'piston');
+    part(m.iron, [1.31, .085, 1.31], x, 2.506, 0, 'piston');
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      part(m.alloy, [.17, .063, .50], x + .345 * Math.sin(a), 2.557, .345 * Math.cos(a), 'box', [0, a + .37, 0]);
+    }
+    part(m.rust, [.47, .15, .47], x, 2.596, 0, 'piston');
   }
-  return rangeBake(train);
+  for (const side of [-1, 1]) {
+    part(m.steel, [.53, .59, .53], -5.16, 2.67, .43 * side, 'piston');
+    part(m.iron, [.36, .065, .36], -5.16, 2.957, .43 * side, 'piston');
+    part(m.enamel, [.13, .86, .11], -3.53, 2.48, side * 1.34);
+    part(m.alloy, [.12, .83, .11], -2.44, 2.47, side * 1.27);
+    part(m.pale, [4.19, .22, .058], -6.73, 1.94, side * 1.026);
+    for (let j = 0; j < 10; j++) part(m.steel, [.14, .59, .078], -5.08 - j * .37, 1.44, side * 1.01);
+    for (const [x, span] of [[-6.85, 4.38], [-1.39, 1.92]]) {
+      part(m.ochre, [span, .073, .076], x, 1.59, side * 1.32);
+      for (const end of [-1, 0, 1])
+        part(m.ochre, [.075, .79, .074], x + end * (span / 2 - .042), 1.21, side * 1.32);
+    }
+    part(m.steel, [.40, .53, .54], -.32, 1.61, side * .72, 'bevel');
+    part(m.lamp, [.23, .27, .33], -.226, 1.769, side * .72);
+    for (let r = 0; r < 4; r++) part(m.ochre, [.34, .05, .16], -.22, .903,
+      side * (.28 + r * .294), 'box', [0, side * .52, 0]);
+  }
+  rangeBake(train);
+  rangeFreightLivery(train, roofs);
+  return train;
 }
 
 function rangeFreightWarning(root, z, halfWidth) {
@@ -6801,14 +7196,8 @@ function rangeFreightWarning(root, z, halfWidth) {
 
 function rangeFreightArena(freight) {
   const root = new THREE.Group(), paving = new THREE.Group(), m = rangeFreightMaterials();
-  rangeFlat(root, m.concrete, 0, -.018, 0, 520, 520).receiveShadow = true;
-  for (let x = -54; x < 60; x += 12) {
-    rangeFlat(paving, m.seam, x, .004, 0, .045, 2 * FREIGHT_YARD_Z);
-    for (let z = -36; z < 42; z += 12) {
-      rangeFlat(paving, m.seam, x + 6, .004, z + (x % 24 ? 2 : -2), 12, .045);
-      if ((x + z) % 5 === 0) rangeFlat(paving, m.patch, x + 6, -.002, z, 10.7, 9.7);
-    }
-  }
+  rangeFreightApron(root, m, freight);
+  m.bed = rangeFreightBed();
   for (const side of [-1, 1]) {
     rangeFlat(paving, m.paint, 0, .012, side * FREIGHT_YARD_Z, 2 * FREIGHT_YARD_X, .16);
     rangeFlat(paving, m.paint, side * FREIGHT_YARD_X, .012, 0, .16, 2 * FREIGHT_YARD_Z);
@@ -6816,7 +7205,7 @@ function rangeFreightArena(freight) {
   root.add(rangeStencil('FREIGHT / TERMINAL', m.paint.color, 11, 1.03, [-7, .024, -2.1]));
   const prefab = rangeFreightTrain(m);
   const tracks = [...freight.lines].sort((a, b) => a.z - b.z).map(({ z, halfWidth }, i) => {
-    rangeFreightRail(paving, m, z, halfWidth);
+    rangeFreightRail(root, paving, m, z, halfWidth);
     const warning = rangeFreightWarning(root, z, halfWidth);
     const train = prefab.clone();
     root.add(train);
@@ -6830,7 +7219,7 @@ function rangeFreightArena(freight) {
   });
   root.add(rangeBake(paving, { receive: true }));
   const view = { root, mats: m, tracks, marker: new THREE.Vector3(),
-    fog: new THREE.Fog(_light ? '#a8b0a4' : '#52615c', FLATS_FOG_NEAR, FLATS_FOG_NEAR + FLATS_FOG_SPAN) };
+    fog: new THREE.Fog(m.distance, FLATS_FOG_NEAR, FLATS_FOG_NEAR + FLATS_FOG_SPAN) };
   rangeFreightWalls(view, freight.walls);
   return view;
 }
