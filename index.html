@@ -6306,79 +6306,218 @@ function rangeStage() {
   return root;
 }
 
-function rangeCritter(charger) {
-  const m = rangeArt.mat, body = new THREE.Group(), tripods = [new THREE.Group(), new THREE.Group()];
-  const armor = charger ? m.shell : m.carapace, skin = charger ? m.hide : m.chitin;
-  const glow = charger ? m.amber : m.violet;
-  const part = (mat, size, pos, kind = 'orb', rot) => rangePart(body, mat, size, pos, kind, rot);
-  part(m.goreless, [.69, .46, 1.37], [0, .41, -.09]);
-  part(skin, [.84, .53, 1.02], [0, .53, -.34]);
-  part(armor, [.79, .48, .75], [0, .65, -.35], 'gem');
-  part(skin, [.58, .40, .51], [0, .48, .43]);
-  part(armor, [.50, .27, .36], [0, .60, .43], 'gem');
-  for (const s of [-1, 1]) {
-    part(glow, [.114, .079, .10], [s * .145, .53, .666], 'orb');
-    for (let i = 0; i < 3; i++) {
-      part(armor, [.29, .14, .37], [s * (.25 + .024 * i), .61 - .035 * i, -.08 - i * .19],
-        'gem', [.1, s * -.4, s * -.34]);
-      const group = tripods[(i + (s > 0)) % 2];
-      const hip = [s * .26, .40, .27 - i * .29], knee = [s * (.59 + i * .04), .40, .28 - i * .21];
-      const tip = [s * (.76 + .04 * i), .045, .46 - i * .43];
-      rangeRod(group, skin, hip, knee, .13);
-      rangeRod(group, armor, knee, tip, .14, 'spike');
-    }
-    if (charger) {
-      part(armor, [.46, .43, .65], [s * .34, .56, .22], 'gem', [0, s * -.2, 0]);
-      rangeRod(body, m.claw, [s * .37, .51, .44], [s * .53, .39, 1.03], .25, 'spike');
-      rangeRod(body, m.hide, [s * .46, .39, .69], [s * .65, .32, 1.13], .23, 'spike');
-    } else {
-      rangeRod(body, skin, [s * .18, .46, .57], [s * .28, .29, .91], .09, 'spike');
+// A few elliptical sections along a curved spine form a muscle, a shell
+// lobe or a tapering horn. Bake indexed skin and bioluminescence separately
+// for each existing animated pivot. Nothing is rebuilt during a stride.
+function rangeFauna() {
+  const { mat: m, tint } = rangeArt;
+  const c = {
+    dark: m.goreless.color, plum: m.chitin.color, wine: m.hide.color,
+    violet: rangeMix(m.carapace.color, tint.violet, .24),
+    lilac: rangeMix(tint.violet, tint.pearl, .24),
+    red: rangeMix(m.shell.color, tint.helio, .14), coral: rangeMix(tint.helio, tint.pearl, .18),
+    bone: m.claw.color, white: tint.pearl, teal: rangeMix(m.chitin.color, tint.cold, .37),
+  };
+  const skin = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .49, metalness: 0 });
+  const light = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const groups = [new Map(), new Map(), new Map()];
+  const axis = new THREE.Vector3(), up = new THREE.Vector3(), tangent = new THREE.Vector3();
+  const previous = new THREE.Vector3(), bend = new THREE.Quaternion();
+  // Each section is [x, y, z, radius, optional tint]. Carry the cross
+  // section around bends so even a curled tip doesn't flip its underside.
+  function grow(pivot, color, points, sides = 5, flat = 1, luminous = false) {
+    const group = groups[pivot], material = luminous ? light : skin;
+    if (!group.has(material)) group.set(material, { positions: [], colors: [], triangles: [] });
+    const { positions, colors, triangles } = group.get(material);
+    let start;
+    for (let i = 0; i < points.length; i++) {
+      const [x, y, z, r, shade = color] = points[i], base = positions.length / 3;
+      const a = points[i - 1] ?? points[i], b = points[i + 1] ?? points[i];
+      tangent.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+      if (i) axis.applyQuaternion(bend.setFromUnitVectors(previous, tangent));
+      else if (Math.abs(tangent.y) > .99) axis.set(1, 0, 0).projectOnPlane(tangent).normalize();
+      else axis.set(tangent.z, 0, -tangent.x).normalize();
+      up.crossVectors(tangent, axis);
+      previous.copy(tangent);
+      for (let j = 0; j < (r ? sides : 1); j++) {
+        const t = j * RANGE_TAU / sides, u = r * Math.cos(t), v = r * Math.sin(t) * flat;
+        positions.push(x + axis.x * u + up.x * v, y + axis.y * u + up.y * v, z + axis.z * u + up.z * v);
+        colors.push(shade.r, shade.g, shade.b);
+      }
+      if (i) for (let j = 0; j < sides; j++) {
+        const k = (j + 1) % sides;
+        if (a[3]) triangles.push(start + j, start + k, r ? base + j : base);
+        if (r) triangles.push(base + j, a[3] ? start + k : start, base + k);
+      }
+      start = base;
     }
   }
-  return [body, ...tripods].map(group => rangeBake(group).children.map(mesh => [mesh.geometry, mesh.material]));
+  function sac(pivot, color, x, y, z, rx, ry, rz, luminous = false) {
+    grow(pivot, color, [[x, y, z - rz, 0], [x, y, z - rz * .61, rx * .79],
+      [x, y, z, rx], [x, y, z + rz * .62, rx * .78], [x, y, z + rz, 0]], 6, ry / rx, luminous);
+  }
+  function bake() {
+    return groups.map(group => Array.from(group, ([material, { positions, colors, triangles }]) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+      geo.setIndex(triangles);
+      geo.computeVertexNormals();
+      return [geo, material];
+    }));
+  }
+  return { c, grow, sac, bake };
+}
+
+function rangeCritter(charger) {
+  const { c, grow, sac, bake } = rangeFauna(), { tint } = rangeArt;
+  const skin = charger ? c.wine : c.plum, shell = charger ? c.red : c.violet;
+  const eye = charger ? tint.hazard : tint.violet;
+  // A narrow waist, heavy abdomen and three alternating pairs of hooked
+  // legs. The rear pair sweeps back, the forelegs reach past the cheeks.
+  grow(0, skin, [[0, .47, -.84, 0], [0, .49, -.61, .346], [0, .48, -.32, .416],
+    [0, .41, .064, .245, c.dark], [0, .44, .37, .306], [0, .45, .64, 0]], 8, .72);
+  for (const s of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      const pivot = 1 + (i + (s > 0)) % 2, z = .295 - i * .288, rake = 1 - i;
+      grow(pivot, skin, [[s * .12, .34, z, 0], [s * .35, .393, z - .03, .089],
+        [s * (.52 + i * .035), .50, z + .105 * rake, .105, shell],
+        [s * (.674 + i * .04), .312, z + .19 * rake, .057],
+        [s * (.757 + i * .04), .036, z + .155 * rake, 0, c.dark]], 5);
+    }
+    // Overlapping, swept-back scutes grow out of the flanks.
+    for (let i = 0; i < 2; i++) {
+      const z = -.027 - .27 * i;
+      grow(0, shell, [[s * .11, .578, z + .15, 0], [s * .252, .676, z, .175],
+        [s * .326, .639, z - .154, .132, skin], [s * .394, .693, z - .356, 0, shell]], 6, .61);
+    }
+  }
+  if (charger) {
+    // A muscular neck and flared red frill brace the paired ivory tusks.
+    // Their curves frame the charge direction without filling the arrow.
+    grow(0, c.red, [[0, .63, -.81, 0], [0, .64, -.486, .285], [0, .596, -.22, .31],
+      [0, .61, .117, .389, c.wine], [0, .53, .433, .325], [0, .46, .676, 0, c.wine]], 8, .71);
+    for (const s of [-1, 1]) {
+      grow(0, c.red, [[s * .489, .76, -.157, 0, c.coral], [s * .354, .692, .07, .222],
+        [s * .312, .56, .317, .247], [s * .347, .487, .537, .159, c.wine],
+        [s * .412, .411, .658, 0]], 7, .81);
+      grow(0, c.bone, [[s * .30, .46, .36, 0], [s * .372, .468, .514, .14, c.wine],
+        [s * .505, .384, .671, .114], [s * .565, .361, .90, .072],
+        [s * .484, .48, 1.128, 0, c.white]], 6);
+      grow(0, c.red, [[s * .309, .45, .302, 0], [s * .448, .445, .406, .119],
+        [s * .603, .414, .546, .073], [s * .645, .39, .774, 0, c.bone]]);
+      sac(0, eye, s * .197, .703, .438, .084, .086, .116, true);
+    }
+    grow(0, c.coral, [[0, .71, .33, 0], [0, .793, .16, .101, c.red],
+      [0, .84, -.109, .063], [0, .838, -.361, 0, c.wine]], 5, .75);
+  } else {
+    // A ridged, tapering mantle over a small four-eyed hunting head.
+    grow(0, shell, [[0, .625, -.844, 0, c.lilac], [0, .645, -.621, .259],
+      [0, .678, -.355, .32], [0, .651, -.165, .247], [0, .57, .074, 0, skin]], 7, .632);
+    sac(0, shell, 0, .544, .401, .312, .211, .282);
+    for (const s of [-1, 1]) {
+      grow(0, skin, [[s * .103, .415, .464, 0], [s * .23, .429, .573, .087],
+        [s * .278, .375, .739, .064, c.lilac], [s * .126, .329, .907, 0, c.bone]]);
+      sac(0, eye, s * .139, .658, .55, .08, .066, .089, true);
+      sac(0, c.lilac, s * .237, .636, .429, .045, .048, .058);
+    }
+  }
+  return bake();
 }
 
 function rangeEnemyModel(kind) {
-  const m = rangeArt.mat, body = new THREE.Group(), sides = [new THREE.Group(), new THREE.Group()];
-  const part = (mat, size, pos, shape = 'bevel', angles) => rangePart(body, mat, size, pos, shape, angles);
+  const { c, grow, sac, bake } = rangeFauna(), { tint } = rangeArt;
   if (kind === 'artillery') {
-    part(m.joint, [.97, .42, .91], [0, .43, -.12]);
-    rangeRod(body, m.shell, [0, .57, -.56], [0, 1.47, .48], .51);
-    rangeRod(body, m.claw, [0, 1.23, .20], [0, 1.52, .54], .64);
-    part(m.black, [.40, .17, .40], [0, 1.53, .56], 'piston', [.86, 0, 0]);
-    part(m.amber, [.49, .13, .21], [0, .66, .34]);
+    // Three splayed haunches root the spitter. A swollen crop bends up
+    // into a split, toothed maw with amber venom bladders under the jaw.
     for (const [x, z] of [[-.91, .52], [.91, .52], [0, -.98]]) {
-      rangeRod(body, m.trim, [0, .51, -.12], [x, .10, z], .21);
-      part(m.shell, [.32, .16, .38], [x, .08, z]);
+      grow(0, c.wine, [[0, .49, -.07, 0], [x * .37, .49, z * .36, .223],
+        [x * .63, .53, z * .57, .186, c.red], [x * .77, .26, z * .81, .113],
+        [x, .12, z, .13], [x * 1.12, .044, z * 1.11, 0, c.coral]], 6);
+      for (const s of [-1, 1]) grow(0, c.red, [[x * .83, .19, z * .84, 0],
+        [x + s * z * .08, .115, z - s * x * .08, .066],
+        [x + s * z * .17, .033, z - s * x * .17, 0, c.bone]], 4);
+    }
+    grow(0, c.red, [[0, .225, -.086, 0], [0, .48, -.168, .446, c.wine],
+      [0, .829, -.355, .399], [0, 1.126, -.21, .316], [0, 1.343, .166, .374],
+      [0, 1.335, .501, .279, c.wine], [0, 1.239, .683, 0]], 8);
+    sac(0, c.dark, 0, 1.456, .413, .253, .12, .291);
+    for (const s of [-1, 1]) {
+      sac(0, tint.hazard, s * .363, .884, -.15, .163, .226, .285, true);
+      grow(0, c.red, [[s * .185, 1.22, -.17, 0], [s * .28, 1.407, .095, .159],
+        [s * .284, 1.456, .344, .117, c.coral], [s * .215, 1.40, .555, .083],
+        [s * .11, 1.29, .708, 0, c.wine]], 6);
+      grow(0, c.bone, [[s * .31, 1.398, .36, 0], [s * .239, 1.499, .429, .069],
+        [s * .098, 1.566, .49, 0]], 5);
+      sac(0, tint.hazard, s * .24, 1.544, .085, .079, .075, .092, true);
+      grow(0, c.coral, [[s * .17, .812, -.45, 0], [s * .283, 1.065, -.36, .116, c.wine],
+        [s * .38, 1.295, -.459, .082], [s * .413, 1.4, -.701, 0]]);
     }
   } else if (kind === 'shepherd') {
-    part(m.chitin, [.90, .53, 1.13], [0, .43, -.09]);
-    rangeGuardPlates(body, .62, 1.06);
-    const crook = [[0, .57, -.32], [0, 1.60, -.39], [0, 1.83, -.04], [0, 1.72, .37], [0, 1.39, .40]];
-    for (let i = 1; i < crook.length; i++) rangeRod(body, m.plate, crook[i - 1], crook[i], .20);
-    part(m.bright, [.21, .33, .25], [0, 1.45, .38], 'gem');
+    // Paired luminous gills carry the same cyan and white as the shield
+    // signal on a ward. A smaller symbiont hangs from the curling feeler.
+    grow(0, c.plum, [[0, .56, -.645, 0], [0, .561, -.35, .322], [0, .442, .019, .428],
+      [0, .445, .294, .279, c.teal], [0, .49, .474, 0]], 7, .76);
+    for (const s of [-1, 1]) {
+      grow(0, c.teal, [[s * .194, .453, .22, 0], [s * .441, .747, .216, .173],
+        [s * .554, .991, .09, .201], [s * .603, 1.111, -.161, .157, tint.cold],
+        [s * .464, 1.071, -.543, 0]], 7, .68);
+      grow(0, tint.cold, [[s * .372, .762, .35, 0], [s * .604, 1.074, .181, .088],
+        [s * .693, 1.165, -.066, .085, c.white], [s * .57, 1.184, -.376, 0]], 5, .80, true);
+      sac(0, c.white, s * .127, .583, .342, .059, .065, .077, true);
+    }
+    grow(0, c.white, [[0, .48, -.16, 0], [-.073, .811, -.245, .139, c.teal],
+      [-.219, 1.37, -.398, .096], [-.214, 1.73, -.246, .078],
+      [-.065, 1.825, .05, .067], [.127, 1.736, .196, .052], [.171, 1.48, .219, 0]], 6);
+    grow(0, tint.cold, [[.137, 1.689, .194, 0], [.164, 1.55, .237, .096],
+      [.162, 1.418, .28, .163, c.white], [.128, 1.287, .336, 0]], 7, .93, true);
   } else if (kind === 'broodmother') {
-    part(m.goreless, [1.66, .38, 1.60], [0, .37, -.15]);
-    part(m.amber, [.26, .22, 1.14], [0, .52, -.16], 'gem');
-    for (const [i, s] of [-1, 1].entries()) for (const z of [-.55, .14]) {
-      rangePart(sides[i], m.hide, [.74, .48, .80], [s * .44, .56, z], 'orb');
-      rangePart(sides[i], m.shell, [.68, .20, .70], [s * .46, .75, z], 'gem');
+    // The two fleshy mantle folds part at hatching, baring the golden
+    // clutch underneath. Stagger the young and vary their development.
+    sac(0, c.dark, 0, .382, -.17, .799, .273, .767);
+    sac(0, c.wine, 0, .482, .365, .345, .246, .286);
+    for (const z of [-.60, -.255, .085]) sac(0, tint.hazard, 0, .594, z, .151, .153, .202, true);
+    for (const [i, s] of [-1, 1].entries()) {
+      const pivot = i + 1;
+      grow(pivot, c.wine, [[s * .19, .459, -.945, 0], [s * .372, .513, -.66, .346],
+        [s * .453, .524, -.279, .388], [s * .418, .537, .079, .333, c.red],
+        [s * .241, .436, .48, 0]], 8, .74);
+      for (const [x, z, r] of [[.315, -.628, .216], [.561, -.319, .233], [.267, -.177, .174], [.43, .134, .201]]) {
+        const at = z + s * .046;
+        sac(pivot, c.red, s * x, .679, at, r, r * .95, r * 1.19);
+        sac(pivot, c.coral, s * (x - .031), .679 + r * .73, at - .048, r * .55, r * .28, r * .63);
+      }
+      grow(pivot, c.red, [[s * .51, .40, .316, 0], [s * .711, .502, .106, .123],
+        [s * .783, .622, -.17, .082], [s * .81, .73, -.477, 0, c.bone]]);
+      sac(0, tint.hazard, s * .159, .65, .474, .071, .057, .086, true);
+      grow(0, c.wine, [[s * .183, .43, .341, 0], [s * .328, .409, .45, .082],
+        [s * .238, .303, .649, 0, c.bone]]);
     }
   } else {
-    const split = kind === 'splitter';
-    if (split) part(m.goreless, [.68, .38, .99], [0, .39, 0]);
-    for (const x of split ? [-.41, .41] : [0]) {
-      part(m.chitin, [.70, .50, 1.00], [x, .46, 0], 'orb');
-      part(m.carapace, [.75, .32, .78], [x, .59, -.15], 'gem');
-      part(m.violet, [.18, .10, .17], [x, .49, .48], 'orb');
+    // The Splitter's two larvae share a dark membrane. A free Mite has
+    // the same curved tail and single eye, with a luminous yolk spot.
+    const twin = kind === 'splitter';
+    if (twin) sac(0, c.dark, 0, .398, .017, .354, .194, .385);
+    for (const s of twin ? [-1, 1] : [1]) {
+      const x = twin ? s * .394 : 0;
+      grow(0, c.violet, [[x + s * .228, .716, -.497, 0, c.lilac],
+        [x + s * .087, .594, -.305, .192], [x, .50, -.123, .344],
+        [x - s * .027, .461, .141, .317, c.plum], [x, .446, .412, .156],
+        [x, .401, .518, 0, c.dark]], 7, .776);
+      sac(0, tint.violet, x, .597, .326, .112, .092, .119, true);
+      for (const flank of [-1, 1]) grow(0, c.plum, [[x, .476, .10, 0],
+        [x + flank * .198, .442, .224, .085], [x + flank * .173, .308, .504, 0, c.lilac]], 4);
+      if (!twin) sac(0, tint.hazard, x, .738, -.114, .123, .087, .162, true);
     }
-    if (kind === 'mite') part(m.amber, [.24, .10, .32], [0, .76, -.12], 'bevel');
   }
   if (kind !== 'artillery') for (const [i, s] of [-1, 1].entries()) {
     const wide = kind === 'broodmother' || kind === 'splitter' ? .93 : .62;
-    for (const z of [-.42, .28]) rangeRod(sides[i], m.trim, [s * .22, .40, z], [s * wide, .07, z + .16], .17, 'spike');
+    const skin = kind === 'broodmother' ? c.wine : c.plum;
+    for (const z of [-.34, .263]) grow(i + 1, skin, [[s * .113, .375, z, 0],
+      [s * wide * .52, .396, z * .61, .124], [s * wide * .876, .433, z, .095],
+      [s * wide, .234, z * 1.29, .051], [s * wide * .92, .042, z * 1.456, 0, c.bone]], 5);
   }
-  return [body, ...sides].map(group => rangeBake(group).children.map(mesh => [mesh.geometry, mesh.material]));
+  return bake();
 }
 
 function rangeGuardPlates(group, x, y) {
@@ -6390,39 +6529,58 @@ function rangeGuardPlates(group, x, y) {
 }
 
 function rangeMutationModel(id) {
-  const m = rangeArt.mat, body = new THREE.Group();
-  const part = (...args) => rangePart(body, ...args);
-  const rod = (...args) => rangeRod(body, ...args);
+  const { c, grow, sac, bake } = rangeFauna(), { tint } = rangeArt;
   if (id === 'armored') {
-    part(m.plate, [1.20, .32, .36], [0, .67, .48], 'bevel', [-.30, 0, 0]);
-    part(m.black, [.85, .078, .27], [0, .72, .60], 'bevel');
+    // Overlapping bone brows sweep back into two fluted cheek horns.
+    // Leave a central notch for the host's face.
+    for (const s of [-1, 1]) {
+      grow(0, c.white, [[s * .043, .687, .681, 0], [s * .17, .79, .481, .154],
+        [s * .307, .758, .398, .18], [s * .467, .689, .365, .111, c.bone],
+        [s * .598, .789, .211, 0, c.white]], 7, .668);
+      grow(0, c.bone, [[s * .133, .443, .322, 0], [s * .334, .635, .51, .137],
+        [s * .492, .667, .506, .084, c.white], [s * .59, .722, .404, 0]], 5);
+    }
   } else if (id === 'regenerating') {
-    const green = rangeEmber(rangeArt.tint.acid, .94);
-    for (const z of [-.49, -.22, .05]) for (const s of [-1, 1]) {
-      rod(green, [s * .10, .94, z], [s * .53, .61, z + .12], .105);
+    // Bright green gill ribs run down both flanks, away from the belly.
+    for (const z of [-.35, -.114, .145]) for (const s of [-1, 1]) {
+      grow(0, tint.acid, [[s * .113, .486, z, 0], [s * .116, .858, z, .052],
+        [s * .189, .981, z - .048, .062],
+        [s * .403, .891, z - .02, .073], [s * .51, .76, z + .058, .055],
+        [s * .542, .529, z + .162, 0]], 5, .92, true);
     }
   } else if (id === 'explosive') {
-    part(m.hide, [.73, .50, .66], [0, .34, -.59], 'orb');
-    for (const z of [-.83, -.64, -.45])
-      part(m.amber, [.70, .61, .095], [0, .35, z], 'orb');
+    sac(0, c.wine, 0, .659, -.634, .364, .268, .29);
+    for (const [z, width] of [[-.81, .256], [-.649, .36], [-.492, .314]]) {
+      grow(0, tint.hazard, [[-width, .617, z, 0], [-width * .82, .829, z, .059],
+        [-.048, .939, z - .039, .079], [width * .731, .881, z, .059],
+        [width, .627, z + .042, 0]], 5, .89, true);
+    }
   } else if (id === 'volatile') {
-    const crack = rangeEmber(rangeArt.tint.red, 1.2);
-    const points = [[-.45, .73, -.39], [-.16, .96, -.26], [-.25, .96, -.04],
-      [.19, .91, .12], [.32, .72, .43]];
-    for (let i = 1; i < points.length; i++) rod(crack, points[i - 1], points[i], .093);
-    rod(crack, points[2], [-.47, .57, .23], .076);
+    // A branching fissure with a glowing blister at the fork.
+    const fork = [-.204, 1.013, -.065, .074];
+    grow(0, tint.red, [[-.236, .498, -.364, 0], [-.428, .745, -.416, .042],
+      [-.124, .992, -.288, .06], fork, [.152, .965, .078, .066],
+      [.243, .926, .256, .059], [.421, .72, .36, .04], [.203, .445, .266, 0]], 5, 1, true);
+    grow(0, tint.red, [fork, [-.377, .93, .015, .051], [-.509, .627, .262, 0]], 5, 1, true);
+    sac(0, tint.red, -.204, 1.013, -.065, .109, .084, .114, true);
   } else if (id === 'electrified') {
     for (const s of [-1, 1]) {
-      rod(m.cyan, [s * .36, .61, .15], [s * .66, 1.13, .26], .19);
-      rod(m.bright, [s * .66, 1.13, .26], [s * .54, 1.50, .63], .17, 'spike');
+      grow(0, tint.cold, [[s * .243, .492, .062, 0], [s * .465, .803, .125, .107, c.teal],
+        [s * .619, 1.064, .242, .101], [s * .652, 1.303, .463, .068],
+        [s * .492, 1.506, .658, 0, c.white]], 6, 1, true);
+      grow(0, tint.cold, [[s * .51, .887, .164, 0], [s * .495, 1.061, .286, .067],
+        [s * .328, 1.304, .388, 0, c.white]], 5, 1, true);
     }
   } else {
+    // A split pair of violet fins, with the point of each chevron facing out.
     for (const s of [-1, 1]) {
-      rod(m.violet, [s * .26, .82, -.58], [s * .68, .86, -.26], .15);
-      rod(m.violet, [s * .68, .86, -.26], [s * .31, .98, .03], .15);
+      grow(0, tint.violet, [[s * .158, .493, -.466, 0], [s * .222, .874, -.611, .048],
+        [s * .423, .975, -.427, .091],
+        [s * .643, 1.016, -.311, .119], [s * .46, 1.043, -.143, .095],
+        [s * .295, .933, .085, .055], [s * .136, .474, .086, 0]], 6, .735, true);
     }
   }
-  return rangeBake(body).children.map(mesh => [mesh.geometry, mesh.material]);
+  return bake()[0];
 }
 
 function rangeBossModel(id) {
@@ -11532,7 +11690,15 @@ function rangeDrawEnemies(abilityQuiet) {
       for (const mesh of set[0]) mesh.setMatrixAt(i, combined);
       for (const id of e.mutations ?? []) {
         const mod = a.mutations[id], index = mod.count++;
-        for (const mesh of mod.set[0]) mesh.setMatrixAt(index, combined);
+        let traitPose = combined;
+        if (kind === 'artillery' && (id === 'armored' || id === 'regenerating')) {
+          // Seat the brows behind the eyes and slope the gills up the spitter's neck.
+          // The stride loop rebuilds this scratch matrix before using it again.
+          if (id === 'armored') foot.matrix.makeScale(1.13, 1, 1).setPosition(0, .83, -.59);
+          else foot.matrix.makeRotationX(-.35).setPosition(0, .70, .14);
+          traitPose = foot.matrix.premultiply(combined);
+        }
+        for (const mesh of mod.set[0]) mesh.setMatrixAt(index, traitPose);
       }
       for (let j = 0; j < 2; j++) {
         const side = j ? 1 : -1;

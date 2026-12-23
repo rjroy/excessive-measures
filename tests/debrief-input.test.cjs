@@ -88,6 +88,22 @@ test('debrief input and Field preference in Chromium', {
           return bounds.copy(mesh.geometry.boundingBox).applyMatrix4(matrix).max.y > 0;
         })).length;
       }
+      function drawnMeshes(meshes) {
+        const submitted = new Set();
+        const hooks = meshes.map(mesh => mesh.onAfterRender);
+        try {
+          meshes.forEach((mesh, i) => {
+            mesh.onAfterRender = (...args) => {
+              submitted.add(mesh);
+              hooks[i].apply(mesh, args);
+            };
+          });
+          renderer.render(scene, camera);
+        } finally {
+          meshes.forEach((mesh, i) => { mesh.onAfterRender = hooks[i]; });
+        }
+        return submitted;
+      }
       window.debriefTest = {
         frame,
         lose() { sim.p.hp = 0; frame(); },
@@ -118,15 +134,7 @@ test('debrief input and Field preference in Chromium', {
               mesh.getMatrixAt(0, matrix);
               if (!matrix.elements.every(Number.isFinite)) throw new Error('Nonfinite pose for ' + label);
             }
-            let submitted = false;
-            const hooks = meshes.map(mesh => mesh.onAfterRender);
-            try {
-              for (const mesh of meshes) mesh.onAfterRender = () => { submitted = true; };
-              renderer.render(scene, camera);
-            } finally {
-              meshes.forEach((mesh, i) => { mesh.onAfterRender = hooks[i]; });
-            }
-            if (!submitted) throw new Error('Renderer did not draw ' + label);
+            if (!drawnMeshes(meshes).size) throw new Error('Renderer did not draw ' + label);
           };
           const boardPhases = [], armor = [];
           const boardArmor = () => aboveGroundGroups(modelBodyGroups('board').slice(2), 0);
@@ -154,6 +162,49 @@ test('debrief input and Field preference in Chromium', {
           sample(freshBoard);
           return { roster: combatBosses.length, boardPhases, armor,
             freshPhase: freshBoard.bossPhase, freshArmor: boardArmor() };
+        },
+        ordinaryEnemyModelSmoke() {
+          sim.enemies.length = 0;
+          const kinds = Object.keys(combatKinds);
+          const spawn = (kind, mutations = []) => {
+            const i = sim.enemies.length;
+            return combatAddEnemy(combat.tuning, kind, -9 + i % 4 * 6, -6 + Math.floor(i / 4) * 4,
+              false, 0, 0, mutations);
+          };
+          const plain = kinds.map(kind => spawn(kind));
+          const elites = combatMutations.map(trait => spawn('normal', [trait]));
+          Object.assign(spawn('charger'), { phase: 'charge', timer: .3 });
+          sim.time += combatBirthTime;
+          drawWorld(0);
+
+          const bodies = new Map(kinds.map(kind => [kind, modelBodyGroups(kind)]));
+          const marks = new Map(combatMutations.map(trait => [trait, rangeArt.mutations[trait]?.set.flat() ?? []]));
+          const submitted = drawnMeshes([...bodies.values()].flat(2).concat([...marks.values()].flat())
+            .filter(mesh => mesh.visible && mesh.count > 0));
+          const matrix = new THREE.Matrix4(), bounds = new THREE.Box3();
+          const requireGeometry = (meshes, enemy, label, primary = meshes) => {
+            let atEnemy = false;
+            for (const mesh of meshes) {
+              if (!submitted.has(mesh)) continue;
+              if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
+              for (let i = 0; i < mesh.count; i++) {
+                mesh.getMatrixAt(i, matrix);
+                if (!matrix.elements.every(Number.isFinite)) throw new Error('Nonfinite instance: ' + label);
+                const x = matrix.elements[12], z = matrix.elements[14];
+                if (primary.includes(mesh) && Math.hypot(x - enemy.x, z - enemy.z) < 1.5 &&
+                    bounds.copy(mesh.geometry.boundingBox).applyMatrix4(matrix).max.y > 0) atEnemy = true;
+              }
+            }
+            if (!atEnemy) throw new Error('No above-ground geometry submitted at ' + label);
+          };
+          // Separate positions catch a shared batch that drops or overwrites one instance.
+          for (const enemy of sim.enemies) {
+            const groups = bodies.get(enemy.kind);
+            requireGeometry(groups.flat(), enemy,
+              enemy.kind + ' primary body at ' + enemy.x + ', ' + enemy.z, groups[0] ?? []);
+          }
+          for (const elite of elites) requireGeometry(marks.get(elite.mutations[0]), elite, elite.mutations[0]);
+          return { ordinary: plain.length, elites: elites.length };
         },
         hydraJawSmoke() {
           sim.enemies.length = sim.strikes.length = 0;
@@ -779,6 +830,13 @@ test('debrief input and Field preference in Chromium', {
       assert.deepEqual(armor, [6, 3, 2, 2, 0], 'Only the remaining armor is above ground in each settled phase');
       assert.equal(freshPhase, 1, 'The Board draws its first phase again after reset');
       assert.equal(freshArmor, 6, 'Reset restores all of the Board armor');
+    });
+
+    await check('ordinary and elite enemies submit visible body geometry in mixed batches', async ({ page, deploy }) => {
+      await page.getByLabel('Field', { exact: true }).selectOption('range');
+      await deploy();
+      const { ordinary, elites } = await page.evaluate(() => window.debriefTest.ordinaryEnemyModelSmoke());
+      assert.ok(ordinary >= 7 && elites >= 6, 'The probe covers the ordinary roster and elite traits');
     });
 
     await check('Hydra jaws follow their committed strip and active sweep instead of the rig', async ({ page, deploy }) => {
