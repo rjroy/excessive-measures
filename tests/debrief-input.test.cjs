@@ -77,7 +77,7 @@ test('debrief input and Field preference in Chromium', {
         }
       }
       const placeFoundryBody = (body, { x, z }) => Object.assign(body, { x, z, vx: 0, vz: 0 });
-      function deathDrawLoad() {
+      function fieldDrawLoad() {
         const { calls, triangles, points, lines } = renderer.info.render;
         return calls + triangles + points + lines;
       }
@@ -121,12 +121,57 @@ test('debrief input and Field preference in Chromium', {
         },
         award(id) { trialAward(id); return trialFlush(); },
         siteName() { return sim.site.name; },
+        volleyOutput(stage = false) {
+          if (stage) {
+            combatZone('gravity', -4, 0, 2, 2);
+            combatMine({ x: 0, z: 3, angle: 0 });
+            combatScheduleStrike('orbital', 4, 0, 1, 2, 1, { fromX: 0, fromZ: 0 });
+          }
+          drawWorld(0);
+          const { mesh } = rangeArt.volley;
+          return mesh.geometry.instanceCount > 0 && drawnMeshes([mesh]).has(mesh);
+        },
+        fittingFlashes(kind) {
+          resetCombat('range');
+          const target = combatAddEnemy(combat.tuning, 'normal', 0, 7);
+          Object.assign(target, { hp: 20, maxHP: 20, phase: 'rest', timer: Infinity });
+          const equip = id => {
+            const mod = eligibleFieldMods().find(mod => mod?.id === id);
+            if (!mod) throw new Error('Missing fixture fitting ' + id);
+            fieldMods.push({ ...mod, rank: 1 });
+          };
+          if (kind === 'Harpoon') {
+            equip('harpoon');
+            combatHarpoon();
+          } else if (kind === 'Cold Front') {
+            payloadMode = () => 'cryo';
+            equip('cold-front');
+            combat.fire = 0;
+            combat.special = Infinity;
+            combatWeapons(STEP);
+          } else {
+            activeProtocol = 'gravity2';
+            if (!combatProtocolFire(activeProtocol, sim.p)) throw new Error('Mass Transfer did not cast');
+          }
+          if (!this.volleyOutput()) throw new Error('No volley was drawn for ' + kind);
+          const { mesh } = rangeArt.volley;
+          const { startWidth: a, endBrush: b } = mesh.geometry.attributes;
+          const anchor = kind === 'Harpoon' ? rangeArt.rig.gun : rangeArt.rig.core;
+          const near = [];
+          for (let i = 0; i < mesh.geometry.instanceCount; i++) {
+            if (b.getW(i) !== shotBrush.flash) continue;
+            const center = new THREE.Vector3((a.getX(i) + b.getX(i)) / 2, (a.getY(i) + b.getY(i)) / 2,
+              (a.getZ(i) + b.getZ(i)) / 2);
+            if (Math.hypot(center.x - sim.p.x, center.z - sim.p.z) < 3) near.push(anchor.worldToLocal(center).toArray());
+          }
+          return near;
+        },
         deathVisualFrames(frames) {
           const getDelta = _clock.getDelta;
           _clock.getDelta = () => .1;
           try {
             for (let i = 0; i < frames; i++) frame();
-            return { load: deathDrawLoad(), time: sim.time };
+            return { load: fieldDrawLoad(), time: sim.time };
           } finally {
             _clock.getDelta = getDelta;
           }
@@ -135,7 +180,7 @@ test('debrief input and Field preference in Chromium', {
           const sample = (dt = 0) => {
             drawWorld(dt);
             renderer.render(scene, camera);
-            return deathDrawLoad();
+            return fieldDrawLoad();
           };
           const quiet = () => { combat.spawn = combat.fire = combat.special = Infinity; };
           const advance = () => {
@@ -170,6 +215,48 @@ test('debrief input and Field preference in Chromium', {
           }
           for (let i = 0; i < 30; i++) visible.push(advance() > baseline);
           return { visible, harmless: sim.p.hp === hull[0] && witness.hp === hull[1] && score === credited };
+        },
+        mortarVisualSmoke() {
+          resetCombat('range');
+          kit = 3;
+          placeFoundryBody(sim.p, { x: -5, z: 0 });
+          sim.p.angle = Math.PI / 2;
+          const target = combatAddEnemy(combat.tuning, 'normal', 5, 0);
+          target.hp = target.maxHP = 30;
+          Object.assign(target, { phase: 'rest', timer: Infinity });
+          const sample = ({ x, z }) => fieldWarningPixels(x, z, 2.4);
+          const changed = (before, after) => before.some((channel, i) => channel !== after[i]);
+          const idleMuzzle = sample(sim.p);
+          renderer.render(scene, camera);
+          const baseline = fieldDrawLoad();
+          combat.spawn = combat.fire = Infinity;
+          combat.special = 0;
+          combatWeapons(STEP);
+          combat.special = Infinity;
+          const shot = sim.strikes.find(strike => strike.kind === 'mortar');
+          if (!shot) throw new Error('The mortar did not schedule a shot');
+          const launch = changed(idleMuzzle, sample(sim.p));
+
+          sim.time = (shot.start + shot.at) / 2;
+          const midway = { x: (sim.p.x + target.x) / 2, z: (sim.p.z + target.z) / 2 };
+          const flying = sample(midway);
+          // Compare the same frame without the in-flight strike or its target marker.
+          sim.strikes.splice(sim.strikes.indexOf(shot), 1);
+          const trail = changed(sample(midway), flying);
+          sim.time = shot.at;
+          const clearImpact = sample(target);
+          const beforeImpact = target.hp;
+          sim.strikes.push(shot);
+          combatStepOrdnance(STEP);
+          const impact = changed(clearImpact, sample(target));
+          const afterImpact = target.hp;
+
+          sim.time += 3;
+          stepCombat(STEP);
+          drawWorld(3);
+          renderer.render(scene, camera);
+          return { launch, trail, impact, beforeImpact, afterImpact, finalHull: target.hp,
+            settled: fieldDrawLoad() === baseline };
         },
         locomotiveWreckHeading() {
           resetCombat('range');
@@ -903,6 +990,44 @@ test('debrief input and Field preference in Chromium', {
         assert.equal(lines, 1, `${text} must be visible on one line`);
         assert.ok(fits, `${text} must fit within its readout`);
       }
+    });
+
+    for (const kind of ['Harpoon', 'Cold Front', 'Mass Transfer']) {
+      await check(`${kind} renders its activation from the equipped fitting`, async ({ page, deploy }) => {
+        await page.getByLabel('Field', { exact: true }).selectOption('range');
+        await deploy();
+        const flashes = await page.evaluate(kind => window.debriefTest.fittingFlashes(kind), kind);
+        if (kind === 'Harpoon') assert.ok(flashes.some(([,, z]) => z > .65), 'Harpoon flashes out on the gun, not at the rig center');
+        else if (kind === 'Cold Front') {
+          assert.ok(flashes.some(([,, z]) => z > .25), 'The front fan still flashes at the front port');
+          assert.ok(flashes.some(([,, z]) => z < -.25), 'The rear fan flashes behind the core');
+        } else assert.ok(flashes.some(([, y]) => y > 2.4), 'Mass Transfer flashes high on its core fitting');
+      });
+    }
+
+    await check('opening Help after hull failure does not revive the finished volley', async ({ page, deploy, lose, press }) => {
+      await page.getByLabel('Field', { exact: true }).selectOption('range');
+      await deploy();
+      const volume = stage => page.evaluate(stage => window.debriefTest.volleyOutput(stage), stage);
+      assert.ok(await volume(true), 'Live fields, mines, and pending strikes draw a volley');
+      await lose();
+      assert.equal(await volume(false), false, 'The debrief suppresses the finished volley');
+      await press('Shift+Slash');
+      assert.ok(await page.locator('#help').isVisible(), 'Help opens from the debrief');
+      assert.equal(await volume(false), false, 'Help does not make the finished volley draw again');
+    });
+
+    await check('a mortar shot draws from the launcher to its remote impact without repeating damage', async ({ page, deploy }) => {
+      await page.getByLabel('Field', { exact: true }).selectOption('range');
+      await deploy();
+      const result = await page.evaluate(() => window.debriefTest.mortarVisualSmoke());
+      assert.ok(result.launch, 'Firing changes the rendered area at the launcher');
+      assert.ok(result.trail, 'The projectile is drawn between the launcher and the target');
+      assert.equal(result.beforeImpact, 30, 'The visible shot has not damaged its target in flight');
+      assert.ok(result.impact, 'Resolution draws a new effect at the impact site');
+      assert.ok(result.afterImpact < result.beforeImpact, 'The impact deals damage');
+      assert.equal(result.finalHull, result.afterImpact, 'The visual aftermath does not repeat the damage');
+      assert.ok(result.settled, 'The one-shot effects stop drawing');
     });
 
     await check('unmarked creature and mechanical boss deaths draw harmless aftermath that clears on reset', async ({ page, deploy }) => {

@@ -7391,16 +7391,6 @@ const rangeFxFrag = `
        }
     }else if(mode<4.5){
       float envelope=smoothstep(0.,.035,vUv.x)*(1.-smoothstep(.94,1.,vUv.x));
-      if(inkBeam>.5){
-        // On pale pavement, a dark spine carries the shot. Color lives on its shoulders.
-        float px=fwidth(p.y);
-        float spine=1.-smoothstep(.22,.28+px*.42,abs(p.y));
-        float shoulder=band(abs(p.y),.43,max(.16,px*.72));
-        vec3 ink=mix(mix(tint,hot,.16),mix(hot,tint,.10),spine);
-        gl_FragColor=vec4(ink,envelope*min(1.,life*3.)*max(spine,shoulder*.88*life));
-        #include <colorspace_fragment>
-        return;
-      }
       float core=band(p.y,0.,.19*life+.035);
       float halo=pow(max(0.,1.-abs(p.y)),3.);
       alpha=(core*.96+halo*.48)*envelope*life;
@@ -7413,20 +7403,6 @@ const rangeFxFrag = `
       float flash=exp(-r*4.)*pow(life,3.);
       alpha=(shock*.85+inner*.24+ray*shock*.43+flash*1.5)*life*edge;
       white=shock*.68+flash;
-    }else if(mode<6.5){
-      float fan=.17+.68*vUv.x;
-      float facets=band(fract(vUv.x*8.+p.y*2.4+seed),.47,.32);
-      float needle=band(p.y,sin(vUv.x*16.+seed)*fan*.41,fan*.20);
-      float vapor=1.-smoothstep(fan*.16,fan,abs(p.y));
-      float start=smoothstep(0.,.035,vUv.x), tip=1.-smoothstep(.77,1.,vUv.x);
-      alpha=(vapor*.39+needle*(.43+facets*.47))*start*tip*life;
-      white=needle*(.30+.55*facets);
-    }else if(mode<7.5){
-      float tail=smoothstep(0.,.21,vUv.x), tip=1.-smoothstep(.97,1.,vUv.x);
-      float lead=band(vUv.x,.96,.12), cut=band(fract(vUv.x*7.-t*.9),.52,.33);
-      float core=band(p.y,0.,.10+.23*lead), rim=band(p.y,0.,.42+.49*lead);
-      alpha=(core*(.67+.33*lead)+rim*(.20*cut+.42*lead))*tail*tip*life;
-      white=core*(.42+.56*lead);
     }else if(mode<8.5){
       float radius=.24+t*.70;
       float face=cos(mod(a+.5235988,1.0471976)-.5235988);
@@ -7951,6 +7927,7 @@ function buildWorld() {
   a.enemyAbility = { planes: [], pulses: Array.from({ length: 36 }, () => ({ at: -Infinity })),
     dust: rangeParticlePool(RANGE_ENEMY_FLECK_LIMIT, true), next: 0, used: 0, links: 0, strides: 0, flecks: 0 };
   a.wreckage = rangeWreckage(a.arena);
+  a.volley = rangeVolleyPool(a.arena);
   a.machineMotion = new WeakMap();
   a.machineStrikes = new Map();
   a.drones = rangeDroneModels(a.arena);
@@ -11315,7 +11292,418 @@ function rangeDrawWreckage() {
   if (pool.plume.visible) pool.plume.geometry.attributes.age.needsUpdate = true;
 }
 
-const RANGE_FX_TIME = { beam: .19, 'arc-segment': .27, chain: .60, hit: .32,
+// One normal-blended batch for the whole arsenal. Each instance is an
+// oriented brushstroke between two world points. Direct shots use their
+// actual clipped endpoints; only the lofted weapons draw above obstacles.
+const shotBrush = { line: 0, lance: 1, facet: 2, bead: 3, flash: 4, shell: 5, flame: 6, stamp: 7 };
+
+function rangeVolleyPool(parent) {
+  const capacity = 1536, geometry = new THREE.InstancedBufferGeometry();
+  const plane = rangeArt.geo.plane;
+  geometry.setIndex(plane.index);
+  geometry.setAttribute('position', plane.attributes.position);
+  geometry.setAttribute('uv', plane.attributes.uv);
+  const stream = name => {
+    const attr = new THREE.InstancedBufferAttribute(new Float32Array(capacity * 4), 4);
+    geometry.setAttribute(name, attr.setUsage(THREE.DynamicDrawUsage));
+    return attr;
+  };
+  const start = stream('startWidth'), end = stream('endBrush'), ink = stream('paint');
+  const material = new THREE.ShaderMaterial({
+    transparent: true, side: THREE.DoubleSide, depthWrite: false,
+    vertexShader: `
+      attribute vec4 startWidth, endBrush, paint;
+      varying vec2 spot;
+      varying float brush;
+      varying vec4 pigment;
+      void main(){
+        vec3 a=startWidth.xyz, b=endBrush.xyz;
+        vec3 side=vec3(b.z-a.z,0.,a.x-b.x);
+        side=length(side)>.0001?normalize(side):vec3(1.,0.,0.);
+        vec3 pos=mix(a,b,uv.x)+side*(uv.y-.5)*startWidth.w;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(pos,1.);
+        spot=uv*2.-1.; brush=endBrush.w; pigment=paint;
+      }`,
+    fragmentShader: `
+      varying vec2 spot;
+      varying float brush;
+      varying vec4 pigment;
+      void main(){
+        vec2 q=abs(spot);
+        float s=spot.x*.5+.5, d, heat;
+        float aa=clamp(fwidth(spot.y)*.46,.026,.37);
+        if(brush<.5){
+          d=q.y;
+          heat=.92*(1.-smoothstep(.05,.25+aa,d));
+        }else if(brush<1.5){
+          d=q.y+.87*abs(1.37*s-1.);
+          heat=smoothstep(.12,.8,s)*(1.-smoothstep(.0,.4,q.y));
+        }else if(brush<2.5){
+          d=q.x+q.y;
+          heat=spot.y<.0?.83:.12;
+        }else if(brush<3.5){
+          d=length(vec2((s-.64)*2.82,q.y))-.86*max(0.,.64-s);
+          heat=1.-smoothstep(.06,.34,length(spot-vec2(.37,.24)));
+        }else if(brush<4.5){
+          float r=length(spot);
+          d=min(1.63*r,min(q.x+4.1*q.y,q.y+4.1*q.x));
+          heat=1.-smoothstep(.08,.50,r);
+        }else if(brush<5.5){
+          d=max(q.y,q.x+.46*q.y);
+          heat=(.27+.36*step(0.,spot.y))*(1.-step(.17,s)*step(s,.31));
+        }else if(brush<6.5){
+          d=q.y+.54*q.x+.21*sin(13.*spot.y+4.*s)*s+.25*s;
+          heat=1.-smoothstep(.21,.84,s+.54*q.y);
+        }else{
+          d=max(q.y,q.x+.26*q.y);
+          heat=0.;
+        }
+        float edge=1.-smoothstep(.71-aa,.78+aa,d);
+        float shade=1.-smoothstep(.43-aa,.59+aa,d);
+        vec3 lit=mix(pigment.rgb,vec3(1.,.98,.91),heat);
+        vec3 c=mix(vec3(.022,.019,.04),lit,shade);
+        gl_FragColor=vec4(c,edge*(.67+.33*shade)*pigment.a);
+        #include <colorspace_fragment>
+      }`,
+  });
+  material.forceSinglePass = true;
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.visible = mesh.frustumCulled = false;
+  geometry.instanceCount = 0;
+  parent.add(mesh);
+  return {
+    mesh, start, end, ink, capacity, used: 0, next: 0, secondary: 0, hits: 0,
+    reduced: matchMedia('(prefers-reduced-motion: reduce)'),
+    shots: Array.from({ length: 120 }, () => ({ at: -Infinity, port: new THREE.Vector3() })),
+    mount: new THREE.Vector3(), ports: Array.from({ length: 24 }, () => new THREE.Vector3()),
+    coreWells: new WeakSet(),
+    port: 0, frame: 0,
+  };
+}
+
+function rangeVolleyBegin() {
+  const a = rangeArt, v = a.volley;
+  v.frame++;
+  v.used = 0;
+  v.quiet = v.reduced.matches;
+  v.compact = innerWidth < 600;
+  v.live = !combat.done && !isDebrief() && !combat.deployment.clear;
+  let active = 0, aim = v.lead?.wave === combat.deployment ? v.lead.yaw : undefined;
+  v.lead = null;
+  for (const e of a.effects)
+    if (e.mesh.visible && e.weapon && e.wave === combat.deployment && sim.time - e.start < e.max) active++;
+  for (const e of v.shots) if (e.wave === combat.deployment && sim.time - e.at < e.duration) active++;
+  // Arm the launcher only for an accepted salvo. Resolve its pose before
+  // sampling the port, even if this frame has no elapsed render time.
+  for (const s of sim.strikes) if (s.kind === 'mortar' || s.kind === 'orbital') {
+    if (s.start > v.aimAt || v.aimWave !== combat.deployment) {
+      v.aimAt = s.start;
+      v.aimWave = combat.deployment;
+      aim = Math.atan2(s.x - s.fromX, s.z - s.fromZ);
+    }
+  }
+  v.align = v.live && aim !== undefined;
+  if (v.align) {
+    a.aim = aim;
+    a.aimLeft = .27;
+  }
+  v.dense = active > 18;
+  if (v.foundry !== rangeArt.inFoundry) {
+    v.foundry = rangeArt.inFoundry;
+    rangeHostileLayer(v.mesh, 2.5, FOUNDRY_DRAW.deck + .75, THREE.NormalBlending);
+    v.mesh.material.depthTest = true;
+  }
+}
+
+function rangeStroke(v, brush, color, alpha, width, x, y, z, xx, yy, zz) {
+  if (!v.live || v.used >= v.capacity || alpha <= .025 || width <= .004) return;
+  const i = v.used++;
+  v.start.setXYZW(i, x, y, z, v.compact ? Math.max(width, Math.min(.4, width * 1.32)) : width);
+  v.end.setXYZW(i, xx, yy, zz, brush);
+  v.ink.setXYZW(i, color.r, color.g, color.b, Math.min(1, alpha));
+}
+
+function rangeDab(v, brush, color, alpha, x, y, z, yaw, width, length = width) {
+  const dx = Math.sin(yaw) * length * .5, dz = Math.cos(yaw) * length * .5;
+  rangeStroke(v, brush, color, alpha, width, x - dx, y, z - dz, x + dx, y, z + dz);
+}
+
+// Cache the actual gun port once per accepted salvo, not the moving rig's
+// position on later frames. Split shells share the kick but fly separately.
+function rangeLofted(v, strike, t, color) {
+  const { x, z, start, fromX, fromZ } = strike, orbital = strike.kind === 'orbital';
+  let port;
+  for (const p of v.ports) if (p.start === start && p.wave === combat.deployment) { port = p; break; }
+  if (!port) {
+    port = v.ports[v.port++ % v.ports.length];
+    port.start = start;
+    port.wave = combat.deployment;
+    port.set(0, orbital ? 1.12 : .62, orbital ? .14 : .93);
+    rangeArt.rig.gun.localToWorld(port);
+    port.x += fromX - sim.p.x;
+    port.z += fromZ - sim.p.z;
+  }
+  const age = sim.time - start;
+  if (age < .21 && port.frame !== v.frame) {
+    port.frame = v.frame;
+    const fade = 1 - age / .21, yaw = Math.atan2(x - port.x, z - port.z);
+    rangeDab(v, shotBrush.flash, color, fade, port.x, port.y, port.z, yaw, v.quiet ? .82 : 1.73);
+    if (!v.quiet) {
+      const d = .34 + age * 3.3;
+      for (let i = 0; i < (orbital ? 4 : 7); i++) {
+        const a = yaw + (orbital ? i * Math.PI / 2 : i * 2.4), h = port.y + d * (orbital ? 1.96 : .76);
+        rangeDab(v, orbital ? shotBrush.facet : shotBrush.flame, color, fade,
+          port.x + Math.sin(a) * d, h, port.z + Math.cos(a) * d, a, orbital ? .32 : .46, .83);
+      }
+    }
+  }
+  if (orbital) {
+    // Only the last fraction of each individual countdown calls down light.
+    const u = rangeClamp(1 - (strike.at - sim.time) / .28);
+    if (u > 0 && !v.quiet) {
+      const y = .21 + 5.2 * (1 - u);
+      rangeStroke(v, shotBrush.lance, color, u, .51, x, y + 2.8, z, x, y, z);
+      rangeDab(v, shotBrush.facet, color, u, x, y, z, .78, .54, .86);
+    }
+    return;
+  }
+  const dx = x - port.x, dz = z - port.z, yaw = Math.atan2(dx, dz);
+  const px = port.x + dx * t, pz = port.z + dz * t;
+  const py = port.y * (1 - t) + Math.sin(t * Math.PI) * 3.25;
+  if (!v.quiet) {
+    let bx = px, by = py, bz = pz;
+    for (let i = 1; i <= 8; i++) {
+      const f = Math.max(0, t - i * .039);
+      const ax = port.x + dx * f, az = port.z + dz * f, ay = port.y * (1 - f) + Math.sin(f * Math.PI) * 3.25;
+      rangeStroke(v, shotBrush.line, i < 4 ? color : rangeArt.tint.pearl,
+        .9 - i * .103, .27 - .019 * i, ax, ay, az, bx, by, bz);
+      bx = ax; by = ay; bz = az;
+      if (!f) break;
+    }
+  }
+  rangeDab(v, shotBrush.shell, color, 1, px, py + .08, pz, yaw, .49, .71);
+}
+
+// Keep gunfire, secondary chains and actual piercing contacts in separate
+// rings. A splinter cascade cannot evict the beam that started it.
+function rangeRecordShot(kind, x, z, r, xx, zz, fitting) {
+  const a = rangeArt, v = a.volley;
+  const hit = kind.endsWith('-hit');
+  const family = kind === 'beam' ? (r === .12 ? 'fire' : 'rail') :
+    kind === 'shard' ? (r === .26 ? 'bank' : r === .18 ? 'drone' : r === .29 ? 'harpoon' :
+      r === .15 ? 'satellite' : r === .35 ? 'wire' : 'splinter') : kind;
+  const rig = !hit && family !== 'splinter' && family !== 'wire' && family !== 'spores' &&
+    x === sim.p.x && z === sim.p.z;
+  const launch = rig || family === 'drone' || family === 'research-beam' || family === 'bank' || family === 'satellite';
+  const i = hit ? 72 + v.hits++ % 48 : launch ? v.next++ % 24 : 24 + v.secondary++ % 48;
+  const e = v.shots[i];
+  e.wave = combat.deployment;
+  e.at = sim.time;
+  e.seed = (i + 1) * 2.39996;
+  e.duration = RANGE_FX_TIME[kind] ?? .24;
+  e.family = family;
+  e.hit = hit;
+  e.rig = rig;
+  e.fitting = fitting;
+  e.mounted = false;
+  e.width = r;
+  e.x = x; e.z = z;
+  e.dx = hit ? xx : xx - x;
+  e.dz = hit ? zz : zz - z;
+  e.length = Math.hypot(e.dx, e.dz);
+  e.yaw = Math.atan2(e.dx, e.dz);
+  e.hop = 0;
+  if (family === 'bank' && !rig) {
+    const last = v.shots[(i + 23) % 24];
+    if (last.at === sim.time && last.wave === e.wave && last.family === family) e.hop = last.hop + 1;
+  }
+  const t = a.tint;
+  e.color = family === 'rail' || family === 'drone' || kind === 'rail-hit' ? t.cold :
+    family === 'spores' ? t.infection :
+    family === 'fire' ? t.helio : kind === 'frost' || kind === 'frost-hit' ? t.frost :
+    family === 'arc' ? t.violet : (kind === 'shard' && r === .22 || kind === 'shard-hit') ?
+      RANGE_SPLINTER_TINT : t[RANGE_ARSENAL_TINT[kind]] ?? t.kinetic;
+  // Only an outgoing shot can slew the rig, never a ricochet or a jump.
+  if (rig && (family === 'rail' || family === 'bank')) v.lead = e;
+  else if (rig && (family === 'fire' || family === 'research-beam' ||
+      kind === 'acid-shot' || kind === 'fuse-shot')) {
+    a.aim = e.yaw;
+    a.aimLeft = .27;
+  }
+}
+
+function rangeShotFlash(v, e, fade) {
+  const { family, color, yaw } = e, { gun, core } = rangeArt.rig;
+  const rail = family === 'rail' || family === 'research-beam';
+  const bank = family === 'bank', arc = family === 'arc', cold = family === 'frost';
+  const p = e.port;
+  if (!e.mounted) {
+    e.mounted = true;
+    if (e.rig && (rail || bank)) {
+      const rear = rail && Math.cos(yaw - rangeArt.aim) < -.65;
+      gun.localToWorld(rear ? p.set(.28, .24, -.86) : p.set(0, .05, 1.34));
+    } else if (e.rig && family === 'harpoon') {
+      gun.localToWorld(p.set(-.34, .09, 1.59));
+    } else if (e.rig && e.fitting === 'cold-front') {
+      core.localToWorld(p.set(-.94, 2.16, -.56));
+    } else if (e.rig && (arc || cold || family === 'acid-shot' || family === 'fuse-shot' || family === 'fire')) {
+      core.localToWorld(p.set(-1.05, arc ? 1.92 : cold ? 1.76 : 1.72, cold ? .94 : .71));
+    } else p.set(e.x, e.y + .21, e.z);
+  }
+  const size = rail ? 1.37 : bank ? 1.15 : family === 'drone' ? .74 : .92;
+  rangeDab(v, shotBrush.flash, color, fade, p.x, p.y, p.z, yaw, size, size * 1.28);
+  // Only the short ignition stroke joins the offset fitting to the resolved
+  // centreline. Never shift a piercing lane or extend it past its first wall.
+  if (e.rig && e.length) {
+    const f = Math.min(1, (rail || bank ? 2.25 : 1.52) / e.length);
+    rangeStroke(v, shotBrush.lance, color, fade, rail ? .51 : .34,
+      p.x, p.y, p.z, e.x + e.dx * f, e.y, e.z + e.dz * f);
+  }
+  if (v.quiet || !e.rig || e.length < 2) return;
+  for (let i = -1; i <= 1; i++) {
+    const a = yaw + i * (rail ? 1.06 : .54), d = size * (i ? .32 : .55);
+    rangeDab(v, cold ? shotBrush.facet : family === 'fire' ? shotBrush.flame : shotBrush.lance,
+      color, fade, p.x + Math.sin(a) * d, p.y, p.z + Math.cos(a) * d, a, i ? .23 : .41, d * 2);
+  }
+}
+
+function rangeContact(v, e, x, z, t) {
+  const { family, color, yaw } = e;
+  const bead = family === 'acid-shot', ice = family === 'frost-hit' || family === 'frost';
+  const fork = family === 'arc', flame = family === 'fire', bank = family === 'bank';
+  const shape = bead ? shotBrush.bead : ice ? shotBrush.facet : flame ? shotBrush.flame : shotBrush.lance;
+  const p = v.quiet ? .1 : t, life = 1 - t;
+  const size = flame ? 1.42 : bank ? 1.19 : family === 'drone' ? .76 : 1;
+  rangeDab(v, shotBrush.flash, color, life, x, 1.03, z, yaw + .6, size * (1.30 - p));
+  if (v.quiet) return;
+  const n = v.dense ? 2 : e.hit ? 4 : flame ? 8 : 6;
+  for (let i = 0; i < n; i++) {
+    const a = bank ? yaw + Math.PI + (i - 2.5) * .41 : yaw + i * 2.4 + e.seed;
+    const d = size * (.19 + (.49 + .21 * (i % 3)) * p * (2 - p));
+    const h = .81 + (flame ? 1.13 * p : .52 * Math.sin(p * 3.6));
+    rangeDab(v, shape, color, life, x + Math.sin(a) * d, h, z + Math.cos(a) * d, a,
+      bead || ice ? .24 : flame ? .39 : .147, (bead ? .31 : fork ? .48 : .71) * (1 - p * .55));
+  }
+}
+
+function rangeDrawShot(v, e, t) {
+  const { x, z, dx, dz, yaw, family, color, length } = e;
+  if (e.hit) { rangeContact(v, e, x, z, t); return; }
+  const xx = x + dx, zz = z + dz;
+  const rail = family === 'rail' || family === 'research-beam', bank = family === 'bank';
+  const drone = family === 'drone', ice = family === 'frost', arc = family === 'arc';
+  const acid = family === 'acid-shot', fire = family === 'fire', fuse = family === 'fuse-shot';
+  const p = v.quiet ? .13 : t, life = 1 - t;
+  const y = drone ? (rangeArt.inNarrows ? 1.66 : 1.02) : rail ? 1.22 : arc ? .85 : family === 'wire' ? .17 : .97;
+  e.y = y;
+  if (t < .61 && (e.rig || drone || family === 'satellite' || family === 'research-beam' || family === 'splinter'))
+    rangeShotFlash(v, e, 1 - t / .61);
+  if (!length) return;
+  const nx = dz / length, nz = -dx / length;
+  if (rail) {
+    // White-hot penetrator between two separating magnetic rails. Research
+    // cutters instead leave a row of raked, interlocking teeth.
+    const width = Math.min(.68, e.width) * (1.12 - .49 * p);
+    rangeStroke(v, shotBrush.line, color, life, width, x, y, z, xx, y, zz);
+    if (family === 'rail') for (let side = -1; side <= 1; side += 2) {
+      const d = side * e.width * (.54 + p * .76);
+      rangeStroke(v, shotBrush.line, color, life * .86, .105,
+        x + nx * d, y, z + nz * d, xx + nx * d, y, zz + nz * d);
+    }
+    const n = Math.min(14, Math.floor(length / 1.42));
+    for (let i = 0; i < n && !v.quiet; i++) {
+      const f = (i + .28 + p * .38) / n;
+      rangeDab(v, shotBrush.facet, color, life * .87, x + dx * f, y, z + dz * f,
+        yaw + (family === 'rail' ? 1.57 : .69), .20, family === 'rail' ? .71 : 1.06);
+    }
+    if (family === 'research-beam' && e.width === .48) rangeContact(v, e, xx, zz, t);
+    return;
+  }
+  if (arc) {
+    // A continuous conductor with short, fading corona branches. Both
+    // ends stay pinned to the resolved contacts even as the arc curls.
+    const n = Math.min(v.dense ? 6 : 13, 3 + Math.ceil(length * .85));
+    let ax = x, az = z;
+    for (let i = 1; i <= n; i++) {
+      const f = i / n;
+      const d = i === n ? 0 : Math.min(.29, length * .08) * Math.sin(i * 2.41 + e.seed + p * 4.3);
+      const bx = x + dx * f + nx * d, bz = z + dz * f + nz * d;
+      rangeStroke(v, shotBrush.line, color, life, .24, ax, y, az, bx, y, bz);
+      if (i % 3 === 1 && i < n && !v.quiet && !v.dense)
+        rangeStroke(v, shotBrush.lance, color, life * .76, .14, bx, y, bz,
+          bx + nx * d * 2.4 - dx / n * .39, y + .31, bz + nz * d * 2.4 - dz / n * .39);
+      ax = bx; az = bz;
+    }
+    rangeContact(v, e, xx, zz, t);
+    return;
+  }
+  if (family === 'spores') {
+    for (let i = 0; i < 6; i++) {
+      const f = (i + .27 + .5 * p) / 6, d = .17 * Math.sin(i * 2.4 + e.seed);
+      rangeDab(v, shotBrush.bead, color, life, x + dx * f + nx * d, y + .4 * Math.sin(f * Math.PI),
+        z + dz * f + nz * d, yaw, .27, Math.min(length / 5, .46));
+    }
+    return;
+  }
+  // All direct damage is instantaneous. Keep the full path on frame one;
+  // the moving highlights are wake, never a simulated projectile delay.
+  rangeStroke(v, shotBrush.line, color, life * (ice || acid ? .47 : .84),
+    fire ? .32 : bank ? .22 : drone ? .14 : .17, x, y, z, xx, y, zz);
+  if (family === 'harpoon' || family === 'wire') {
+    // The winch bites at the original contact and reels its chevrons in.
+    const n = Math.min(12, Math.ceil(length / .85));
+    for (let i = 0; i < n; i++) {
+      const f = (i + .76 - p * .52) / n;
+      rangeDab(v, shotBrush.facet, color, life, x + dx * f, y, z + dz * f, yaw + .87, .16, .43);
+    }
+    if (family === 'wire') return;
+    for (const side of [-1, 1]) {
+      const a = yaw + side * .56;
+      rangeStroke(v, shotBrush.lance, color, life, .30, xx - Math.sin(a), y, zz - Math.cos(a), xx, y, zz);
+    }
+  } else if (ice || fire || acid) {
+    const n = Math.min(v.dense ? 6 : 14, 2 + Math.floor(length * 1.25));
+    for (let i = 0; i < n; i++) {
+      const f = (i + .22 + p * .57) / n;
+      const scatter = (ice ? .53 * f : fire ? .19 : .103) * Math.sin(e.seed + i * 2.4 + p * 5);
+      const h = y + (fire ? .31 : acid ? .54 : -.16) * Math.sin(f * Math.PI);
+      const w = (ice ? .18 + .24 * f : fire ? .57 : .30) * (1 - p * .43);
+      rangeDab(v, ice ? shotBrush.facet : fire ? shotBrush.flame : shotBrush.bead, color, life,
+        x + dx * f + nx * scatter, h, z + dz * f + nz * scatter, yaw + scatter * .4, w,
+        Math.min(length / n * 1.18, w * (acid ? 1.82 : 3.55)));
+    }
+  } else {
+    const size = Math.min(length * .34, drone ? .72 : 1.22);
+    const pad = size / length * .5;
+    const f = pad + (1 - 2 * pad) * rangeClamp(.18 + 1.75 * p - e.hop * .23);
+    for (let i = 0; i < (drone ? 2 : 1); i++) {
+      const d = drone ? (i ? .102 : -.102) : 0;
+      rangeDab(v, fuse ? shotBrush.shell : bank ? shotBrush.facet : shotBrush.lance, color, life,
+        x + dx * f + nx * d, y, z + dz * f + nz * d, yaw, drone ? .16 : .39, size);
+    }
+  }
+  if (!(ice && (e.width === .32 || e.width === .22) || family === 'splinter' && e.width === .22))
+    rangeContact(v, e, xx, zz, t);
+}
+
+function rangeDrawShots() {
+  const v = rangeArt.volley;
+  for (const e of v.shots) {
+    if (e.at === -Infinity) continue;
+    const t = (sim.time - e.at) / e.duration;
+    if (!v.live || e.wave !== combat.deployment || t < 0 || t >= 1) e.at = -Infinity;
+    else rangeDrawShot(v, e, t);
+  }
+}
+
+function rangeVolleyEnd() {
+  const v = rangeArt.volley;
+  v.mesh.visible = v.used > 0;
+  v.mesh.geometry.instanceCount = v.used;
+  if (v.used) v.start.needsUpdate = v.end.needsUpdate = v.ink.needsUpdate = true;
+}
+
+const RANGE_FX_TIME = { beam: .24, arc: .27, chain: .60, hit: .32,
   dash: .29, frost: .34, shard: .23, mortar: .48, orbital: .43,
   implosion: .43, mine: .38, infection: .49, unstable: .48, rebound: .34, aftershock: .34, relay: .40,
   'research-beam': .29, notice: .47, 'second-notice': .40, fallout: .51, rebate: .38, artillery: .42 };
@@ -11326,9 +11714,14 @@ const RANGE_ARSENAL_TINT = {
 };
 const RANGE_SPLINTER_TINT = rangeTone('magenta', .65, .72);
 
-function fx(kind, x, z, r, x2, z2) {
+function fx(kind, x, z, r, x2, z2, fitting) {
   const a = rangeArt;
   if (!a.built) return;
+  if (kind === 'mass-transfer') {
+    // Tag the accepted well by identity, even when the delivery also casts one.
+    a.volley.coreWells.add(x2);
+    return;
+  }
   if (kind === 'burst') {
     // Death bursts carry the defeated host instead of a ray endpoint.
     const item = rangeTrialItem(rangeTrialLoadout()?.destruction, 'destruction');
@@ -11352,105 +11745,191 @@ function fx(kind, x, z, r, x2, z2) {
     rangeEnemyPulse(kind, x, z, x2 ?? 0);
     return;
   }
-  if (kind === 'arc') {
-    const dx = x2 - x, dz = z2 - z;
-    const bend = a.effectCursor % 2 ? .13 : -.13;
-    const ax = x + dx * .32 - dz * bend, az = z + dz * .32 + dx * bend;
-    const bx = x + dx * .67 + dz * bend, bz = z + dz * .67 - dx * bend;
-    fx('arc-segment', x, z, r, ax, az);
-    fx('arc-segment', ax, az, r, bx, bz);
-    fx('arc-segment', bx, bz, r, x2, z2);
+  if (Number.isFinite(x2) && Number.isFinite(z2)) {
+    rangeRecordShot(kind, x, z, r, x2, z2, fitting);
     return;
   }
   const effect = a.effects[a.effectCursor++ % a.effects.length];
-  const arc = kind === 'arc-segment', beam = kind === 'beam' || kind === 'research-beam';
-  const frost = kind === 'frost', shard = kind === 'shard';
-  const drone = shard && kit === 5 && r === 0.18;
-  const payloadRay = kind === 'acid-shot' || kind === 'fuse-shot';
-  const coldBlast = frost || (kind === 'chain' && usesCryo());
+  const coldBlast = kind === 'frost' || (kind === 'chain' && usesCryo());
   const u = effect.mesh.material.uniforms;
   effect.kind = kind;
+  effect.wave = combat.deployment;
+  effect.weapon = kind !== 'dash' && kind !== 'hit' && kind !== 'relay' && kind !== 'artillery';
+  effect.start = sim.time;
+  effect.muted = false;
   effect.seed = (a.effectCursor % 97) * 1.79;
   effect.size = Number.isFinite(r) && r > 0 ? r : 1;
   effect.x = x;
   effect.z = z;
   effect.left = effect.max = RANGE_FX_TIME[kind] ?? .31;
-  effect.ray = (beam || arc || frost || shard || payloadRay) && Number.isFinite(x2) && Number.isFinite(z2);
-  const inkBeam = _light && a.inScrapyard && beam && effect.ray;
-  u.inkBeam.value = Number(Boolean(inkBeam));
-  u.hot.value = inkBeam ? a.tint.base : a.tint.pearl;
-  effect.mesh.material.blending = inkBeam ? THREE.NormalBlending : THREE.AdditiveBlending;
   effect.mesh.position.set(x, .045, z);
   effect.mesh.rotation.set(-Math.PI / 2, 0, 0);
   u.mode.value = coldBlast ? 8 : kind === 'implosion' ? 12 : 5;
   u.tint.value = a.tint[RANGE_ARSENAL_TINT[kind]] ??
     (coldBlast ? a.tint.frost : kind === 'hit' ? a.tint.red : kind === 'dash' ? a.tint.cold : a.tint.helio);
-  if (effect.ray) {
-    const dx = x2 - x, dz = z2 - z, length = Math.hypot(dx, dz);
-    effect.dx = dx;
-    effect.dz = dz;
-    effect.mesh.position.set((x + x2) / 2, arc ? .69 : frost ? .58 : .94, (z + z2) / 2);
-    effect.mesh.rotation.z = -Math.atan2(dz, dx);
-    const width = frost ? effect.size * 2.9 : shard || payloadRay ? effect.size * 1.8 : arc ? .33
-      : kit === 1 ? .82 * Math.max(1, r / .36) : .52;
-    effect.mesh.scale.set(Math.max(.05, length + (arc ? .09 : 0)), width, 1);
-    u.mode.value = frost ? 6 : shard || payloadRay ? 7 : 4;
-    // Splinter rays use .22; Bank Shot segments use .26.
-    if (!payloadRay) u.tint.value = frost ? a.tint.frost :
-      shard ? (drone ? a.tint.cold : r === .22 ? RANGE_SPLINTER_TINT : a.tint.kinetic) :
-        arc ? a.tint.violet : kind === 'research-beam' ? a.tint.kinetic : kit === 1 ? a.tint.cold : a.tint.helio;
-    // The Bank Shot muzzle follows the outgoing shot, not later bounces or a death shatter.
-    if (beam || ((payloadRay || shard && kit === 2) && x === sim.p.x && z === sim.p.z)) {
-      a.aim = Math.atan2(dx, dz);
-      a.aimLeft = .27;
-    }
-  }
   u.seed.value = effect.seed;
   effect.mesh.visible = true;
 }
 
-function rangeDrawEffects(dt) {
-  const a = rangeArt;
-  for (const e of a.effects) {
-    if (!e.mesh.visible) continue;
-    e.left -= dt;
-    if (e.left <= 0) { e.mesh.visible = false; continue; }
-    const t = 1 - e.left / e.max, left = 1 - t, u = e.mesh.material.uniforms;
-    u.t.value = t;
-    u.life.value = left;
-    if (!e.ray) e.mesh.scale.setScalar(e.size * 2.35);
-    if (e.kind === 'orbital') {
-      for (let i = 0; i < 16; i++) {
-        const y = 0.3 + i * 0.28;
-        rangeSpark(e.x + Math.sin(i * 1.67) * .13, y, e.z + Math.cos(i * 1.67) * .13,
-          (.60 - i * .018) * left, i % 2 ? a.tint.pearl : u.tint.value, left ** 2);
-      }
+// Fixed ink outside a Charger's shoulders, in place of the small central
+// flash. Once a warning or a pileup takes priority, don't pop back in.
+function rangeImpactStamp(v, e, color) {
+  const { x, z, kind } = e, age = sim.time - e.start;
+  if (e.muted || age >= .27) return;
+  if (v.dense) { e.muted = true; return; }
+  for (let i = 0; i < rangeArt.hostileCount; i++) {
+    const { position, scale } = rangeArt.hostileTells[i];
+    if (Math.hypot(position.x - x, position.z - z) < 2.7 + .5 * Math.hypot(scale.x, scale.y)) {
+      e.muted = true;
+      return;
     }
-    if (e.ray && (e.kind === 'frost' || e.kind === 'shard')) {
-      const frost = e.kind === 'frost', length = Math.hypot(e.dx, e.dz) || 1;
-      for (let i = 0; i < (frost ? 9 : 5); i++) {
-        const along = frost ? .09 + .86 * ((i * .31 + t * .33) % 1) : .76 + i * .057 + t * .07;
-        const scatter = Math.sin(e.seed + 2.4 * i) * (.14 + t * .49) * (frost ? along : 1);
-        rangeSpark(e.x + e.dx * along - e.dz / length * scatter, e.mesh.position.y + t * (frost ? -.26 : .28),
-          e.z + e.dz * along + e.dx / length * scatter, (.15 + i % 3 * .057) * (.68 + left),
-          i % 3 ? u.tint.value : a.tint.pearl, left * .91, frost ? 1 : 0);
-      }
-      continue;
-    }
-    const count = e.kind === 'chain' ? 26 : e.kind === 'dash' ? 10 : e.kind === 'beam' ? 8 : 13;
-    for (let i = 0; i < count; i++) {
-      const spin = e.seed + i * 2.39996, delta = .38 + .62 * ((i * 17 % 23) / 23);
-      const spread = (e.kind === 'beam' ? .80 : e.size) * delta * (e.kind === 'implosion' ? 1 - t : .09 + t);
-      const x = e.ray ? e.mesh.position.x : e.x, z = e.ray ? e.mesh.position.z : e.z;
-      const loft = .13 + Math.sin(t * 2.55) * delta * (e.kind === 'chain' ? 1.38 : .78);
-      rangeSpark(x + Math.cos(spin) * spread, loft, z + Math.sin(spin) * spread,
-        (.13 + (i % 4) * .052) * (.45 + left), i % 4 ? u.tint.value : a.tint.pearl, left * .93, u.mode.value === 8 ? 1 : 0);
+  }
+  // A stock Orbital can have two more calls pending. Leave busier volleys
+  // to their existing countdown marks instead of layering ink over them.
+  let nearby = 0;
+  for (const s of sim.strikes) {
+    if (s.hostile || s.kind === 'artillery' || Math.hypot(s.x - x, s.z - z) > s.r + 2.7) continue;
+    if (++nearby > 2) { e.muted = true; return; }
+  }
+  const ink = .96 * rangeClamp((.27 - age) / .18);
+  for (let side = -1; side <= 1; side += 2) {
+    if (kind === 'mortar') {
+      // Raked gold fins.
+      rangeDab(v, shotBrush.stamp, color, ink, x + side * 2.03, .65, z + .30, side * 1.51, .65, 1.55);
+      rangeDab(v, shotBrush.stamp, color, ink, x + side * 1.84, .65, z - .61, side * 2.07, .57, 1.24);
+    } else if (kind === 'orbital') {
+      // Cyan columns with feet pointing into the strike.
+      rangeDab(v, shotBrush.stamp, color, ink, x + side * 1.77, .65, z, 0, .61, 2.73);
+      rangeDab(v, shotBrush.stamp, color, ink, x + side * 1.52, .65, z + .89, 1.57, .50, 1.02);
+    } else {
+      // Four severed ends of a red X.
+      for (let dir = -1; dir <= 1; dir += 2)
+        rangeDab(v, shotBrush.stamp, color, ink, x + side * 1.44, .65, z + dir * 1.31,
+          side * dir * .83, .72, 1.49);
     }
   }
 }
 
+function rangeWeaponImpact(v, e, t, color, ice) {
+  const { kind, size: r, x, z, seed } = e;
+  if (v.quiet && v.compact && (kind === 'mortar' || kind === 'orbital' || kind === 'unstable')) {
+    rangeImpactStamp(v, e, color);
+    return;
+  }
+  const pillar = kind === 'orbital' || kind === 'second-notice';
+  const shell = kind === 'mortar' || kind === 'notice';
+  const pull = kind === 'implosion', vortex = pull || kind === 'rebound';
+  const chemical = kind === 'fallout' || kind === 'infection';
+  const shrapnel = kind === 'mine' || kind === 'rebate';
+  const fuse = kind === 'unstable' || kind === 'aftershock';
+  const p = v.quiet ? .18 : t, fade = 1 - t;
+  const front = pull ? (1 - p) ** 2 : p * (2 - p);
+  const core = r * (pull ? .41 + .52 * p : .87 - .58 * p);
+  rangeDab(v, shotBrush.flash, color, fade, x, .53, z, seed, core, core * 1.24);
+  if (v.quiet) return;
+  // Orbital light burns down into the mark. A mortar instead vents a
+  // low crown of hot gas with dark-edged tongues of rising ejecta.
+  if (pillar) {
+    for (let i = -1; i <= 1; i++) {
+      const d = i * (.19 + p * .73);
+      rangeStroke(v, shotBrush.line, color, fade * fade, (i ? .25 : .76) * fade,
+        x + d, 6.75, z, x + d * .54, .10, z);
+    }
+  } else if (shell || fuse || kind === 'chain' && !ice) {
+    const n = v.dense ? 3 : shell ? 7 : fuse ? 4 : 5;
+    for (let i = 0; i < n; i++) {
+      const a = (fuse ? .78 : seed) + i * RANGE_TAU / n;
+      const d = (.13 + front * .45) * r, w = r * (.45 - p * .18);
+      rangeDab(v, shotBrush.flame, i % 2 ? color : rangeArt.tint.helio, fade,
+        x + Math.sin(a) * d, .36 + p * (shell ? 1.83 : .86), z + Math.cos(a) * d, a, w, w * 1.53);
+    }
+  }
+  const n = v.dense ? 5 : shell ? 16 : chemical ? 9 : ice ? 12 : fuse ? 8 : 10;
+  for (let i = 0; i < n; i++) {
+    const a = seed + i * RANGE_TAU / n + (vortex ? p * 1.68 : .13 * Math.sin(i * 1.8));
+    const d = r * (.054 + front * (.54 + i % 4 * .099));
+    const h = .15 + Math.sin(p * Math.PI) * (.41 + i % 3 * .23) * (shell ? 1.58 : 1);
+    const size = Math.min(1, r * .55);
+    const width = size * (chemical || ice ? .34 : shrapnel ? .29 : .19);
+    const length = size * (chemical ? .47 : ice ? .88 : .71) * (1 - p * .45);
+    const brush = chemical ? shotBrush.bead : shrapnel ? shotBrush.shell : ice ? shotBrush.facet : shotBrush.lance;
+    rangeDab(v, brush, i % 4 || chemical ? color : rangeArt.tint.pearl, fade,
+      x + Math.sin(a) * d, h, z + Math.cos(a) * d, a + (vortex ? 1.12 : 0) + (pull ? Math.PI : 0),
+      width, length);
+  }
+}
+
+function rangeDrawEffects(dt) {
+  const a = rangeArt, v = a.volley;
+  for (const e of a.effects) {
+    if (!e.mesh.visible) continue;
+    if (e.weapon) e.left = v.live && e.wave === combat.deployment ? e.max - (sim.time - e.start) : 0;
+    else e.left -= dt;
+    if (e.left <= 0) { e.mesh.visible = false; continue; }
+    const t = 1 - e.left / e.max, left = 1 - t, u = e.mesh.material.uniforms;
+    u.t.value = e.weapon && v.quiet ? .23 : t;
+    u.life.value = e.weapon ? left * (v.quiet ? .21 : .48) : left;
+    e.mesh.scale.setScalar(e.size * (e.weapon ? 2.16 : 2.35));
+    if (e.weapon) {
+      rangeWeaponImpact(v, e, t, u.tint.value, u.mode.value === 8);
+      continue;
+    }
+    const count = e.kind === 'dash' ? 10 : 13;
+    for (let i = 0; i < count; i++) {
+      const spin = e.seed + i * 2.39996, delta = .38 + .62 * ((i * 17 % 23) / 23);
+      const spread = e.size * delta * (.09 + t);
+      const loft = .13 + Math.sin(t * 2.55) * delta * .78;
+      rangeSpark(e.x + Math.cos(spin) * spread, loft, e.z + Math.sin(spin) * spread,
+        (.13 + (i % 4) * .052) * (.45 + left), i % 4 ? u.tint.value : a.tint.pearl, left * .93);
+    }
+  }
+}
+
+function rangeFieldCrown(v, zone, color, time) {
+  const { x, z, r } = zone, age = zone.max - zone.life;
+  const fade = rangeClamp(zone.life * 3);
+  if (zone.kind === 'gravity') {
+    // The well is cast in place, not a shot travelling through intervening
+    // cover. Three hooked vanes spiral into its moving centre.
+    if (!zone.auxiliary && age < .19) {
+      const mouth = v.coreWells.has(zone)
+        ? rangeArt.rig.core.localToWorld(v.mount.set(0, 2.81, .22))
+        : rangeArt.rig.gun.localToWorld(v.mount.set(0, .06, 1.34));
+      rangeDab(v, shotBrush.flash, color, 1 - age / .19, mouth.x, mouth.y, mouth.z,
+        Math.atan2(x - mouth.x, z - mouth.z), v.quiet ? .92 : 1.66);
+    }
+    const reach = r * (v.quiet ? .49 : .51 + .38 * rangeClamp(1 - age * 3.8));
+    for (let i = 0; i < 3; i++) {
+      const yaw = i * RANGE_TAU / 3 + time * 2.5;
+      let ax = x, az = z;
+      for (let j = 1; j <= 7; j++) {
+        const a = yaw + j * .29, d = reach * j / 7;
+        const bx = x + d * Math.sin(a), bz = z + d * Math.cos(a);
+        rangeStroke(v, shotBrush.line, color, fade * (.76 - j * .07), .30 - j * .027,
+          ax, .14, az, bx, .14, bz);
+        ax = bx; az = bz;
+      }
+      rangeDab(v, shotBrush.facet, color, fade, ax, .22, az, yaw + .04, .25, .59);
+    }
+    return;
+  }
+  const trail = !zone.auxiliary && usesTrail(), cold = zone.kind === 'frost';
+  // Short-lived pairs of heel prints in a trail, taller curling jets in
+  // a stationary pool. Both sit inside the original field envelope.
+  const n = trail ? 4 : 7;
+  for (let i = 0; i < n; i++) {
+    const a = i * 2.4 + x + z;
+    const d = r * (trail ? .26 : .51);
+    const f = v.quiet ? .53 : (time * 1.58 + i * .37) % 1;
+    const alpha = Math.sin(f * Math.PI) * fade;
+    rangeDab(v, cold ? shotBrush.facet : shotBrush.flame, color, alpha,
+      x + d * Math.sin(a), .17 + f * .77, z + d * Math.cos(a), a + .56,
+      trail ? .40 : .54, (trail ? .61 : .98) * (.59 + f));
+  }
+}
+
 function rangeDrawFields() {
-  const a = rangeArt, time = sim.time;
+  const a = rangeArt, volley = a.volley, time = volley.quiet ? 0 : sim.time;
   for (let i = 0; i < sim.zones.length; i++) {
     const zone = sim.zones[i], isFire = zone.kind === 'fire', isFrost = zone.kind === 'frost';
     const v = a.fields[i] ?? (a.fields[i] = rangeEffect(a.arena, 0, a.tint.violet));
@@ -11462,7 +11941,10 @@ function rangeDrawFields() {
     u.tint.value = isFire ? a.tint.helio : isFrost || zone.chilling ? a.tint.frost : a.tint.violet;
     u.t.value = time + i * .73;
     u.life.value = opacity;
-    for (let j = 0; j < 22; j++) {
+    if (!volley.live) { v.visible = false; continue; }
+    rangeFieldCrown(volley, zone, u.tint.value, time);
+    if (volley.quiet) continue;
+    for (let j = 0; j < 12; j++) {
       const t = (time * (isFire ? 1.25 : 1.55) + j * .38197 + i * .44) % 1;
       const angle = j * 2.39996 + i + (isFire ? .25 : 2.2) * t;
       const d = zone.r * (isFire ? .13 + (j * 17 % 23) * .035 : .94 * (1 - t));
@@ -11696,7 +12178,7 @@ function rangeDrawOrdnance() {
     rangeSpark(decoy.x, .82, decoy.z, .57, a.tint.orbital, .78, 1);
   }
   for (const strike of sim.strikes) {
-    const { kind, x, z, r, start, at, fromX, fromZ } = strike;
+    const { kind, x, z, r, start, at } = strike;
     const t = rangeClamp((sim.time - start) / (at - start));
     if (strike.hostile || kind === 'artillery') {
       if (strike.owner?.hp <= 0 || strike.source?.hp <= 0 || strike.target?.hp <= 0) continue;
@@ -11710,23 +12192,35 @@ function rangeDrawOrdnance() {
       } else rangeLegacyStrike(strike, t);
       continue;
     }
+    if (!a.volley.live) continue;
     const color = a.tint[RANGE_ARSENAL_TINT[kind]], alpha = .58 + .42 * t;
     marker(x, z, r, 10, color, t, alpha);
-    if (kind === 'mortar') {
-      for (let j = 0; j < 5; j++) {
-        const f = Math.max(0, t - j * .033);
-        rangeSpark(fromX + (x - fromX) * f, 1.50 * (1 - f) + Math.sin(f * Math.PI) * 3.25,
-          fromZ + (z - fromZ) * f, .37 - j * .051, j ? color : a.tint.pearl, 1 - j * .17);
-      }
+    if (kind === 'mortar' || kind === 'orbital') {
+      rangeLofted(a.volley, strike, t, color);
     } else {
-      const height = kind === 'orbital' ? 3.5 * (1 - t) + .17 : .68;
-      rangeSpark(x, height, z, .36, color, alpha * (.64 + .36 * Math.cos(t * t * 34)), 1);
+      if (kind === 'unstable' || kind === 'fallout') {
+        const spin = a.volley.quiet ? 0 : t * 4.3;
+        for (let i = 0; i < 3; i++) {
+          const yaw = spin + i * RANGE_TAU / 3, d = .34 + .32 * (1 - t);
+          rangeDab(a.volley, kind === 'fallout' ? shotBrush.bead : shotBrush.shell, color, .95,
+            x + d * Math.sin(yaw), 1.08, z + d * Math.cos(yaw), yaw + 1.57, .235, .52);
+        }
+      }
+      rangeSpark(x, .68, z, .36, color, alpha * (a.volley.quiet ? .75 : .64 + .36 * Math.cos(t * t * 34)), 1);
     }
   }
   for (const mine of sim.mines) {
+    if (!a.volley.live) break;
     const armed = sim.time >= mine.arms;
-    marker(mine.x, mine.z, 1.15, 11, a.tint.kinetic, sim.time,
-      armed ? .70 + .30 * Math.sin(sim.time * 11) : .35);
+    const time = a.volley.quiet ? 0 : sim.time;
+    marker(mine.x, mine.z, 1.15, 11, a.tint.kinetic, time,
+      armed ? .70 + .30 * Math.sin(time * 11) : .35);
+    const d = armed ? .50 : .27;
+    for (let j = 0; j < 3; j++) {
+      const yaw = j * RANGE_TAU / 3;
+      rangeDab(a.volley, shotBrush.shell, a.tint.kinetic, armed ? .95 : .47,
+        mine.x + d * Math.sin(yaw), .16, mine.z + d * Math.cos(yaw), yaw, .26, .41);
+    }
   }
   rangeBossSupportGuides();
   for (let i = count; i < a.ordnance.length; i++) a.ordnance[i].visible = false;
@@ -12174,9 +12668,10 @@ function drawWorld(dt) {
     const strideHeight = Math.abs(a.stride * Math.sin(a.stepPhase)) * .16;
     rig.root.position.set(p.x, strideHeight - (a.inIce ? a.ice.rigDepth : 0), p.z);
     rig.root.rotation.y = p.angle;
+    rangeVolleyBegin();
     a.aimLeft = Math.max(0, (a.aimLeft ?? 0) - (state === 'paused' ? 0 : dt));
     const swivel = a.aimLeft ? Math.atan2(Math.sin(a.aim - p.angle), Math.cos(a.aim - p.angle)) : 0;
-    const turn = rig.core.rotation.y + Math.atan2(Math.sin(swivel - rig.core.rotation.y),
+    const turn = a.volley.align ? swivel : rig.core.rotation.y + Math.atan2(Math.sin(swivel - rig.core.rotation.y),
       Math.cos(swivel - rig.core.rotation.y)) * (1 - Math.exp(-dt * (a.aimLeft ? 42 : 12)));
     rig.core.rotation.y = turn;
     rig.gun.rotation.y = turn;
@@ -12204,7 +12699,9 @@ function drawWorld(dt) {
     if (!abilityQuiet) rangeDrawEnemyPulses();
     rangeDrawEnemies(abilityQuiet);
     rangeDrawWreckage();
+    rangeDrawShots();
     rangeDrawEffects(state === 'paused' ? 0 : dt);
+    rangeVolleyEnd();
     rangeTrialDrawFx(trialFx, state === 'paused' ? 0 : dt, innerHeight * renderer.getPixelRatio());
   }
   $('freight-signals').hidden = !a.inFreight || state !== 'playing' || Boolean(fieldOffer);
@@ -14769,10 +15266,16 @@ function combatTraceFraction(x, z, xx, zz, contact) {
   return contact ? canyonHit(x, z, xx, zz, 0, contact) : combatShotFraction(x, z, xx, zz);
 }
 
-function combatTraceWeapon(effect, x, z, width, ax, az, length, contact) {
+function combatTraceWeapon(effect, x, z, width, ax, az, length, contact, fitting) {
   const xx = x + ax * length, zz = z + az * length;
   length *= combatTraceFraction(x, z, xx, zz, contact);
-  if (length > 0) fx(effect, x, z, width, x + ax * length, z + az * length);
+  const endX = x + ax * length, endZ = z + az * length;
+  if (length > 0) fx(effect, x, z, width, endX, endZ, fitting);
+  if (contact?.wall) {
+    const hit = effect === 'beam' ? 'rail-hit' : effect === 'research-beam' ? 'research-hit' :
+      effect === 'frost' ? 'frost-hit' : 'shard-hit';
+    fx(hit, endX, endZ, width, ax, az);
+  }
   return length;
 }
 
@@ -15371,6 +15874,7 @@ function combatRail(ax, az, length, damage, width = 1, mark = false, effect = 'b
     if (e.hp <= 0 || along < 0 || along > length || Math.abs(dx * az - dz * ax) >= width * (e.charger ? 0.84 : 0.61) ||
         !combatHasShot(p.x, p.z, e.x, e.z)) continue;
     if (mark) combatMark(e, usesCryo(), 1.35);
+    fx(effect === 'beam' ? 'rail-hit' : 'research-hit', e.x, e.z, width, ax, az);
     combatDamage(e, damage);
   }
   // Resolve the beam against the old wall, even when this hit opens the gap.
@@ -15406,12 +15910,12 @@ function combatBankShot(first) {
   shake = Math.max(shake, 0.10);
 }
 
-function combatCryoFan(x, z, angle, length, damage, cone = .58) {
+function combatCryoFan(x, z, angle, length, damage, cone = .58, fitting) {
   const edge = cone * (.4 / .58);
   const cover = sim.scrapyard ? new Set() : null, contact = cover ? {} : null;
   for (const offset of [-edge, 0, edge]) {
     const ray = angle + offset;
-    combatTraceWeapon('frost', x, z, .32, Math.sin(ray), Math.cos(ray), length, contact);
+    combatTraceWeapon('frost', x, z, .32, Math.sin(ray), Math.cos(ray), length, contact, fitting);
     if (contact?.wall) {
       cover.add(contact.wall);
       contact.wall = null;
@@ -15424,6 +15928,7 @@ function combatCryoFan(x, z, angle, length, damage, cone = .58) {
     const along = dx * ax + dz * az;
     if (d2 > length ** 2 || along < 0 || along ** 2 < d2 * minDot ** 2 || !combatHasShot(x, z, e.x, e.z)) continue;
     combatMark(e, true, 1.68);
+    fx('frost-hit', e.x, e.z, 1, dx, dz);
     combatDamage(e, damage);
   }
   if (cover) for (const wall of cover) scrapyardDamage(wall, damage);
@@ -15831,7 +16336,7 @@ function combatWeapons(dt) {
       const angle = Math.atan2(target.x - p.x, target.z - p.z);
       combatCryoFan(p.x, p.z, angle, 10, 0.84);
       const rear = combatModStats('cold-front');
-      if (rear) combatCryoFan(p.x, p.z, angle + Math.PI, rear.length, rear.damage, rear.cone);
+      if (rear) combatCryoFan(p.x, p.z, angle + Math.PI, rear.length, rear.damage, rear.cone, 'cold-front');
       combat.fire = 0.84;
       sound(575, 0.16, 'triangle', 220, 0.08);
       if (proximity && target.hp <= 0) ({ enemy: closest, distance: best } = combatNearest(p.x, p.z, Infinity, null, true));
@@ -16087,6 +16592,7 @@ function combatProtocolFire(id, p) {
         const blade = blades[across < 0 ? 0 : 1];
         if (!blade.length || along > blade.length || Math.abs(Math.abs(across) - 1.15) > .72 ||
             !combatHasShot(blade.x, blade.z, e.x, e.z)) continue;
+        fx('research-hit', e.x, e.z, 1, dx, dz);
         combatDamage(e, 1.65);
       } else {
         if (along > 6.5 || Math.abs(across) > .55 + along * .52 || !combatHasShot(p.x, p.z, e.x, e.z)) continue;
@@ -16097,8 +16603,12 @@ function combatProtocolFire(id, p) {
     }
     if (fired && blades) for (const { x, z, length, wall } of blades) {
       if (length <= 0) continue;
-      fx('research-beam', x, z, .42, x + dx * length, z + dz * length);
-      if (wall) scrapyardDamage(wall, 1.65);
+      const endX = x + dx * length, endZ = z + dz * length;
+      fx('research-beam', x, z, .42, endX, endZ);
+      if (wall) {
+        fx('research-hit', endX, endZ, .42, dx, dz);
+        scrapyardDamage(wall, 1.65);
+      }
     }
     if (fired && id === 'collector') fx('implosion', p.x + dx * 2, p.z + dz * 2, 3.8);
     return fired;
@@ -16126,8 +16636,11 @@ function combatProtocolFire(id, p) {
       const aim = combatGroundAim(target, 'predictive', 13, .65, 2.8, true);
       return Boolean(combatScheduleStrike('notice', aim.x, aim.z, .65, 3.45, 1.7));
     }
-    case 'gravity2':
-      return Boolean(combatZone('gravity', x, z, 5.2, 1.65));
+    case 'gravity2': {
+      const well = combatZone('gravity', x, z, 5.2, 1.65);
+      if (well) fx('mass-transfer', well.x, well.z, well.r, well);
+      return Boolean(well);
+    }
     case 'event-horizon': {
       const well = combatZone('gravity', x, z, 2.65, 1.1, true);
       if (!well) return false;
@@ -16154,6 +16667,7 @@ function combatProtocolFire(id, p) {
       target.brittle = true;
       combatMark(target, true, 2.8);
       fx('frost', p.x, p.z, .32, x, z);
+      fx('frost-hit', x, z, 1, x - p.x, z - p.z);
       return true;
     case 'kinetic2': {
       const dx = x - p.x, dz = z - p.z, distance = Math.hypot(dx, dz);
@@ -17299,6 +17813,7 @@ function combatSplinter(source, count, length = 7, damage = 1.10, effect = 'shar
       if (along < 0 || along > reach || Math.abs(dx * az - dz * ax) >= .62 ||
           !combatHasShot(source.x, source.z, e.x, e.z)) continue;
       struck.add(e);
+      fx(effect === 'frost' ? 'frost-hit' : 'shard-hit', e.x, e.z, 1, ax, az);
       if (combatDamage(e, damage) && combatDefeatCredit(e)) kills++;
     }
   }
@@ -17331,6 +17846,7 @@ function combatInfect(source) {
     e => !(e.infectedUntil > sim.time), false, true);
   for (const { e } of targets) {
     e.infectedUntil = sim.time + (culture?.life ?? 2.6);
+    fx('spores', source.x, source.z, .20, e.x, e.z);
     fx('infection', e.x, e.z, 0.8);
   }
   return targets.length > 0;

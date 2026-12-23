@@ -48,6 +48,55 @@ function layout(game) {
   return Array.from(game.sim.scrapyard.piles, pile => [Array.from(pile.bounds), pile.hp, pile.maxHp]);
 }
 
+for (const [name, hit, fire] of [
+  ['Rail', 'rail-hit', 'length => combatRail(1, 0, length, 1)'],
+  ['Cryo', 'frost-hit', 'length => combatCryoFan(0, 0, Math.PI / 2, length, 1)'],
+  ['Splinter', 'shard-hit', 'length => combatSplinter({ x: 0, z: 0, angle: Math.PI / 2 }, 1, length)'],
+]) {
+  test(`${name} emits an impact at real cover, not at its open range limit`, () => {
+    const game = scrapyardGame();
+    const [pile] = placeCover(game, crossingWall);
+    const impacts = game.run(`(() => {
+      const hits = [];
+      fx = (kind, x, z) => { if (kind === '${hit}') hits.push({ x, z }); };
+      return hits;
+    })()`);
+    const shoot = game.run(fire);
+    shoot(1);
+    assert.equal(pile.hp, pile.maxHp);
+    assert.equal(impacts.length, 0, 'An unobstructed endpoint is not a contact');
+    shoot(5);
+    assert.ok(pile.hp < pile.maxHp, 'The real wall intercepted the shot');
+    assert.ok(impacts.some(({ x, z }) => Math.abs(x - crossingWall[0]) < .5 && Math.abs(z) < 1.5),
+      'At least one impact is drawn at the intercepted wall face');
+  });
+}
+
+test('Twin Cut emits a research impact at its clipped wall endpoint, not an open endpoint', () => {
+  const game = scrapyardGame();
+  const effects = game.run(`(() => {
+    const draws = [];
+    fx = (kind, x, z, _width, endX, endZ) => draws.push({ kind, x, z, endX, endZ });
+    return draws;
+  })()`);
+  const cut = game.run("() => combatProtocolFire('shear', sim.p)");
+  const [wall] = placeCover(game, [2, -2, 3, -.4]);
+  game.rig.angle = Math.PI / 2;
+  const target = rest(game, { x: 4, z: 1.15 });
+  assert.ok(cut(), 'The exposed target triggers both blades');
+  assert.ok(target.hp < target.maxHP, 'The open blade hits the target');
+  assert.ok(wall.hp < wall.maxHp, 'The other blade damages real cover');
+
+  const beams = effects.filter(({ kind }) => kind === 'research-beam');
+  const blocked = beams.find(({ endX, endZ }) => Math.abs(endX - wall.bounds[0]) < .1 && endZ < 0);
+  const open = beams.find(({ endX, endZ }) => endX > target.x && endZ > 0);
+  assert.ok(blocked && open, 'One rendered blade stops at the wall while the other continues past its target');
+  const impactAt = ({ endX, endZ }) => effects.some(({ kind, x, z }) =>
+    kind === 'research-hit' && Math.hypot(x - endX, z - endZ) < .1);
+  assert.equal(impactAt(open), false, 'An open blade range limit is not a contact');
+  assert.ok(impactAt(blocked), 'The clipped blade emits an impact at the resolved endpoint');
+});
+
 test('the sixth field is a scrolling Scrapyard with plentiful cover and an open start', () => {
   const game = scrapyardGame();
   const { name, halfX, halfZ } = game.sim.site;
