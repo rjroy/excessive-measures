@@ -17,48 +17,113 @@
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--background); color: var(--foreground); font-family: ui-monospace, "JetBrainsMono Nerd Font", monospace; }
   canvas { display: block; }
   #hud {
+    --hud-face: color-mix(in srgb, var(--background) 95%, var(--foreground));
+    --hud-seam: color-mix(in srgb, var(--foreground) 26%, var(--hud-face));
+    --hud-quiet: color-mix(in srgb, var(--foreground) 94%, var(--hud-face));
+    --hud-caution: color-mix(in srgb, var(--foreground) 88%, var(--yellow));
+    --hud-accent-ink: color-mix(in srgb, var(--foreground) 58%, var(--accent));
+    --hud-danger-ink: color-mix(in srgb, var(--foreground) 28%, var(--red));
     position: fixed; inset: 0 0 auto; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr));
-    min-height: 9svh; background: color-mix(in srgb, var(--background) 94%, transparent);
-    border-bottom: 1px solid var(--rule); font-variant-numeric: tabular-nums; pointer-events: none;
+    min-height: 9svh; border-bottom: 1px solid transparent;
+    font-variant-numeric: tabular-nums; pointer-events: none;
   }
   #hud[hidden] { display: none; }
-  .readout { display: grid; align-content: center; gap: 3px; min-width: 0; padding: 4px clamp(8px, 2vw, 28px); }
-  .readout + .readout { border-left: 1px solid var(--rule); }
-  .readout :is(output, strong) { font-size: clamp(13px, 2.1vw, 26px); font-weight: 800; }
-  .readout small { color: var(--quiet); font-size: 0.65rem; }
+  :where(#hud) .readout {
+    position: relative; isolation: isolate;
+    display: grid; align-content: start; gap: 3px; min-width: 0; padding: 4px clamp(8px, 2vw, 28px);
+  }
+  #hud .readout + .readout { border-left: 1px solid transparent; }
+  #hud .readout::before {
+    content: ""; position: absolute; z-index: -1;
+    inset: 0 0 clamp(2px, .5vw, 6px) -1px;
+    background: color-mix(in srgb, var(--hud-face) 94%, transparent);
+    box-shadow: inset 0 1px var(--hud-seam), inset 0 -1px var(--hud-seam), inset 1px 0 var(--rule);
+  }
+  #hud .readout:nth-child(2)::before {
+    inset-inline-start: 3px;
+    clip-path: polygon(0 0, 100% 0, 100% 100%, 4px 100%, 0 calc(100% - 4px));
+  }
+  #hud .readout:nth-child(5)::before {
+    inset-inline-end: 3px;
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 4px), calc(100% - 4px) 100%, 0 100%);
+  }
+  #hud .readout--critical {
+    --hud-lamp: var(--hud-seam);
+  }
+  #hud .readout--critical::before {
+    inset: 0 3px 1px;
+    background: linear-gradient(var(--hud-lamp), var(--hud-lamp)) 5px top / clamp(1rem, 3vw, 2.5rem) 2px no-repeat,
+      linear-gradient(var(--hud-face), var(--panel));
+    box-shadow: inset 0 0 0 1px var(--hud-seam);
+    clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 5px 100%, 0 calc(100% - 5px));
+  }
+  #hud .readout--critical:has(#hud-hp) { --hud-lamp: var(--accent); }
+  #hud .readout--critical:has(#hud-hp[data-low="true"]) { --hud-lamp: var(--red); }
+  #hud .readout--critical:has(#hud-dash[data-ready="true"]) { --hud-lamp: var(--accent); }
+  #hud .readout :is(output, strong) { font-size: clamp(13px, 2.1vw, 26px); font-weight: 800; }
+  :where(#hud) .readout small { color: var(--hud-quiet); font-size: 0.65rem; }
+  /* The full-size line box stays in place for the HUD height used by the camera. */
+  #hud :is(#score, #hud-chains) {
+    color: color-mix(in srgb, var(--foreground) 97%, var(--hud-face));
+    font-size: clamp(.78rem, 1.45vw, 1.125rem); font-weight: 650;
+  }
   .label { color: var(--quiet); font-size: 0.64rem; font-weight: 750; letter-spacing: 0.12em; text-transform: uppercase; }
+  #hud .readout .label { color: var(--hud-quiet); }
+  #hud .readout--critical .label { color: var(--foreground); }
   .health-slots { display: flex; gap: 3px; }
   .health-slots span { width: clamp(3px, 1vw, 13px); height: 3px; background: var(--muted); }
-  .health-slots .full { background: var(--accent); }
-  #hud-hp[data-low="true"] { color: var(--red); }
-  #hud-dash[data-ready="true"] { color: var(--accent); }
+  .health-slots .full { background: var(--hud-lamp); }
+  #hud-hp[data-low="true"] { color: var(--hud-danger-ink); }
+  #hud-dash[data-ready="true"] { color: var(--hud-accent-ink); }
+  /* This transparent footprint also anchors the field camera and in-world cues. */
   #hud-threats {
     grid-column: 1 / -1; display: grid; grid-template-rows: repeat(2, 1.35em); align-items: center;
     gap: .1rem; padding: .18rem .55rem;
-    border-top: 1px solid var(--rule); color: var(--foreground);
+    border-top: 1px solid transparent; color: var(--foreground);
     font-size: clamp(.67rem, 1.7vw, .86rem); line-height: 1.2; text-align: center;
   }
-  #hud-artillery, #hud-boss-warning { color: var(--gold-text); font-weight: 900; }
-  #hud-clear { color: var(--accent); letter-spacing: .08em; }
-  #hud-bosses, #hud-alerts { display: flex; justify-content: center; align-items: center; gap: .25rem .8rem; min-width: 0; }
+  #hud-bosses, #hud-alerts {
+    display: flex; justify-content: center; align-items: center;
+    gap: .25rem clamp(.24rem, .6vw, .6rem); min-width: 0;
+  }
   #hud-bosses { grid-row: 1; }
   #hud-alerts { grid-row: 2; white-space: nowrap; }
   #hud-bosses[hidden] { display: none; }
   #hud-bosses[hidden] + #hud-alerts { grid-row: 1; }
+  #hud-alerts > :not([hidden]), .boss-readout:not([hidden]), #hud-boss-phase:not([hidden]) {
+    --hud-tag-edge: var(--hud-seam);
+    padding: 0 clamp(.24rem, .65vw, .55rem);
+    background: var(--hud-face);
+    box-shadow: inset 0 0 0 1px var(--hud-seam), inset 0 1px var(--hud-tag-edge);
+  }
+  #hud-alerts > :not([hidden]) { line-height: 1.35; }
+  #hud-alerts > :is(#hud-artillery, #hud-boss-warning):not([hidden]) {
+    --hud-tag-edge: var(--yellow);
+    color: var(--hud-caution); font-weight: 900;
+    background: color-mix(in srgb, var(--hud-face) 94%, var(--yellow));
+  }
+  #hud-alerts > #hud-clear:not([hidden]) {
+    --hud-tag-edge: var(--accent);
+    color: var(--hud-accent-ink); letter-spacing: .08em;
+  }
+  #hud-alerts :is(#hud-event-clock, #hud-shell-clock, #hud-boss-clock) { color: var(--foreground); }
+  #hud-boss-warning:not([hidden]) { display: flex; align-items: baseline; gap: .6ch; min-width: 0; }
+  #hud-boss-tell { overflow: hidden; text-overflow: ellipsis; }
+  #hud-boss-clock { flex: none; }
+  #hud-boss-clock:empty { display: none; }
   .boss-readout { display: flex; align-items: center; gap: .36rem; min-width: 0; white-space: nowrap; }
   .boss-readout[hidden] { display: none; }
   #hud-bosses[data-dual="true"]:not([hidden]) { display: grid; grid-template-columns: repeat(2, minmax(0, 24rem)); }
-  #hud-bosses[data-dual="true"] .boss-readout { padding-inline: clamp(.32rem, 1vw, .75rem); }
-  #hud-bosses[data-dual="true"] .boss-readout + .boss-readout { border-inline-start: 1px solid var(--rule); }
   #hud-bosses[data-dual="true"] .boss-name { margin-inline-end: auto; }
   #hud-bosses[data-dual="true"] .boss-hp { flex: 0 0 7ch; text-align: end; }
   .boss-name { overflow: hidden; text-overflow: ellipsis; }
   .boss-hull { flex: 0 0 auto; width: clamp(2.3rem, 9vw, 5.5rem); height: .55rem; accent-color: var(--accent); }
-  .boss-hp { color: var(--quiet); }
-  #hud-boss-phase { color: var(--gold-text); font-weight: 800; white-space: nowrap; }
+  .boss-hp { color: var(--hud-quiet); }
+  #hud-boss-phase { color: var(--hud-caution); font-weight: 800; white-space: nowrap; }
   #hud-boss[data-board="true"] .boss-hull { accent-color: var(--gold-text); }
-  #hud-boss-warning { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   @media (max-width: 440px) {
+    #hud-alerts:has(> #hud-artillery:not([hidden])):has(> #hud-boss-warning:not([hidden]))
+      > :is(#hud-artillery, #hud-boss-warning) { padding-inline: 2px; }
     #hud-bosses[data-dual="true"] .boss-hp { display: none; }
     #hud-bosses[data-dual="true"] .boss-readout { gap: .25rem; }
     #hud-bosses[data-dual="true"] .boss-hull { width: clamp(1.35rem, 7.5vw, 2.1rem); }
@@ -943,14 +1008,14 @@
 </head>
 <body>
 <div id="hud" hidden aria-label="Field test status">
-  <div class="readout"><span class="label" id="hp-label">Hull</span><output id="hud-hp" aria-labelledby="hp-label">6 / 6</output>
+  <div class="readout readout--critical"><span class="label" id="hp-label">Hull</span><output id="hud-hp" aria-labelledby="hp-label">6 / 6</output>
     <div class="health-slots" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>
   </div>
-  <div class="readout"><span class="label">Kills</span><strong id="score">0</strong><small>Best <span id="best">—</span></small></div>
+  <div class="readout"><span class="label">Kills</span><strong><span id="score">0</span></strong><small>Best <span id="best">—</span></small></div>
   <div class="readout"><span class="label">Wave</span><strong id="hud-wave">1</strong></div>
   <div class="readout"><span class="label">Deployed</span><strong id="hud-deployed">0%</strong><small id="hud-hostiles">0 hostiles</small></div>
-  <div class="readout"><span class="label">Chains</span><strong id="hud-chains">0</strong></div>
-  <div class="readout"><span class="label">Dash</span><strong id="hud-dash">Ready</strong><small id="hud-dash-note" role="status">P · Trials</small></div>
+  <div class="readout"><span class="label">Chains</span><strong><span id="hud-chains">0</span></strong></div>
+  <div class="readout readout--critical"><span class="label">Dash</span><strong id="hud-dash">Ready</strong><small id="hud-dash-note" role="status">P · Trials</small></div>
   <div id="hud-threats">
     <div id="hud-bosses" hidden>
       <span class="boss-readout" id="hud-boss" hidden><b class="boss-name" id="hud-boss-name" role="status"></b>
@@ -2121,37 +2186,208 @@ function rangeStencil(text, color, w, h, pos, rot = [-Math.PI / 2, 0, 0]) {
   }), [w, h, 1], pos, 'plane', rot);
 }
 
+// One sunlit receiver for the whole yard. Bake the working surface at local scale,
+// then clamp its blank outer texels across the rest of the enemy entry apron.
+function flatsSaltYard(root, { halfX, halfZ }, lanes, stops, salt, slate) {
+  const width = 2 * (halfX + 20), depth = 2 * (halfZ + 18);
+  // Raster the small paths once on the CPU instead of queuing them on the
+  // graphics device at deployment. The only read is the final texture upload.
+  const canvas = document.createElement('canvas');
+  canvas.width = 2048;
+  canvas.height = 1536;
+  const ctx = canvas.getContext('2d', { alpha: false, willReadFrequently: true });
+  ctx.translate(canvas.width / 2, canvas.height / 2);
+  ctx.scale(canvas.width / width, canvas.height / depth);
+  let seed = 7157;
+  const roll = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296;
+  const chalk = _light ? '#fffae6' : '#f6f1d9', brine = _light ? '#809e98' : '#618389';
+  const silt = _light ? '#a98768' : '#95765c', hardpan = _light ? '#95978e' : '#717c80';
+  const oxide = slate.getStyle(), crust = salt.getStyle();
+  const fill = (color, alpha, x, z, w, h) => {
+    ctx.fillStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.fillRect(x, z, w, h);
+  };
+  const stroke = (color, alpha, size) => {
+    ctx.strokeStyle = color;
+    ctx.globalAlpha = alpha;
+    ctx.lineWidth = size;
+    ctx.stroke();
+  };
+  fill(crust, 1, -width / 2, -depth / 2, width, depth);
+  // Evaporation fronts: shallow ragged contours share one prevailing wind.
+  ctx.save();
+  ctx.rotate(-.21);
+  for (let i = 0; i < 145; i++) {
+    const x = (roll() - .5) * (width + 20), z = (roll() - .5) * (depth + 30);
+    const w = 4 + roll() * 13, h = 1 + roll() * 5;
+    ctx.beginPath();
+    for (let j = 0; j < 28; j++) {
+      const angle = j * RANGE_TAU / 28, r = .78 + roll() * .31;
+      ctx.lineTo(x + w * Math.cos(angle) * r, z + h * Math.sin(angle) * r);
+    }
+    ctx.closePath();
+    stroke(chalk, .17, .24 + roll() * .54);
+    ctx.globalAlpha = .09 + roll() * .15;
+    ctx.fillStyle = i % 5 === 0 ? brine : i % 3 === 0 ? silt : chalk;
+    ctx.fill();
+  }
+  ctx.restore();
+  // Jitter shared corners, not whole plates: broken pale lips along tight seams.
+  const corners = new Map();
+  function corner(i, j) {
+    const key = j * 256 + i;
+    if (!corners.has(key)) corners.set(key, [
+      i * 1.92 + (roll() - .5) * 1.55 + Math.sin(j * .41),
+      j * .97 + (roll() - .5) * 1.24 + .62 * Math.cos(i * .57),
+    ]);
+    return corners.get(key);
+  }
+  for (let row = -22; row <= 22; row++) for (let col = -22; col <= 22; col++) {
+    const x = col * 2 + (row & 1), z = row * 3;
+    ctx.beginPath();
+    ctx.moveTo(...corner(x, z - 2));
+    ctx.lineTo(...corner(x + 1, z - 1));
+    ctx.lineTo(...corner(x + 1, z + 1));
+    ctx.lineTo(...corner(x, z + 2));
+    ctx.lineTo(...corner(x - 1, z + 1));
+    ctx.lineTo(...corner(x - 1, z - 1));
+    ctx.closePath();
+    ctx.fillStyle = roll() > .3 ? chalk : brine;
+    ctx.globalAlpha = roll() * .13;
+    ctx.fill();
+    stroke(chalk, .06 + roll() * .16, .14 + roll() * .21);
+    stroke(silt, .06 + roll() * .17, .095);
+  }
+  // Beyond the painted limit, straight saltern beds cut into the natural crust.
+  // They stay flush and muted so approaching enemies can cross in plain sight.
+  for (let side = 0; side < 4; side++) {
+    ctx.save();
+    ctx.rotate(side * Math.PI / 2);
+    const span = side % 2 ? halfZ : halfX, edge = side % 2 ? halfX : halfZ;
+    fill(hardpan, .54, -span - 1.3, edge - .5, 2 * span + 2.6, 1.85);
+    fill(chalk, .75, -span, edge - .42, 2 * span, .14);
+    for (let x = -span; x < span; x += 15) {
+      const w = Math.min(14.4, span - x - .6);
+      fill(silt, .31, x, edge + 2, w, 12);
+      fill(chalk, .72, x + .17, edge + 2.2, w - .34, 11.6);
+      fill(brine, .42 + roll() * .38, x + .41, edge + 2.5, w - .82, 11);
+      for (let j = 0; j < 24; j++)
+        fill(chalk, .16, x + .5 + roll() * (w - 5), edge + 2.5 + roll() ** 2 * 11, roll() * 4, .13);
+    }
+    ctx.restore();
+  }
+  // Paint all branches as one service bed, with no dark overlaps at junctions.
+  ctx.beginPath();
+  for (const [a, b] of lanes) {
+    ctx.moveTo(a.x, a.z);
+    ctx.lineTo(b.x, b.z);
+  }
+  ctx.lineCap = 'round';
+  stroke(chalk, .48, 5.75);
+  stroke(silt, .32, 5.14);
+  stroke(hardpan, .64, 4.68);
+  stroke(hardpan, .77, 4.07);
+  for (const [a, b] of lanes) {
+    const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
+    ctx.save();
+    ctx.translate(a.x, a.z);
+    ctx.rotate(Math.atan2(dz, dx));
+    for (const side of [-1, 1]) {
+      fill(oxide, .14, 0, side * 1.05 - .18, length, .36);
+      fill(chalk, .17, 0, side * 1.22, length, .08);
+      for (let at = 0; at < length; at += .26) {
+        fill(roll() < .5 ? chalk : oxide, .08 + roll() * .2, at, side * (1.74 + roll() * .95),
+          .08 + roll() * 1.2, .08 + roll() * .25);
+        if (roll() < .35) fill(oxide, .15, at, side * (1 + roll() * .19), .4 + roll() * 2, .09);
+      }
+    }
+    ctx.restore();
+  }
+  // Clipped concrete foundations, expansion cuts, recessed cable runs and oil.
+  for (const { cx, cz, kind } of stops) {
+    const w = kind === 'gantry' ? 4.34 : kind === 'mast' ? 2.9 : 3.65;
+    ctx.save();
+    ctx.translate(cx, cz);
+    ctx.beginPath();
+    ctx.moveTo(-w + .65, -2);
+    ctx.lineTo(w - .65, -2);
+    ctx.lineTo(w, -1.35);
+    ctx.lineTo(w, 1.64);
+    ctx.lineTo(-w, 1.64);
+    ctx.lineTo(-w, -1.35);
+    ctx.closePath();
+    stroke(chalk, .6, .44);
+    stroke(oxide, .78, .24);
+    ctx.fillStyle = hardpan;
+    ctx.globalAlpha = .94;
+    ctx.fill();
+    for (const side of [-1, 1]) {
+      fill(oxide, .38, side * w * .55, -1.92, .09, 3.55);
+      for (let i = 0; i < 5; i++) fill(oxide, .64, side * (w - .48) - .23, .4 + i * .21, .46, .11);
+      fill(oxide, .58, side * .28 - .08, -1.9, .16, 1.7);
+    }
+    const stain = ctx.createRadialGradient(0, 0, .6, 0, 0, 2.2);
+    stain.addColorStop(0, oxide);
+    stain.addColorStop(1, 'transparent');
+    ctx.scale(w / 2.24, .93);
+    fill(stain, .78, -2.2, -2.2, 4.4, 4.4);
+    ctx.restore();
+  }
+  // Salt needles and small scour marks tie concrete, wheel ruts and crust together.
+  ctx.save();
+  ctx.rotate(-.21);
+  for (let i = 0; i < 1100; i++) {
+    const x = (roll() - .5) * (width + 20), z = (roll() - .5) * (depth + 30);
+    for (let j = 0; j < 3; j++)
+      fill(j ? chalk : oxide, .06 + roll() * .2, x + roll() * 2, z + roll() * .7,
+        .15 + roll() ** 3 * 1.74, .09 + roll() * .1);
+  }
+  ctx.restore();
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2);
+    const edge = (i % 2 ? depth : width) / 2;
+    const fade = ctx.createLinearGradient(edge - 6, 0, edge - .5, 0);
+    fade.addColorStop(0, `#${salt.getHexString()}00`);
+    fade.addColorStop(1, crust);
+    fill(fade, 1, edge - 6, -width / 2, 7, width);
+  }
+  const map = new THREE.CanvasTexture(canvas), apron = flatsMaxEntryReach + 16;
+  const spanX = 2 * (halfX + apron), spanZ = 2 * (halfZ + apron);
+  map.colorSpace = THREE.SRGBColorSpace;
+  // Near-overhead play magnifies this map. Keep one level and a single opaque
+  // diffuse pass: salt needs moving shadows, not specular or a second surface.
+  map.generateMipmaps = false;
+  map.minFilter = THREE.LinearFilter;
+  map.center.set(.5, .5);
+  map.repeat.set(spanX / width, spanZ / depth);
+  const material = new THREE.MeshLambertMaterial({ map });
+  // rangeBake only retains positions and normals, so leave the UVs on this plane intact.
+  rangeFlat(root, material, 0, 0, 0, spanX, spanZ).receiveShadow = true;
+}
+
 function flatsArena() {
   const root = new THREE.Group(), landscape = new THREE.Group(), structures = new THREE.Group();
   const { halfX, halfZ, pads } = combatSites.flats;
-  const salt = new THREE.Color(_light ? '#c4bbab' : '#73767b');
+  const salt = rangeMix(new THREE.Color(_light ? '#ded3bb' : '#b7b6a9'), rangeColor('foreground'), .08);
   const slate = new THREE.Color(_light ? '#535d64' : '#303a47');
   const stencil = new THREE.Color(_light ? '#faf1cf' : '#e7dec0');
-  const metal = rangeSolid(slate, .13, .84), terrain = rangeSolid(salt, .03, .98);
-  const track = rangeInk(rangeMix(salt, slate, .48)), rim = rangeInk(rangeMix(salt, slate, .78));
-  const grit = rangeInk(rangeMix(salt, slate, .13));
+  const metal = rangeSolid(slate, .19, .72);
+  const track = rangeInk(rangeMix(slate, salt, .09)), rim = rangeInk(slate);
   const paint = rangeInk(stencil), signal = rangeInk(rangeArt.tint.hazard);
   const mastLamp = rangeInk(rangeArt.tint.hazard), gantryLamp = rangeInk(rangeArt.tint.hazard);
   const frostTint = rangeTone('blue', .76, _light ? .48 : .69), refillTint = rangeTone('green', .78, _light ? .42 : .64);
   const chillerLamp = rangeInk(frostTint), rechargeLamp = rangeInk(refillTint);
   const shieldTint = rangeTone('cyan', .76, _light ? .38 : .67);
   const lampOff = rangeMix(slate, rangeArt.tint.base, .52);
-  const wayInk = rangeInk(_light ? slate : rangeMix(stencil, slate, .48));
+  const wayInk = rangeInk(_light ? rangeMix(slate, rangeArt.tint.base, .38) : rangeMix(stencil, slate, .51));
   const segment = (group, mat, ax, az, bx, bz, width, y) => {
     const dx = bx - ax, dz = bz - az;
     rangePart(group, mat, [Math.hypot(dx, dz), .008, width], [(ax + bx) / 2, y, (az + bz) / 2],
       'box', [0, Math.atan2(-dz, dx), 0]);
   };
   root.add(landscape, structures);
-  const apron = flatsMaxEntryReach + 16;
-  rangeFlat(landscape, terrain, 0, 0, 0, 2 * (halfX + apron), 2 * (halfZ + apron));
   // Ground-level markings keep the rig's boundary readable without masking incoming enemies.
-  for (let row = -6; row <= 6; row++) for (let col = -9; col <= 9; col++) {
-    const x = col * 8 + Math.sin(row * 3.17 + col) * 2.4;
-    const z = row * 7 + Math.cos(row + col * 4.27) * 2.1;
-    const width = 1.5 + 3 * Math.abs(Math.sin(row + col * 2.1));
-    segment(landscape, grit, x, z, x + width, z - width * .21, .12 + width * .05, .008);
-  }
   for (const side of [-1, 1]) {
     segment(landscape, rim, -halfX, side * halfZ, halfX, side * halfZ, .22, .014);
     segment(landscape, rim, side * halfX, -halfZ, side * halfX, halfZ, .22, .014);
@@ -2162,7 +2398,8 @@ function flatsArena() {
       segment(landscape, rim, side * halfX, z, side * (halfX + .78), z + .5, .17, .014);
     }
   }
-  flatsPaintCircuit(root, landscape, flatsLandmarks, flatsRoutes, segment, { track, wayInk, rim, stencil });
+  const lanes = flatsPaintCircuit(root, landscape, flatsLandmarks, flatsRoutes, segment, { track, wayInk, rim, stencil });
+  flatsSaltYard(root, combatSites.flats, lanes, flatsLandmarks, salt, slate);
   for (const [x, z, ax, az] of pads) {
     const { halfLength, halfWidth } = flatsPad;
     const rot = [0, Math.atan2(-az, ax), 0];
@@ -2173,21 +2410,28 @@ function flatsArena() {
       segment(landscape, paint, ...point(at - .23, side * .49), ...point(at + .22, 0), .15, .027);
     }
   }
-  for (const { name, x, z } of flatsLandmarks) {
+  for (const { name, kind, x, z } of flatsLandmarks) {
     const width = name.length > 10 ? 8.4 : 7.5;
-    rangeFlat(landscape, rim, x, .023, z + 1.6, width, 1.75);
-    root.add(rangeStencil(name, stencil, width - .3, 1.65, [x, .027, z + 1.6]));
+    // Keep the mast turn and the walk-in refill approach clear of their nameplates.
+    const labelX = kind === 'mast' ? x - 7 : kind === 'recharge' ? x - 6.2 : x;
+    rangeFlat(landscape, rim, labelX, .023, z + 1.6, width, 1.75);
+    root.add(rangeStencil(name, stencil, width - .3, 1.65, [labelX, .027, z + 1.6]));
   }
 
   const racks = [], recharges = [], gantryRails = new THREE.Group();
+  const kit = {
+    metal, casing: rangeArt.mat.black,
+    shell: rangeSolid(rangeMix(stencil, rangeArt.tint.pearl, .32), .12, .44),
+    copper: rangeSolid(rangeMix(new THREE.Color('#b56d47'), rangeArt.tint.hazard, .18), .32, .50),
+  };
   for (const stop of flatsLandmarks) {
     switch (stop.kind) {
-      case 'mast': flatsBuildMast(structures, stop, metal, mastLamp); break;
+      case 'mast': flatsBuildMast(structures, stop, kit, mastLamp); break;
       case 'drums': racks.push(flatsBuildRack(root, structures, stop, { metal, signal, paint, rim, stencil })); break;
-      case 'gantry': flatsBuildGantry(structures, gantryRails, stop, metal, gantryLamp); break;
-      case 'chiller': flatsBuildChiller(root, landscape, structures, stop, metal, chillerLamp, rim, stencil); break;
+      case 'gantry': flatsBuildGantry(structures, gantryRails, stop, kit, gantryLamp); break;
+      case 'chiller': flatsBuildChiller(root, landscape, structures, stop, kit, chillerLamp, rim, stencil); break;
       case 'recharge':
-        recharges.push(flatsBuildRecharge(root, landscape, structures, stop, metal, rechargeLamp, rim, stencil));
+        recharges.push(flatsBuildRecharge(root, landscape, structures, stop, kit, rechargeLamp, rim, stencil));
         break;
     }
   }
@@ -2201,9 +2445,11 @@ function flatsArena() {
 }
 
 function flatsPaintCircuit(root, ground, stops, routes, segment, { track, wayInk, rim, stencil }) {
+  const lanes = [];
   const mast = stops.find(stop => stop.kind === 'mast');
   const branch = routes.find(([from, to]) => from === mast && to.kind === 'gantry')?.[1];
   const way = (from, to, lane) => {
+    lanes.push([from, to]);
     const { x, z } = from, dx = to.x - x, dz = to.z - z;
     const length = Math.hypot(dx, dz), ax = dx / length, az = dz / length;
     // Flat route paint sits below the boost pads. One arrowhead points with traffic.
@@ -2236,28 +2482,57 @@ function flatsPaintCircuit(root, ground, stops, routes, segment, { track, wayInk
     const onBranch = branch && (from === branch || from === mast && to === branch);
     way(from, to, onBranch ? 'branch' : 'main');
   }
+  return lanes;
 }
 
-function flatsBuildMast(structures, { cx, cz }, metal, lamp) {
-  // Split mast: a pair of tapered spars and amber tip markers.
+function flatsBuildMast(structures, { cx, cz }, { metal, casing, shell, copper }, lamp) {
+  // A low segmented reflector. Keep the feed between the fork signs even
+  // when the mast is near the edge of the perspective camera.
   rangePart(structures, metal, [2.7, .22, 1.7], [cx, .11, cz], 'bevel');
+  rangePart(structures, casing, [1.54, .36, 1.54], [cx, .35, cz], 'piston');
+  rangePart(structures, copper, [1.35, .14, 1.35], [cx, .59, cz], 'piston');
+  rangePart(structures, metal, [.78, 1.74, .78], [cx, 1.5, cz], 'piston');
   for (const s of [-1, 1]) {
-    const x = cx + s * .8, top = s < 0 ? 4.3 : 3.5;
-    rangeRod(structures, metal, [cx + s * .3, .18, cz], [x, top, cz], .36, 'box');
-    rangePart(structures, lamp, [.48, .25, .48], [x, top, cz]);
-    rangePart(structures, metal, [1.04, .11, .17], [x, top - .65, cz]);
+    for (const z of [-.56, .56])
+      rangePart(structures, shell, [.22, .08, .22], [cx + s * 1.08, .24, cz + z], 'piston');
+    rangeRod(structures, casing, [cx, 1, cz], [cx + s * 1.34, 2.23, cz + .27], .24, 'box');
+    rangeRod(structures, copper, [cx + s * 1.18, 2.48, cz + .33], [cx, 2.75, cz - .53], .10, 'box');
+    rangePart(structures, casing, [.58, .43, .61], [cx + s * 1.46, 2.42, cz + .14], 'bevel');
+    rangePart(structures, lamp, [.42, .12, .44], [cx + s * 1.46, 2.69, cz + .14]);
   }
+  for (let i = -4; i <= 4; i++) {
+    const angle = i * .265, x = Math.sin(angle), z = Math.cos(angle);
+    const panel = (mat, width, depth, radius, y, height) => rangePart(structures, mat, [width, height, depth],
+      [cx + radius * x, y, cz - .56 + radius * z], 'box', [0, angle, 0]);
+    panel(casing, .49, 1, 1.31, 2.32, .24);
+    panel(shell, .409, .53, 1.49, 2.52, .21);
+    panel(metal, .24, .29, 1.02, 2.48, .14);
+  }
+  rangePart(structures, casing, [.23, .23, 1.47], [cx, 2.66, cz + .04]);
+  rangePart(structures, shell, [.53, .35, .56], [cx, 2.78, cz - .56], 'bevel');
+  rangePart(structures, copper, [.3, .13, .3], [cx, 3, cz - .56], 'piston');
 }
 
 function flatsBuildRack(root, structures, { x, z, cx, cz, rackIndex }, { metal, signal, paint, rim, stencil }) {
-  // Three low drums on a slate skid.
+  // All drum hardware disappears with its rack. Leave the SPENT stencil clear.
   const rack = new THREE.Group(), dashHint = new THREE.Group();
   rangePart(structures, metal, [5.5, .19, 2.1], [cx, .095, cz], 'bevel');
+  for (const side of [-1, 1]) {
+    rangePart(rack, metal, [5.32, .23, .18], [cx, .29, cz + side * .89]);
+    for (let i = -2; i <= 2; i++)
+      rangePart(rack, signal, [.36, .055, .19], [cx + i, .43, cz + side * .89], 'box', [0, -.37, 0]);
+  }
   for (const i of [-1, 0, 1]) {
-    const dx = cx + i * 1.6;
+    const dx = cx + i * 1.6, angle = i * 1.93 + rackIndex * 1.35;
     rangePart(rack, metal, [1.35, .96, 1.35], [dx, .6, cz], 'disc');
-    rangePart(rack, signal, [1.38, .12, 1.38], [dx, .84, cz], 'disc');
-    rangePart(rack, paint, [.88, .045, .88], [dx, 1.09, cz], 'disc');
+    rangePart(rack, signal, [1.4, .20, 1.4], [dx, 1, cz], 'disc');
+    rangePart(rack, metal, [1.15, .06, 1.15], [dx, 1.12, cz], 'disc');
+    rangePart(rack, paint, [.95, .045, .95], [dx, 1.16, cz], 'disc');
+    for (const side of [-1, 1]) {
+      const d = side === 1 ? .25 : .14;
+      rangePart(rack, metal, [d, .07, d],
+        [dx + Math.cos(angle) * side * .29, 1.20, cz + Math.sin(angle) * side * .29], 'piston');
+    }
   }
   rangeFlat(dashHint, rim, x, .025, z - .21, 7.50, 1.36);
   dashHint.add(rangeStencil('DASH THROUGH', stencil, 7.3, 1.18, [x, .029, z - .21]));
@@ -2267,31 +2542,44 @@ function flatsBuildRack(root, structures, { x, z, cx, cz, rackIndex }, { metal, 
   return { rackIndex, rack, dashHint, spent };
 }
 
-function flatsBuildGantry(structures, rails, { cx, cz }, metal, lamp) {
-  // Skeletal gantry with an open middle and diagonal webbing.
+function flatsBuildGantry(structures, rails, { cx, cz }, { metal, casing, shell, copper }, lamp) {
+  // Winch housings flank an open crossing. The truss zigzags in plan view.
   for (const s of [-1, 1]) {
     const x = cx + s * 3;
     rangePart(structures, metal, [1.05, .18, 1.4], [x, .09, cz]);
-    rangePart(structures, metal, [.28, 3.2, .36], [x, 1.6, cz]);
+    for (const z of [-.39, .39]) {
+      rangePart(structures, metal, [.34, 3.2, .28], [x, 1.6, cz + z]);
+      rangePart(structures, copper, [.43, .43, .37], [x, 1.32, cz + z]);
+    }
     rangeRod(structures, metal, [x, 2.15, cz], [x - s, 3.15, cz], .19, 'box');
-    rangePart(structures, lamp, [.3, .24, .4], [x, 3.5, cz]);
+    rangePart(structures, shell, [.98, 1.34, .45], [x, 3.39, cz], 'bevel', [-Math.PI / 2, 0, 0]);
+    rangePart(structures, casing, [.78, .15, .78], [x, 3.67, cz], 'piston');
+    rangePart(structures, lamp, [.46, .13, .46], [x, 3.8, cz], 'piston');
+    rangePart(structures, casing, [1.67, .18, .55], [cx + s * 1.56, 3.63, cz]);
     rangePart(rails, lamp, [1.45, .095, .41], [cx + s * 1.56, 3.79, cz]);
   }
-  for (const y of [3.15, 3.68]) rangePart(structures, metal, [6.4, .16, .29], [cx, y, cz]);
+  for (const z of [-.36, .36]) rangePart(structures, metal, [6.4, .32, .14], [cx, 3.34, cz + z]);
   for (let i = -3; i < 3; i++) {
-    const lo = i % 2 ? 3.68 : 3.15, hi = i % 2 ? 3.15 : 3.68;
-    rangeRod(structures, metal, [cx + i, lo, cz], [cx + i + 1, hi, cz], .13, 'box');
+    const offset = i % 2 ? .34 : -.34;
+    rangeRod(structures, shell, [cx + i, 3.38, cz + offset], [cx + i + 1, 3.38, cz - offset], .13, 'box');
   }
 }
 
-function flatsBuildChiller(root, ground, structures, { x, z, cx, cz }, metal, lamp, rim, stencil) {
+function flatsBuildChiller(root, ground, structures, { x, z, cx, cz }, { metal, casing, shell }, lamp, rim, stencil) {
   // Five exposed cooling fins between squat compressor housings.
-  const casing = rangeArt.mat.black;
   rangePart(structures, metal, [4.74, .20, 2.0], [cx, .10, cz], 'bevel');
   rangePart(structures, casing, [3.65, .66, 1.48], [cx, .44, cz], 'bevel');
   for (const s of [-1, 1]) {
-    rangePart(structures, metal, [1.14, 1.07, 1.62], [cx + s * 1.71, .66, cz], 'bevel');
-    rangePart(structures, casing, [.52, .14, .63], [cx + s * 1.71, 1.24, cz], 'piston');
+    const dx = cx + s * 1.71;
+    rangePart(structures, shell, [1.14, 1.66, 1.07], [dx, .66, cz], 'bevel', [-Math.PI / 2, 0, 0]);
+    rangePart(structures, casing, [.97, .15, .97], [dx, 1.23, cz], 'disc');
+    for (let i = 0; i < 5; i++) {
+      const a = i * RANGE_TAU / 5;
+      rangePart(structures, metal, [.37, .065, .15],
+        [dx + .24 * Math.cos(a), 1.32, cz - .24 * Math.sin(a)], 'box', [0, a + .44, 0]);
+    }
+    rangePart(structures, shell, [.26, .11, .26], [dx, 1.38, cz], 'piston');
+    rangePart(structures, shell, [2.55, .21, .16], [cx, .62, cz + s * .75]);
   }
   for (let i = -2; i <= 2; i++) {
     const dx = cx + i * .47;
@@ -2302,17 +2590,21 @@ function flatsBuildChiller(root, ground, structures, { x, z, cx, cz }, metal, la
   root.add(rangeStencil('STAY NEAR', stencil, 7.3, 1.18, [x, .029, z - .21]));
 }
 
-function flatsBuildRecharge(root, ground, structures, { x, z, cx, cz }, metal, lamp, rim, stencil) {
-  // Two low contacts frame an unobstructed, flush crossing. No boost chevrons.
-  const casing = rangeArt.mat.black;
+function flatsBuildRecharge(root, ground, structures, { x, z, cx, cz }, { metal, casing, shell, copper }, lamp, rim, stencil) {
+  // Opposed copper combs feed a flush tread plate. No boost chevrons.
   rangePart(structures, metal, [4.88, .09, 1.84], [cx, .048, cz], 'bevel');
+  rangePart(structures, casing, [1.23, .04, 1.66], [cx, .11, cz]);
+  for (let i = -3; i <= 3; i++)
+    rangePart(structures, metal, [1.04, .038, .11], [cx, .15, cz + i * .22]);
   for (const side of [-1, 1]) {
     const dx = cx + side * 1.84;
+    rangePart(structures, shell, [1.11, 1.78, .36], [dx, .26, cz], 'bevel', [-Math.PI / 2, 0, 0]);
     rangePart(structures, casing, [.90, .44, 1.62], [dx, .29, cz], 'bevel');
     for (let i = -1; i <= 1; i++) {
       rangePart(structures, lamp, [.66, .07, .23], [dx, .53, cz + i * .42], 'bevel');
+      rangePart(structures, copper, [.69, .075, .24], [cx + side * .98, .14, cz + i * .42]);
     }
-    rangePart(structures, metal, [.12, .07, 1.47], [cx + side * 1.26, .115, cz]);
+    rangePart(structures, copper, [.14, .09, 1.47], [cx + side * 1.26, .19, cz]);
   }
   rangeFlat(ground, rim, x, .024, z - .21, 7.5, 1.36);
   const ready = rangeStencil('WALK TO REFILL', stencil, 7.3, 1.18, [x, .029, z - .21]);

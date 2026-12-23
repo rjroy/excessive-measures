@@ -80,6 +80,14 @@ test('debrief input and Field preference in Chromium', {
       window.debriefTest = {
         frame,
         lose() { sim.p.hp = 0; frame(); },
+        stageHudHostiles(count) {
+          combat.spawn = combat.fire = combat.special = Infinity;
+          sim.enemies.length = 0;
+          for (let i = 0; i < count; i++) {
+            combatAddEnemy(combat.tuning, 'normal', i * 2 - count, -sim.site.halfZ + 2);
+          }
+          frame();
+        },
         award(id) { trialAward(id); return trialFlush(); },
         siteName() { return sim.site.name; },
         sceneStatus() {
@@ -632,6 +640,29 @@ test('debrief input and Field preference in Chromium', {
       await page.reload();
       await assertField('range', range);
     }, '');
+
+    await check('compact HUD labels and the double-digit hostile count fit on one line each', async ({ page, deploy }) => {
+      await page.setViewportSize({ width: 390, height: 700 });
+      await deploy();
+      await page.evaluate(() => window.debriefTest.stageHudHostiles(10));
+      await page.evaluate(() => document.fonts.ready.then(() => {}));
+      const readouts = await page.locator('#hud .label, #hud-hostiles').evaluateAll(elements => elements.map(element => {
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const lines = [...range.getClientRects()].filter(rect => rect.width > 0);
+        const bounds = element.getBoundingClientRect();
+        return {
+          text: element.textContent.trim(),
+          lines: new Set(lines.map(rect => rect.top)).size,
+          fits: lines.every(rect => rect.left >= bounds.left - .5 && rect.right <= bounds.right + .5),
+        };
+      }));
+      assert.ok(readouts.some(({ text }) => text === '10 hostiles'), 'The HUD renders the staged hostile count');
+      for (const { text, lines, fits } of readouts) {
+        assert.equal(lines, 1, `${text} must be visible on one line`);
+        assert.ok(fits, `${text} must fit within its readout`);
+      }
+    });
 
     await check('a passing Freight train clips direct attack warnings until the tail clears', async ({ page, tick, playing }) => {
       await page.getByLabel('Field', { exact: true }).selectOption('freight');
