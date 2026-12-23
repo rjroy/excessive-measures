@@ -66,6 +66,17 @@ test('debrief input and Field preference in Chromium', {
       }
       const pixelChange = (a, b, i) =>
         Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2]);
+      function foundryFramesUntil(ready, message, steps = 12) {
+        const getDelta = _clock.getDelta;
+        _clock.getDelta = () => steps * STEP;
+        try {
+          for (let i = 0; i < 30 && !ready(); i++) frame();
+          if (!ready()) throw new Error(message);
+        } finally {
+          _clock.getDelta = getDelta;
+        }
+      }
+      const placeFoundryBody = (body, { x, z }) => Object.assign(body, { x, z, vx: 0, vz: 0 });
       window.debriefTest = {
         frame,
         lose() { sim.p.hp = 0; frame(); },
@@ -123,6 +134,134 @@ test('debrief input and Field preference in Chromium', {
             renderer.setRenderTarget(previous);
             target.dispose();
           }
+        },
+        foundryTargetSample(control, point) {
+          const { site, foundry, p } = sim;
+          const line = foundry.lines[0];
+          const pad = line[control], isPlate = control === 'plate';
+          const machine = isPlate ? line.press : line.pour;
+          const place = spot => placeFoundryBody(p, spot);
+          const advance = ready => foundryFramesUntil(ready, 'Foundry did not reach ' + point + ' for ' + control);
+          let hudBottomBeforeHold;
+          if (point === 'early hold') {
+            // Leave the wave live but keep enemies from interfering with the controls.
+            combat.spawn = Infinity;
+            if (!isPlate) {
+              place(line.gate);
+              frame(); // Use the real gate to select the non-default outlet.
+            }
+            place(pad);
+            // Read the camera's HUD boundary before the first hold frame, with the rig already on the pad.
+            hudBottomBeforeHold = $('hud').getBoundingClientRect().bottom;
+            advance(() => pad.progress >= .2);
+          } else if (point === 'late hold') {
+            advance(() => pad.progress >= .65);
+          } else if (point === 'commit') {
+            advance(() => machine.phase === 'warn');
+          } else if (point === 'release') {
+            place({ x: -site.halfX + 6, z: 0 });
+            frame();
+          } else if (point === 'late warning') {
+            advance(() => machine.phase !== 'warn' || machine.progress >= .65);
+          }
+          const target = isPlate ? machine : line.channels[machine.phase === 'idle' ? line.route : machine.route];
+          camera.updateMatrixWorld();
+          const projectedX = [-1, 1].flatMap(x => [-1, 1].map(z => new THREE.Vector3(
+            target.x + x * target.w / 2, 0, target.z + z * target.d / 2).project(camera).x));
+          return {
+            phase: machine.phase, pressing: pad.pressed, route: line.route, hudBottomBeforeHold,
+            offscreen: projectedX.every(x => x > 1) || projectedX.every(x => x < -1),
+          };
+        },
+        foundryOverlapSample(point) {
+          const { valve, press, pour } = sim.foundry.lines[0];
+          const ready = {
+            'valve hold': () => valve.progress > 0,
+            'both warnings': () => pour.phase === 'warn',
+            'press expiry': () => press.phase !== 'warn',
+            'outlet expiry': () => pour.phase !== 'warn',
+          };
+          foundryFramesUntil(ready[point], 'Expected Foundry ' + point);
+          return [press.phase, pour.phase];
+        },
+        foundryArmCastingPress() {
+          const press = sim.foundry.presses[2];
+          const { plate } = sim.foundry.lines.find(line => line.press === press);
+          combat.spawn = Infinity;
+          placeFoundryBody(sim.p, plate);
+          foundryFramesUntil(() => plate.progress >= .5, 'Expected 03A plate to charge');
+          foundryFramesUntil(() => press.phase === 'warn', 'Expected Press 03 to warn', 1);
+        },
+        foundryWalkFromCastingPlate() {
+          const { x, z } = sim.p;
+          const time = sim.time;
+          for (let i = 0; i < Math.round(.60 / STEP); i++) frame();
+          return { dx: sim.p.x - x, dz: sim.p.z - z, elapsed: sim.time - time };
+        },
+        foundryCastingWarningCoverage() {
+          const { x, z, w, d, phase } = sim.foundry.presses[2];
+          const canvas = renderer.domElement.getBoundingClientRect();
+          camera.updateMatrixWorld();
+          const path = new Path2D();
+          // Project the actual press strike footprint, including perspective, into CSS pixels.
+          for (const [i, [sx, sz]] of [[-1, -1], [1, -1], [1, 1], [-1, 1]].entries()) {
+            const p = new THREE.Vector3(x + sx * w / 2, .14, z + sz * d / 2).project(camera);
+            if (Math.abs(p.z) >= 1) throw new Error('Press 03 footprint crosses the camera depth limit');
+            path[i ? 'lineTo' : 'moveTo'](canvas.left + (1 + p.x) * canvas.width / 2,
+              canvas.top + (1 - p.y) * canvas.height / 2);
+          }
+          path.closePath();
+          const probe = document.createElement('canvas');
+          probe.width = innerWidth;
+          probe.height = innerHeight;
+          const ctx = probe.getContext('2d');
+          const rail = $('foundry-target');
+          const cards = [...rail.children].map(card => card.getBoundingClientRect());
+          let visible = 0, covered = 0;
+          // Sample the portion on the canvas and below the permanent HUD, not the offscreen area.
+          const top = Math.max(0, canvas.top, $('hud').getBoundingClientRect().bottom);
+          for (let y = Math.ceil(top) + .5; y < Math.min(innerHeight, canvas.bottom); y++) {
+            for (let x = Math.ceil(Math.max(0, canvas.left)) + .5; x < Math.min(innerWidth, canvas.right); x++) {
+              if (!ctx.isPointInPath(path, x, y)) continue;
+              visible++;
+              if (cards.some(rect => x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom)) covered++;
+            }
+          }
+          return { phase, visible, covered };
+        },
+        foundryStageStationaryValve() {
+          placeFoundryBody(sim.p, sim.foundry.lines[0].valve);
+          drawWorld(0); // Update the view without registering a valve hold yet.
+        },
+        foundryCameraFraming() {
+          // Ordinary follow changes X/Z only. Height and projection capture the field fit.
+          return {
+            rig: [sim.p.x, sim.p.z],
+            height: camera.position.y, projection: camera.projectionMatrix.toArray(),
+            hudBottom: $('hud').getBoundingClientRect().bottom,
+          };
+        },
+        foundryHandoff(owner) {
+          const { plate, press } = sim.foundry.lines[0];
+          foundryFramesUntil(() => plate.progress >= .85, 'Expected a nearly armed plate', 1);
+          const p = sim.p, away = { x: plate.x, z: plate.z + 3 };
+          combat.fire = combat.special = Infinity;
+          const enemy = combatAddEnemy(combat.tuning, 'normal', plate.x, plate.z + 1);
+          Object.assign(enemy, { phase: 'rest', timer: Infinity });
+          if (owner === 'enemy') placeFoundryBody(p, away);
+
+          // Run real simulation ticks before the next draw. Move the relevant
+          // body away after commitment but before the renderer can sample it.
+          let ticks = 0;
+          while (press.phase === 'idle' && ticks < 11) {
+            stepCombat(STEP);
+            ticks++;
+          }
+          const atCommit = { rig: foundryOnPad(p, plate), enemy: foundryOnPad(enemy, plate) };
+          if (owner === 'rig') placeFoundryBody(p, away);
+          else placeFoundryBody(enemy, { x: plate.x - 3, z: plate.z });
+          frame();
+          return { ticks, atCommit, phase: press.phase, pressed: plate.pressed };
         },
         foundryHostileWarning(kind) {
           if (!rangeArt.foundry?.root?.visible) throw new Error('Expected live Foundry art');
@@ -819,6 +958,180 @@ test('debrief input and Field preference in Chromium', {
       assert.equal(foundryVisible, false, 'The Foundry machinery is hidden in the Test Range');
       assert.deepEqual(sceneErrors, [], 'Switching to and from The Foundry must not log browser errors');
     }, '');
+
+    for (const [control, name, id] of [['plate', 'PRESS', '01'], ['valve', 'OUTLET', '01A-2']]) {
+      await check(`Foundry ${control} shows its target countdown through the warning`, async ({
+        page, tick, playing, lose, retry,
+      }) => {
+        const picker = page.getByLabel('Field', { exact: true });
+        const deployField = async field => {
+          await picker.selectOption(field);
+          await page.locator('#deploy').click();
+          await tick();
+          await playing(`${field} must be in play`);
+        };
+        const sample = point => page.evaluate(
+          ({ control, point }) => window.debriefTest.foundryTargetSample(control, point), { control, point });
+        const cue = page.locator('#foundry-target');
+        const countdown = async point => {
+          assert.ok(await cue.isVisible(), `${point} must show the Foundry target cue`);
+          const box = await cue.boundingBox();
+          const viewport = page.viewportSize();
+          assert.ok(box && box.x < viewport.width && box.y < viewport.height &&
+            box.x + box.width > 0 && box.y + box.height > 0, `${point} must keep the cue onscreen`);
+          const text = await cue.innerText();
+          assert.match(text, new RegExp(`\\b${name}\\b`, 'i'), point);
+          assert.match(text, new RegExp(`\\b${id}\\b`, 'i'), point);
+          const time = text.match(/(?:^|[^\w.])(\d+(?:\.\d+)?|\.\d+)\s*(?:s|secs?|seconds?)\b/i);
+          assert.ok(time && Number(time[1]) > 0, `${point} needs a positive countdown: ${text}`);
+          return Number(time[1]);
+        };
+
+        await deployField('foundry');
+        assert.equal(await cue.isVisible(), false, 'No target cue before using a control');
+        const early = await sample('early hold');
+        assert.equal(early.pressing, true, 'The player is holding the control');
+        assert.equal(early.phase, 'idle', 'The control has not committed yet');
+        if (control === 'valve') assert.equal(early.route, 1, 'The gate selected outlet 2');
+        const earlyHold = await countdown('Early hold');
+        const hudBottomWithCue = await page.locator('#hud').evaluate(hud => hud.getBoundingClientRect().bottom);
+        assert.ok(Math.abs(hudBottomWithCue - early.hudBottomBeforeHold) < 1,
+          `Showing the ${control} cue must not move the HUD boundary used for camera fit ` +
+          `(${early.hudBottomBeforeHold}px before, ${hudBottomWithCue}px with cue)`);
+        const late = await sample('late hold');
+        assert.equal(late.phase, 'idle');
+        assert.ok(await countdown('Late hold') < earlyHold, 'The hold countdown decreases');
+        assert.equal((await sample('commit')).phase, 'warn', 'The game committed the warning while held');
+
+        const warningCountdown = async point => {
+          const { phase, pressing, offscreen } = await sample(point);
+          assert.equal(phase, 'warn', `${point} must be sampled before impact`);
+          assert.equal(pressing, false, `${point} must be sampled after releasing the control`);
+          assert.equal(offscreen, true, `${name} ${id} must be offscreen at ${point}`);
+          return countdown(point);
+        };
+        const released = await warningCountdown('release');
+        assert.ok(await warningCountdown('late warning') < released, 'The warning countdown decreases off-pad');
+
+        await lose();
+        if (control === 'plate') {
+          await retry.click();
+          await tick();
+          await playing('Retry deploys in The Foundry again');
+          assert.equal(await page.evaluate(() => window.debriefTest.siteName()), 'The Foundry');
+        } else {
+          await page.locator('#return-lab').click();
+          await tick();
+          await deployField('range');
+          assert.equal(await page.evaluate(() => window.debriefTest.siteName()), 'Test Range 07');
+        }
+        assert.equal(await cue.isVisible(), false, 'A new deployment does not inherit the warning cue');
+      });
+    }
+
+    async function deployFoundryCueProbe(page, tick, playing) {
+      await page.getByLabel('Field', { exact: true }).selectOption('foundry');
+      await page.locator('#deploy').click();
+      await tick();
+      await playing('The cue probe needs a live Foundry deployment');
+    }
+    async function startFoundryCueProbe(page, tick, playing) {
+      await deployFoundryCueProbe(page, tick, playing);
+      await page.evaluate(() => window.debriefTest.foundryTargetSample('plate', 'early hold'));
+    }
+    const foundryLabels = /\b(?:PRESS\s+01|OUTLET\s+01A-1)\b/gi;
+    async function foundryCueText(page) {
+      const cue = page.locator('#foundry-target');
+      return await cue.isVisible() ? cue.innerText() : '';
+    }
+    function assertFoundryClocks(text, expected, holding = '') {
+      const labels = [...text.matchAll(foundryLabels)];
+      assert.deepEqual(labels.map(([label]) => label.toUpperCase().replace(/\s+/g, ' ')).sort(), expected,
+        `Visible Foundry targets: ${text}`);
+      for (const [i, label] of labels.entries()) {
+        const timing = text.slice(label.index + label[0].length, labels[i + 1]?.index ?? text.length);
+        const seconds = timing.match(/(?:^|[^\w.])(\d+(?:\.\d+)?|\.\d+)\s*(?:s|secs?|seconds?)\b/i);
+        assert.ok(seconds && Number(seconds[1]) > 0, `${label[0]} needs its own countdown: ${text}`);
+        if (label[0].toUpperCase().replace(/\s+/g, ' ') === holding) {
+          assert.match(timing, /\b(?:hold(?:ing)?|arm(?:ing)?|charg(?:e|ing))\b/i, 'The valve countdown is still a hold');
+        }
+      }
+    }
+
+    await check('Foundry shows overlapping valve and press countdowns until each warning expires', async ({
+      page, tick, playing,
+    }) => {
+      await startFoundryCueProbe(page, tick, playing);
+      const committed = await page.evaluate(() => window.debriefTest.foundryTargetSample('plate', 'commit'));
+      assert.equal(committed.phase, 'warn');
+      const sample = point => page.evaluate(point => window.debriefTest.foundryOverlapSample(point), point);
+      await page.keyboard.down('ArrowRight');
+      try {
+        assert.deepEqual(await sample('valve hold'), ['warn', 'idle'], 'The rig reaches 01A valve before press impact');
+      } finally {
+        await page.keyboard.up('ArrowRight');
+      }
+      assertFoundryClocks(await foundryCueText(page), ['OUTLET 01A-1', 'PRESS 01'], 'OUTLET 01A-1');
+
+      assert.deepEqual(await sample('both warnings'), ['warn', 'warn']);
+      assertFoundryClocks(await foundryCueText(page), ['OUTLET 01A-1', 'PRESS 01']);
+      assert.deepEqual(await sample('press expiry'), ['active', 'warn']);
+      assertFoundryClocks(await foundryCueText(page), ['OUTLET 01A-1']);
+      assert.equal((await sample('outlet expiry'))[1], 'active');
+      assert.equal(await foundryCueText(page), '', 'Neither warning survives its own expiry');
+    });
+
+    await check('Compact Foundry cues leave the visible Press 03 warning readable', async ({ page, tick, playing }) => {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await deployFoundryCueProbe(page, tick, playing);
+      await page.evaluate(() => window.debriefTest.foundryArmCastingPress());
+      await page.keyboard.down('ArrowRight');
+      try {
+        const { dx, dz, elapsed } = await page.evaluate(() => window.debriefTest.foundryWalkFromCastingPlate());
+        assert.ok(dx > 3 && Math.abs(dz) < .1 && Math.abs(elapsed - .60) < .01,
+          `Expected a 0.60s walk right after arming 03A (dx=${dx}, dz=${dz}, time=${elapsed})`);
+      } finally {
+        await page.keyboard.up('ArrowRight');
+      }
+      assert.match(await foundryCueText(page), /\bPRESS\s+03\b/i);
+      const { phase, visible, covered } = await page.evaluate(() => window.debriefTest.foundryCastingWarningCoverage());
+      assert.equal(phase, 'warn', 'Press 03 is still warning at the sample');
+      assert.ok(visible > 100, `Expected a substantial visible warning footprint, got ${visible}px²`);
+      assert.ok(covered / visible < .5,
+        `Cue covers ${covered}/${visible}px² of the visible Press 03 footprint; most of the warning must remain visible`);
+    });
+
+    await check('A second compact Foundry cue does not refit the stationary camera', async ({ page, tick, playing }) => {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await startFoundryCueProbe(page, tick, playing);
+      const committed = await page.evaluate(() => window.debriefTest.foundryTargetSample('plate', 'commit'));
+      assert.equal(committed.phase, 'warn');
+      // Let layout and ResizeObserver settle without advancing the manually stepped game clock.
+      const framing = () => page.evaluate(async () => {
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        return window.debriefTest.foundryCameraFraming();
+      });
+      await page.evaluate(() => window.debriefTest.foundryStageStationaryValve());
+      assertFoundryClocks(await foundryCueText(page), ['PRESS 01']);
+      const before = await framing();
+      await tick();
+      assertFoundryClocks(await foundryCueText(page), ['OUTLET 01A-1', 'PRESS 01'], 'OUTLET 01A-1');
+      assert.deepEqual(await framing(), before, 'Adding the valve hold cue must not refit the camera or shift the HUD');
+    });
+
+    for (const owner of ['rig', 'enemy']) {
+      await check(`Foundry attributes a between-draw plate commitment to the ${owner}`, async ({ page, tick, playing }) => {
+        await startFoundryCueProbe(page, tick, playing);
+        assertFoundryClocks(await foundryCueText(page), ['PRESS 01']);
+        const { ticks, atCommit, phase, pressed } = await page.evaluate(owner => window.debriefTest.foundryHandoff(owner), owner);
+        assert.ok(ticks > 0 && ticks < 12, 'The commitment was processed between draws');
+        assert.deepEqual(atCommit, { rig: owner === 'rig', enemy: true });
+        assert.equal(phase, 'warn', 'The press committed in both handoffs');
+        assert.equal(pressed, owner === 'rig', 'Only the enemy can remain on the plate at drawing');
+        if (owner === 'rig') assertFoundryClocks(await foundryCueText(page), ['PRESS 01']);
+        else assert.equal(await foundryCueText(page), '', 'An enemy-only commitment must not show a rig cue');
+      });
+    }
 
     for (const [kind, obstacle] of [['molten', 'the second press'], ['elite-blink', 'its pressure plate']]) {
       await check(`the ${kind} hostile warning remains visible over ${obstacle}`, async ({ page, tick, playing }) => {

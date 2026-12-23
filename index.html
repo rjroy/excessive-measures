@@ -912,6 +912,29 @@
   .freight-signal[data-phase="occupied"] { color: #ff9a75; border-color: #ff9a75; }
   .freight-signal b { color: #f6f0dd; font-size: .82em; white-space: nowrap; }
   .freight-signal .freight-direction { color: #f6f0dd; margin-inline-start: .2em; }
+  #foundry-target {
+    position: fixed; right: 6px; bottom: max(6px, env(safe-area-inset-bottom));
+    max-width: calc(100% - 12px); display: flex; flex-flow: row-reverse wrap; gap: .28rem;
+    pointer-events: none;
+  }
+  #foundry-target[data-corner$="left"] { right: auto; left: 6px; }
+  #foundry-target[data-corner^="top"] { bottom: auto; top: calc(var(--foundry-hud-bottom) + 6px); }
+  #foundry-target[hidden] { display: none; }
+  .foundry-target-cue {
+    --foundry-signal: #a9e2d4;
+    display: grid; grid-template-columns: .95rem auto; gap: .34rem; align-items: center;
+    min-inline-size: 8.5rem;
+    padding: .18rem .4rem; border: 1px solid #55676d; border-top-color: var(--foundry-signal);
+    background: #202b31; color: #fff0cf; font-size: .72rem; line-height: 1.2; white-space: nowrap;
+  }
+  .foundry-target-cue[data-phase="warn"] { --foundry-signal: #ffcc64; }
+  .foundry-target-cue svg { width: 100%; color: var(--foundry-signal); transform: rotate(var(--foundry-angle)); }
+  .foundry-target-cue strong { display: block; }
+  .foundry-target-timing { color: var(--foundry-signal); font-size: .66rem; }
+  @media (max-width: 350px) {
+    .foundry-target-cue { min-inline-size: 7.75rem; }
+    .foundry-target-delay-unit { display: none; }
+  }
 </style>
 <!-- three.js 0.180 and its bloom passes, as one global THREE. Game Vibes keeps
      three.min.js beside the games, since a page opened from a file can load a
@@ -950,6 +973,15 @@
   <p id="hud-trial-notice" role="status" aria-atomic="true"></p>
 </div>
 
+<div id="foundry-target" role="group" aria-label="Foundry targets" hidden></div>
+<template id="foundry-target-template">
+  <div class="foundry-target-cue">
+    <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+      <path d="M3 10h13m-6-6 6 6-6 6"/>
+    </svg>
+    <div><strong></strong><span class="foundry-target-timing"></span><span class="foundry-target-timing foundry-target-delay-unit"> DELAY</span></div>
+  </div>
+</template>
 <div id="freight-signals" hidden>
   <div class="freight-signal" id="freight-signal-1" hidden>
     <b>TRACK 1 <span class="freight-direction" aria-hidden="true"></span></b>
@@ -1152,7 +1184,7 @@
   <p><strong>The Ice Shelf:</strong> Steer against a slide to brake. Packed routes are slippery but never break. Your rig and bosses wear down the surrounding plates; dashes and bosses take two passages instead of one. When a plate starts to fail, leave before it collapses. Water slows the rig and damages its hull if you stay in it. Keep steering or dash back onto intact ice. Broken plates refreeze slowly.</p>
   <p><strong>The Freight Terminal:</strong> Check both tracks before crossing. Look for warning lights and listen for bells and a horn from the approaching train. Get off the track and wait for the last car to clear. Trains can destroy rigs and hostiles, even during a dash. Containers and passing trains block direct fire.</p>
   <p><strong>The Scrapyard:</strong> Broken scrap can set off delayed chain explosions that can kill your rig and nearby enemies. Move beyond marked blast zones before the fuse runs out, and watch for new warnings. Metal throws shrapnel, fuel leaves fire, batteries stun enemies, gas cylinders arc outward, and munitions burst in succession. Direct fire targets exposed enemies first, then shoots at cover. Blasts and chargers can break piles too. The gaps stay open for the rest of the deployment.</p>
-  <p><strong>The Foundry:</strong> Your rig and enemies can both operate the machinery. Two conveyors feed each press. Cross a trip switch to start a 0.48-second reversal warning, or hold a pressure plate for 1.5 seconds to arm the shared hydraulic press. Cross a gate switch to select a molten channel, then hold the valve pad for 2 seconds to start a pour warning and lock the route. Watch the belt arrows and leave marked press and pour zones before the warning ends. Activate three different floor controls within five seconds to trigger a shared power warning. Reusing a control refreshes its timer but does not add to the power load. Overdrive then speeds up the belts until the floor shuts down briefly. Belt directions and selected channels carry into the next wave.</p>
+  <p><strong>The Foundry:</strong> Your rig and enemies can both operate the machinery. Trip switches warn before reversing conveyors. Two pressure plates share each press. Gate switches select a molten channel; holding the valve locks that route for the pour. Some controls work from another bay. Holds and warnings vary by control. The hold cancels only if the pad clears before arming; an enemy still on it can finish the hold. Cross the marked zone before impact, then let pursuers follow into the strike. Activate three different floor controls within five seconds to warn of shared overdrive. Reusing one control refreshes its timer without adding load. Overdrive speeds up the belts before a brief shutdown. Belt directions and channel selections carry into the next wave.</p>
   <p><strong>Encounter warnings:</strong> Stampede sends chargers, Encirclement brings enemies from separate approaches, Breeding Season sends more Splitters and Broodmothers, and Barrage sends more batteries. The HUD warns before each event and shows time remaining.</p>
   <p><strong>Elites from Wave 4:</strong> Regular enemies and specialists can carry mutations. From Wave 8, some pair a defensive mutation with an attack mutation. Visors absorb part of each hit, and green ribs heal a quarter of maximum hull per second, even under fire. Ribbed bellies leave a double-ring blast after defeat. Red cracks warn of a one-time vent at 75% hull or lower; finish the enemy during the warning to cancel it. Horns warn of a shock when you come within five units. Split chevrons warn of a blink from up to twelve units away; the ground mark shows where it will arrive.</p>
   <p><strong>Bosses every fifth wave:</strong> Draws do not repeat within a run through Wave 95. Fight Tier 1 on Waves 5–20, Tier 2 on Waves 25–40, Tier 3 on Waves 45–55, and the Board on Wave 60. The remaining bosses appear on Waves 65–95. From Wave 100, each boss wave draws a distinct pair until all pairs have been seen.</p>
@@ -7461,7 +7493,7 @@ const foundryFrag = `
         col=mix(col,brass,stroke(arrow(mark,live.y),.073,.037));
       }
     }else if(kind<1.5){
-      bool bus=type>=0.;
+      bool bus=type>=0., directed=type<-1.5;
       float wire=1.-smoothstep(.58,.86,abs(norm.y));
       float pulse=stroke(fract((q.x+h.x+type)*.12-grid.y*3.+.5)-.5,.105,.052);
       vec3 tint=mix(steel,teal,live.x);
@@ -7472,6 +7504,11 @@ const foundryFrag = `
         if(grid.x>2.5) tint=mix(steel,ink,.79);
       }else tint=mix(tint,brass,live.y);
       col=mix(ink,tint,wire*(1.-.25*step(.90,fract((q.x+max(0.,type))*.79))));
+      if(directed){
+        float chevron=fract((q.x+h.x)*.48+.5)-.5+abs(norm.y)*.14;
+        float lit=stroke(chevron,.032,.032)*wire*max(.25+.54*live.x,live.y);
+        col=mix(col,mix(teal,brass,live.y),lit);
+      }
     }else if(kind<2.5){
       float bank=smoothstep(.73,.95,abs(norm.y)), teeth=step(.81,fract(q.x*.86));
       col=mix(ink,steel,bank*.79+teeth*.12);
@@ -7502,7 +7539,8 @@ const foundryFrag = `
     }else if(kind<6.5){
       float r=h.x-.52, radial=length(q);
       bool blocked=live.z>1.5;
-      vec3 tint=blocked ? mix(copper,bone,.48) : live.z>.5 ? brass : type<1.5 ? bone : teal;
+      bool holdPad=type>.5 && (type<1.5 || type>2.5);
+      vec3 tint=blocked ? mix(copper,bone,.48) : live.z>.5 ? brass : holdPad ? teal : bone;
       if(kind<5.5){
         if(radial>r) discard;
         vec2 p=q/r;
@@ -7529,7 +7567,7 @@ const foundryFrag = `
         float rim=stroke(radial-r,.055,aa*.72), keyline=stroke(radial-r,.115,aa*.65);
         float ticks=stroke(radial-r-.29,.083,aa*.64)*step(.21,fract(angle*12.));
         float held=live.y;
-        if(type<.5 || (type>1.5 && type<2.5)){
+        if(!holdPad){
           ticks*=step(.83,abs(norm.y)*1.18);
           held=live.x;
         }
@@ -7641,8 +7679,8 @@ function foundryLettering(root, labels, state = false) {
     const x = i % cols * cellW, y = Math.floor(i / cols) * rowH;
     ctx.fillStyle = '#202b31';
     ctx.fillRect(x + 2, y + 2, cellW - 4, rowH - 4);
-    ctx.fillStyle = word.startsWith('NEXT') ? '#a9ece0' : word.startsWith('LIVE') ? '#ffd2a3' :
-      state ? '#ffdb88' : '#fff0cf';
+    ctx.fillStyle = /^(?:NEXT\b|HOLD\b|\+)/.test(word) ? '#a9ece0' : word.startsWith('LIVE') ? '#ffd2a3' :
+      state && word !== 'STEP' ? '#ffdb88' : '#fff0cf';
     // Fit each word to its atlas cell; the mesh width, not its atlas slot, sets letter spacing.
     const fit = (cellW - 28) / ctx.measureText(word).width;
     ctx.save();
@@ -7655,14 +7693,21 @@ function foundryLettering(root, labels, state = false) {
   atlas.colorSpace = THREE.SRGBColorSpace;
   atlas.generateMipmaps = false;
   atlas.minFilter = THREE.LinearFilter;
-  const pos = [], corners = [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]];
+  const corners = [[0, 0], [1, 0], [1, 1], [0, 0], [1, 1], [0, 1]];
+  const pos = new THREE.Float32BufferAttribute(new Float32Array(labels.length * 18), 3);
+  if (labels.some(label => label.padMount)) pos.setUsage(THREE.DynamicDrawUsage);
   const uv = new THREE.Float32BufferAttribute(new Float32Array(labels.length * 12), 2);
   if (state) uv.setUsage(THREE.DynamicDrawUsage);
   const tiles = new Map(words.map((word, i) => [word, i]));
   for (const [index, label] of labels.entries()) {
     const { text, x, y, z, h } = label;
     const w = label.w ?? foundryLetterWidth(text, h);
-    for (const [u, v] of corners) pos.push(x + (u - .5) * w, y, z + (.5 - v) * h);
+    const place = (x, z) => {
+      corners.forEach(([u, v], j) => pos.setXYZ(index * 6 + j, x + (u - .5) * w, y, z + (.5 - v) * h));
+      pos.needsUpdate = true;
+    };
+    place(x, z);
+    if (label.padMount) label.place = place;
     const write = word => {
       if (word === label.shown) return;
       label.shown = word;
@@ -7675,11 +7720,13 @@ function foundryLettering(root, labels, state = false) {
     if (state) label.write = write;
   }
   const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('position', pos);
   geo.setAttribute('uv', uv);
-  // State tags sit beside the pads, not over the centers. A crowd cannot hide their action cue.
+  // Pad action tags are attached at the rim and remain readable through a crowd.
   const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: atlas, transparent: true,
     depthTest: !state, depthWrite: false }));
+  // Let the camera clip these two small batches, including plaques that flip at the HUD edge.
+  mesh.frustumCulled = false;
   mesh.renderOrder = state ? 5 : 3;
   root.add(mesh);
 }
@@ -7687,42 +7734,32 @@ function foundryLettering(root, labels, state = false) {
 const foundryLetterWidth = (text, h) => (.54 * text.length + .53) * h;
 const foundrySignOverlap = (a, b, gap = 0) => Math.abs(a.x - b.x) < (a.w + b.w) / 2 + gap &&
   Math.abs(a.z - b.z) < (a.d + b.d) / 2 + gap;
-const foundrySignFree = ({ site, reserved }, spot) => Math.abs(spot.x) + spot.w / 2 < site.halfX - .50 &&
-  Math.abs(spot.z) + spot.d / 2 < site.halfZ - .50 && !reserved.some(o => foundrySignOverlap(spot, o, .15));
+const foundrySignFree = ({ site, reserved }, spot, gap = .15) => Math.abs(spot.x) + spot.w / 2 < site.halfX - .50 &&
+  Math.abs(spot.z) + spot.d / 2 < site.halfZ - .50 && !reserved.some(o => foundrySignOverlap(spot, o, gap));
 
-function foundryPadSign(art, pad, text, rows) {
-  const h = 1.01, pitch = 1.05;
-  const w = Math.max(foundryLetterWidth(text, h), ...rows.flatMap(words => words.map(word => foundryLetterWidth(word, h))));
-  const d = h + pitch * rows.length;
-  let best, nearest = Infinity;
-  const search = shifts => {
-    for (let step = 0; step <= 12; step++) {
-      for (const [dx, dz] of [[0, 1], [-1, 0], [1, 0], [0, -1]]) {
-        for (const shift of shifts) {
-          const offset = pad.r + .60 + (dx ? w : d) / 2 + step * .50;
-          const spot = { x: pad.x + dx * offset + dz * shift, z: pad.z + dz * offset + dx * shift, w, d };
-          const cost = Math.hypot(offset, shift) + (dz < 0 ? .48 : dx ? .12 : 0);
-          if (cost >= nearest || !foundrySignFree(art, spot)) continue;
-          best = spot;
-          nearest = cost;
-        }
-      }
-    }
-  };
-  // Keep adjacent signs where they fit. A pad between machines may need a diagonal aisle pocket
-  // wide enough for its name and release message together.
-  search([0, -.7, .7, -1.5, 1.5]);
-  if (!best) search([-2.5, 2.5, -3.5, 3.5]);
-  // Crowded layouts can still use the dedicated switch gauge without inventing a detached label.
-  if (!best) return rows.map(() => () => {});
-  art.reserved.push(best);
-  const z = best.z - (d - h) / 2;
-  art.label(text, best.x, .043, z, h, w);
-  return rows.map((words, i) => {
-    const tag = { words, x: best.x, y: .047, z: z + pitch * (i + 1), h, w };
-    art.tags.push(tag);
-    return state => tag.write(state);
+function foundryPadSign(art, pad, title, rows) {
+  const layout = (side, shift) => [[title], ...rows].map((words, i) => {
+    const h = i < 2 ? .84 : .76;
+    const w = Math.min(i < 2 ? 4.95 : 5.75, Math.max(...words.map(word => foundryLetterWidth(word, .90))));
+    // The wide gauge ticks extend almost .49 beyond the interaction radius.
+    const z = pad.z + side * (pad.r + .51 + .42 + .84 * i);
+    return { words, x: pad.x + shift, z, w, d: h, h, owner: pad, padMount: true };
   });
+  // Offset along either rim if a belt, outlet or neighboring switch fills the center aisle.
+  const cost = spots => spots.reduce((sum, spot, i) => {
+    const overlaps = art.reserved.some(o => o.owner !== pad && foundrySignOverlap(spot, o, .08));
+    return overlaps ? sum + (i < 2 ? 4 : 1) : sum;
+  }, Math.abs(spots[0].x - pad.x) * .1);
+  const [preferred, ...alternates] = [0, -.9, .9, -1.8, 1.8, -2.5, 2.5]
+    .flatMap(shift => [layout(1, shift), layout(-1, shift)]).sort((a, b) => cost(a) - cost(b));
+  const [name, ...tags] = preferred;
+  const heading = { ...name, text: title, y: .197 };
+  const states = tags.map(spot => ({ ...spot, y: .198 }));
+  art.reserved.push(...preferred);
+  art.labels.push(heading);
+  art.tags.push(...states);
+  art.plaques.push({ preferred, alternates, entries: [heading, ...states], facing: preferred });
+  return states.map(tag => state => tag.write(state));
 }
 
 function foundryOutletSign(art, box, text, dir) {
@@ -7770,10 +7807,10 @@ function foundryWire(mark, points, width, run = -1, y = .029) {
   return segments;
 }
 
-function foundryLead({ mark, obstacles }, a, b) {
+function foundryLead({ mark, obstacles, reserved }, a, b, directed = false) {
   let best, fewest = Infinity, shortest = Infinity;
   const edge = o => ({ x: o.x, z: o.z, w: o.w ?? o.r * 2, d: o.d ?? o.r * 2 });
-  const boxes = obstacles.filter(o => o !== a && o !== b).map(edge);
+  const boxes = [...obstacles.filter(o => o !== a && o !== b).map(edge), ...reserved.filter(o => o.padMount)];
   const consider = bends => {
     const points = [foundryPort(a, bends[0] ?? b), ...bends, foundryPort(b, bends.at(-1) ?? a)];
     let crossings = 0, length = bends.length * .48;
@@ -7782,7 +7819,7 @@ function foundryLead({ mark, obstacles }, a, b) {
       if (dx + dz < .035) continue;
       length += Math.hypot(dx, dz);
       const sweep = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, w: dx, d: dz };
-      for (const o of boxes) if (foundrySignOverlap(sweep, o, .23)) crossings++;
+      for (const o of boxes) if (foundrySignOverlap(sweep, o, .23)) crossings += o.padMount ? 4 : 1;
       if (crossings > fewest || (crossings === fewest && length >= shortest)) return;
     }
     if (crossings < fewest || (crossings === fewest && length < shortest)) {
@@ -7803,34 +7840,48 @@ function foundryLead({ mark, obstacles }, a, b) {
     }
   }
   // If no recessed right-of-way exists, a narrow surface raceway remains visible at belt crossings.
-  return foundryWire(mark, best, .29, -1, fewest ? .181 : .029);
+  return foundryWire(mark, best, directed ? .46 : .29, directed ? -2 : -1, fewest ? .181 : .029);
 }
 
-function foundryPowerArt({ m, shell, mark, label }, layout, { halfX, halfZ }) {
+function foundryPowerArt(art, layout, { halfX, halfZ }) {
+  const { m, shell, mark, label, reserved } = art;
   const presses = layout.presses;
   if (!presses.length) return;
-  const machines = [...presses, ...layout.lines.flatMap(l => [l.belt, l.trip, l.plate, l.valve, l.gate, ...l.channels])];
   let best = -Infinity, cross = 0;
   for (let z = -halfZ / 3; z < halfZ / 3; z += .65) {
-    const clear = Math.min(...machines.map(o => Math.abs(z - o.z) - (o.r ?? o.d / 2)));
+    const clear = Math.min(...reserved.map(o => Math.abs(z - o.z) - o.d / 2));
     const quality = 2.4 * Math.min(2, clear) - .095 * Math.abs(z);
     if (quality > best) { best = quality; cross = z; }
   }
-  // Choose the bay tap on the emptier side, so the north/south branch doesn't double as a belt.
+  // Keep the tap boxes off control plaques, and route branches along the emptier aisle.
   const taps = presses.map(p => {
-    const offset = p.w / 2 + 1.15, left = p.x - offset, right = p.x + offset;
-    const blocked = x => machines.filter(o => Math.abs(o.x - x) < (o.r ?? o.w / 2) + .30 &&
-      o.z > Math.min(p.z, cross) && o.z < Math.max(p.z, cross)).length;
-    return { p, x: blocked(left) < blocked(right) ? left : right };
+    const offset = p.w / 2 + 1.15;
+    let choice, score = Infinity;
+    for (let step = 0; step <= 14; step++) for (const side of [1, -1]) {
+      const x = p.x + side * (offset + .55 * step), spot = { x, z: cross, w: .81, d: .81 };
+      if (!foundrySignFree(art, spot, .48)) continue;
+      const branch = { x, z: (cross + p.z) / 2, w: .39, d: Math.abs(cross - p.z) };
+      const cost = reserved.filter(o => foundrySignOverlap(branch, o, .1)).length + step * .22;
+      if (cost < score) { choice = spot; score = cost; }
+    }
+    if (choice) reserved.push(choice);
+    return { p, x: choice?.x ?? p.x + offset, joint: choice };
   });
-  const start = Math.max(-halfX + 2.6, Math.min(...taps.map(t => t.x)) - 3.4);
+  let start = Math.max(-halfX + 2.6, Math.min(...taps.map(t => t.x)) - 3.4);
   const end = Math.min(halfX - 1, Math.max(...taps.map(t => t.x)) + .44);
-  foundryWire(mark, [{ x: start, z: cross }, { x: end, z: cross }], .59, 0);
-  for (const { p, x } of taps) {
-    const joint = { x, z: cross }, bend = { x, z: p.z };
-    foundryWire(mark, [joint, bend, foundryPort(p, bend)], .39, Math.abs(x - start));
-    rangePart(shell, m.rail, [.81, .062, .81], [x, .031, cross], 'bevel');
+  const cabinet = { x: start, z: cross, w: 3.76, d: 1.75 };
+  while (!foundrySignFree(art, cabinet, .48) && start > -halfX + 2.6) {
+    start = Math.max(-halfX + 2.6, start - .55);
+    cabinet.x = start;
   }
+  foundryWire(mark, [{ x: start, z: cross }, { x: end, z: cross }], .59, 0);
+  for (const { p, x, joint } of taps) {
+    const bend = { x, z: p.z };
+    foundryWire(mark, [{ x, z: cross }, bend, foundryPort(p, bend)], .39, Math.abs(x - start));
+    if (joint) rangePart(shell, m.rail, [.81, .062, .81], [x, .031, cross], 'bevel');
+  }
+  if (!foundrySignFree(art, cabinet, .48)) return;
+  reserved.push(cabinet);
   rangePart(shell, m.iron, [3.76, .28, 1.75], [start, .14, cross], 'bevel');
   rangePart(shell, m.rail, [3.52, .17, 1.56], [start, .35, cross], 'bevel');
   mark('load', start, .446, cross + .28, 2.48, .36);
@@ -7845,7 +7896,7 @@ function foundryPressArt({ root, shell, m, mark, label }, p, id) {
   // Each bay repeats the shared load on top of the exposed crossbeam, never under a feed.
   rangePart(shell, m.iron, [2.59, .15, .60], [x, 2.43, rear], 'bevel');
   mark('load', x, 2.52, rear, 2.38, .47);
-  label(`${id} PRESS`, x, .125, z + d / 2 - .49, .90);
+  label(`PRESS ${id}`, x, .125, z + d / 2 - .49, .90);
   const head = new THREE.Group(), dies = [], ramZ = z - d * .075;
   const reach = ramZ - rear;
   for (const side of [-1, 1]) {
@@ -7886,22 +7937,28 @@ function foundryBeltArt({ shell, m, mark, label }, b, id, press) {
   return mark('belt', x, .113, z, length - .78, width - .47, 0, angle);
 }
 
-function foundryLineArt(art, line, id) {
+function foundryLineArt(art, line, id, pressId) {
   const { root, shell, m, mark } = art;
   const belt = foundryBeltArt(art, line.belt, id, line.press);
+  const pressName = `PRESS ${pressId}`, outletNames = line.channels.map((_, i) => `OUTLET ${id}-${i + 1}`);
+  const plateTarget = `+${line.plate.delay}s · ${pressId} ${foundryOutletDirection(line.plate, line.press)}`;
+  const valveTargets = line.channels.map((box, i) => `+${line.valve.delay}s · ${id}-${i + 1} ${foundryOutletDirection(line.valve, box)}`);
   const routes = line.channels.map((box, i) => `${i + 1} ${foundryOutletDirection(line.gate, box)}`);
   const next = routes.map(route => `NEXT ${route}`), armed = routes.map(route => `ARMED ${route}`);
   const live = routes.map(route => `LIVE ${route}`);
   const pads = ['trip', 'plate', 'gate', 'valve'].map((name, type) => {
-    const { x, z, r } = line[name], size = 2 * (r + .52);
+    const pad = line[name], { x, z, r } = pad, size = 2 * (r + .52);
     rangePart(shell, m.iron, [r * 1.98, .092, r * 1.98], [x, .049, z], 'piston');
     const plate = rangePart(root, m.rail, [r * 1.82, .091, r * 1.82], [x, .11, z], 'piston');
     const face = mark('pad', x, .171, z, size, size, type);
     const gauge = mark('gauge', x, .173, z, size, size, type);
-    const choices = name === 'gate' ? [next, [...armed, ...live, 'NO POWER']] : name === 'trip' ? [] :
-      [['STEP OFF', 'NO POWER', 'BUSY']];
-    const signs = foundryPadSign(art, line[name], `${id} ${name.toUpperCase()}`, choices);
-    return { name, face, gauge, plate, signs };
+    const hold = name === 'plate' || name === 'valve';
+    const action = hold ? `HOLD ${pad.hold}s` : 'STEP';
+    const choices = name === 'gate' ? [[action, 'NO POWER'], next, [...armed, ...live]] :
+      name === 'trip' ? [[action, 'NO POWER', 'REVERSING']] :
+        [[action, 'STEP OFF', 'NO POWER', 'BUSY'], name === 'plate' ? [plateTarget] : valveTargets];
+    const signs = foundryPadSign(art, pad, `${id} ${name.toUpperCase()}`, choices);
+    return { name, face, gauge, plate, signs, action };
   });
   const troughs = line.channels.map((box, index) => {
     const { x, z, w, d } = box, east = w >= d, axis = east ? 'x' : 'z', length = east ? w : d, width = east ? d : w;
@@ -7912,10 +7969,9 @@ function foundryLineArt(art, line, id) {
     const shutter = rangePart(root, m.enamel, east ? [.44, .26, width * .89] : [width * .89, .26, .44],
       [east ? inlet : x, .167, east ? z : inlet], 'bevel');
     art.outletSigns.push({ box, text: `${id}-${index + 1}`, dir });
-    return { fill, rim, shutter, axis, inlet, dir, lead: foundryLead(art, line.gate, box) };
+    return { fill, rim, shutter, axis, inlet, dir };
   });
-  return { belt, pads, troughs, next, armed, live, reverse: foundryLead(art, line.trip, line.belt),
-    arm: foundryLead(art, line.plate, line.press), pour: foundryLead(art, line.valve, line.gate) };
+  return { belt, pads, troughs, next, armed, live, pressName, outletNames, plateTarget, valveTargets };
 }
 
 function foundryBind(view, layout, site) {
@@ -7934,6 +7990,7 @@ function foundryBind(view, layout, site) {
     root.remove(view.layout);
   }
   view.source = layout;
+  view.targetRail.replaceChildren();
   const patch = view.layout = new THREE.Group(), shell = new THREE.Group(), deck = [], trace = [], labels = [], tags = [];
   root.add(patch);
   const mark = (name, x, y, z, w, d, type = 0, angle = 0) => {
@@ -7943,16 +8000,38 @@ function foundryBind(view, layout, site) {
   };
   const label = (text, x, y, z, h, w) => labels.push({ text, x, y, z, h, w });
   const obstacles = [...layout.presses, ...layout.lines.flatMap(l => [l.belt, l.trip, l.plate, l.gate, l.valve, ...l.channels])];
-  const reserved = obstacles.map(o => ({ x: o.x, z: o.z, w: o.w ?? 2 * (o.r + .48), d: o.d ?? 2 * (o.r + .48) }));
-  const art = { root: patch, shell, m, mark, label, tags, site, obstacles, reserved, outletSigns: [] };
+  const reserved = obstacles.map(o => ({ owner: o, x: o.x, z: o.z, w: o.w ?? 2 * (o.r + .48), d: o.d ?? 2 * (o.r + .48) }));
+  const art = { root: patch, shell, m, mark, label, labels, tags, site, obstacles, reserved, outletSigns: [], plaques: [] };
   foundryFloor(patch, m, site);
-  foundryPowerArt(art, layout, site);
   const ids = new Map(layout.presses.map((press, i) => [press, { name: String(i + 1).padStart(2, '0'), feed: 0 }]));
   view.presses = layout.presses.map(p => foundryPressArt(art, p, ids.get(p).name));
   view.lines = layout.lines.map(line => {
     const id = ids.get(line.press);
-    return foundryLineArt(art, line, id.name + String.fromCharCode(65 + id.feed++));
+    return foundryLineArt(art, line, id.name + String.fromCharCode(65 + id.feed++), id.name);
   });
+  view.controls = layout.lines.flatMap((line, i) => [
+    { pad: line.plate, machine: line.press, name: view.lines[i].pressName },
+    { pad: line.valve, machine: line.pour, line, outletNames: view.lines[i].outletNames },
+  ]);
+  view.plaques = art.plaques.filter(plaque => {
+    const alternate = plaque.alternates.find(spots => spots[0].z !== plaque.preferred[0].z && spots.every(spot =>
+      !reserved.some(o => o.owner !== spot.owner && foundrySignOverlap(spot, o, .02))));
+    if (!alternate) return false;
+    plaque.alternate = alternate;
+    reserved.push(...alternate);
+    return true;
+  });
+  // Earlier feeds must also route around the plaques belonging to later bays.
+  layout.lines.forEach((line, i) => {
+    const routes = view.lines[i];
+    routes.reverse = foundryLead(art, line.trip, line.belt);
+    routes.arm = foundryLead(art, line.plate, line.press, true);
+    routes.pour = foundryLead(art, line.valve, line.gate, true);
+    line.channels.forEach((box, index) => {
+      routes.troughs[index].lead = foundryLead(art, line.gate, box, true);
+    });
+  });
+  foundryPowerArt(art, layout, site);
   for (const { box, text, dir } of art.outletSigns) foundryOutletSign(art, box, text, dir);
   patch.add(rangeBake(shell, { receive: true }));
   foundryLettering(patch, labels);
@@ -7968,6 +8047,7 @@ function rangeFoundryArena() {
   const m = foundryMaterials();
   return { root: new THREE.Group(), m, sharedGeometry: new Set(Object.values(rangeArt.geo)),
     sharedMaterial: new Set(Object.values(m)), clock: { time: { value: 0 }, grid: { value: new THREE.Vector3() } },
+    targetRail: $('foundry-target'), targetPoint: new THREE.Vector3(),
     fog: new THREE.Fog(m.c.floor, FLATS_FOG_NEAR, FLATS_FOG_NEAR + FLATS_FOG_SPAN) };
 }
 
@@ -7998,26 +8078,33 @@ function foundryDrawPresses(view, grid) {
 function foundryDrawLine(art, line, grid) {
   const { belt, trip, plate, valve, pour } = line;
   const pressPhase = FOUNDRY_PHASE[line.press.phase], pourPhase = FOUNDRY_PHASE[pour.phase];
+  const pressWarning = pressPhase === 1 && line.press.triggerPad === plate;
+  const charge = (pad, phase) => phase === 0 && pad.pressed && !pad.spent ? .58 + .42 * pad.progress : .18;
   foundryStatus(art.belt, belt.dir, belt.pending, belt.offset % .86);
   for (const s of art.reverse) foundryStatus(s, trip.pressed ? .86 : .18, belt.pending ? .96 : 0);
-  for (const s of art.arm) foundryStatus(s, Math.max(.18, plate.progress), pressPhase === 1 ? .84 : 0);
-  for (const s of art.pour) foundryStatus(s, Math.max(.18, valve.progress), pourPhase === 1 ? .84 : 0);
+  for (const s of art.arm) foundryStatus(s, charge(plate, pressPhase), pressWarning ? .84 : 0);
+  for (const s of art.pour) foundryStatus(s, charge(valve, pourPhase), pourPhase === 1 ? .84 : 0);
   for (const p of art.pads) {
-    const pad = line[p.name], warning = p.name === 'trip' ? belt.pending !== 0 :
-      p.name === 'plate' ? pressPhase === 1 : p.name === 'valve' && pourPhase === 1;
+    const pad = line[p.name], warning = p.name === 'trip' ? grid !== 3 && belt.pending !== 0 :
+      p.name === 'plate' ? pressWarning : p.name === 'valve' && pourPhase === 1;
     const held = pad.progress ?? 0, spent = pad.pressed && pad.spent;
     const machine = p.name === 'plate' ? pressPhase : p.name === 'valve' ? pourPhase : 0;
-    const blocked = grid === 3 || spent || machine !== 0;
+    const blocked = !warning && (grid === 3 || spent || machine !== 0);
     const signal = blocked ? 2 : Number(warning);
     foundryStatus(p.face, Number(pad.pressed), held, signal, line.route);
     foundryStatus(p.gauge, Number(pad.pressed), held, signal, line.route);
     p.plate.position.y = pad.pressed ? .065 : .11;
     if (p.name === 'gate') {
       // A remote outlet can be offscreen. Keep the next selection separate from the locked pour.
-      p.signs[0](art.next[line.route]);
-      p.signs[1](pourPhase === 1 ? art.armed[pour.route] : pourPhase === 2 ? art.live[pour.route] : grid === 3 ? 'NO POWER' : '');
-    } else if (p.signs.length) {
-      p.signs[0](spent ? 'STEP OFF' : grid === 3 ? 'NO POWER' : machine ? 'BUSY' : '');
+      p.signs[0](grid === 3 ? 'NO POWER' : p.action);
+      p.signs[1](art.next[line.route]);
+      p.signs[2](pourPhase === 1 ? art.armed[pour.route] : pourPhase === 2 ? art.live[pour.route] : '');
+    } else if (p.name === 'trip') {
+      p.signs[0](grid === 3 ? 'NO POWER' : warning ? 'REVERSING' : p.action);
+    } else {
+      const target = p.name === 'plate' ? art.plateTarget : art.valveTargets[line.route];
+      p.signs[0](spent ? 'STEP OFF' : grid === 3 ? 'NO POWER' : machine ? 'BUSY' : p.action);
+      p.signs[1](!spent && grid !== 3 && !machine ? target : '');
     }
   }
   for (let i = 0; i < art.troughs.length; i++) {
@@ -8032,13 +8119,158 @@ function foundryDrawLine(art, line, grid) {
   }
 }
 
+function foundryTargetProject(point, { x, z }) {
+  point.set(x, .12, z).applyMatrix4(camera.matrixWorldInverse);
+  // Keep the bearing correct even if a far bay is behind the tilted camera.
+  point.z = Math.min(-1, point.z);
+  return point.applyMatrix4(camera.projectionMatrix);
+}
+
+function foundryScreenBounds({ x, z, w, d }, y, point) {
+  let left = Infinity, right = -Infinity, top = Infinity, bottom = -Infinity;
+  for (const side of [-1, 1]) for (const end of [-1, 1]) {
+    point.set(x + side * w / 2, y, z + end * d / 2).project(camera);
+    if (Math.abs(point.z) >= 1) return null;
+    const sx = (1 + point.x) * innerWidth / 2, sy = (1 - point.y) * innerHeight / 2;
+    left = Math.min(left, sx);
+    right = Math.max(right, sx);
+    top = Math.min(top, sy);
+    bottom = Math.max(bottom, sy);
+  }
+  return { left, right, top, bottom };
+}
+
+function foundryPlaqueVisible(spot, point, hudBottom, rail) {
+  const bounds = foundryScreenBounds(spot, .197, point);
+  if (!bounds) return false;
+  const { left, right, top, bottom } = bounds;
+  return left >= 2 && right <= innerWidth - 2 && top >= hudBottom + 2 && bottom <= innerHeight - 2 &&
+    !(rail && right > rail.left && left < rail.right && bottom > rail.top && top < rail.bottom);
+}
+
+function foundryDrawPlaques({ plaques, targetRail, targetPoint }) {
+  const hudBottom = rangeArt.hudBottom ?? 0;
+  const rail = targetRail.hidden ? null : targetRail.getBoundingClientRect();
+  for (const plaque of plaques) {
+    const weight = i => i < 2 ? 3 : Number(Boolean(plaque.entries[i].shown));
+    const fullScore = plaque.entries.reduce((sum, _, i) => sum + weight(i), 0);
+    const score = spots => spots.reduce((sum, spot, i) =>
+      sum + (weight(i) && foundryPlaqueVisible(spot, targetPoint, hudBottom, rail) ? weight(i) : 0), 0);
+    const preferredScore = score(plaque.preferred);
+    const facing = preferredScore < fullScore && score(plaque.alternate) > preferredScore ? plaque.alternate : plaque.preferred;
+    if (facing === plaque.facing) continue;
+    plaque.entries.forEach((entry, i) => entry.place(facing[i].x, facing[i].z));
+    plaque.facing = facing;
+  }
+}
+
+function foundryPlaceTargetRail({ targetRail: rail, targetPoint, source }) {
+  if (rail.hidden) {
+    if (rail.dataset.corner) delete rail.dataset.corner;
+    return;
+  }
+  const hudBottom = rangeArt.hudBottom ?? 0;
+  const inset = 6, top = hudBottom + inset;
+  const topValue = `${hudBottom}px`;
+  if (rail.style.getPropertyValue('--foundry-hud-bottom') !== topValue) {
+    rail.style.setProperty('--foundry-hud-bottom', topValue);
+  }
+  const hot = cycle => cycle.phase === 'warn' || cycle.phase === 'active';
+  const zones = source.presses.filter(hot);
+  for (const { pour, channels } of source.lines) if (hot(pour)) zones.push(channels[pour.route]);
+  const visible = [];
+  for (const zone of zones) {
+    const box = foundryScreenBounds({ ...zone, w: zone.w + .36, d: zone.d + .36 }, .15, targetPoint);
+    if (!box) continue;
+    const left = Math.max(0, box.left), right = Math.min(innerWidth, box.right);
+    const upper = Math.max(hudBottom, box.top), bottom = Math.min(innerHeight, box.bottom);
+    if (left < right && upper < bottom) visible.push({ left, right, top: upper, bottom, area: (right - left) * (bottom - upper) });
+  }
+  if (!visible.length) return;
+  const score = (rect, gap = 0) => visible.reduce((sum, box) => {
+    const w = Math.max(0, Math.min(rect.right, box.right + gap) - Math.max(rect.left, box.left - gap));
+    const h = Math.max(0, Math.min(rect.bottom, box.bottom + gap) - Math.max(rect.top, box.top - gap));
+    return sum + w * h / box.area;
+  }, 0);
+  const rect = rail.getBoundingClientRect(), current = rail.dataset.corner || 'bottom-right';
+  const currentScore = score(rect);
+  // Keep a corner until it blocks a warning. The next corner should have some room to spare.
+  if (currentScore <= .035) return;
+  const [row, side] = current.split('-');
+  const otherRow = row === 'top' ? 'bottom' : 'top', otherSide = side === 'left' ? 'right' : 'left';
+  const lower = row === 'bottom' ? rect.bottom : innerHeight - inset;
+  let bestCorner, bestScore = Infinity;
+  for (const [newRow, newSide] of [[row, otherSide], [otherRow, side], [otherRow, otherSide]]) {
+    const x = newSide === 'left' ? inset : innerWidth - inset - rect.width;
+    const y = newRow === 'top' ? top : lower - rect.height;
+    if (y < hudBottom || y + rect.height > innerHeight) continue;
+    const candidate = { left: x, right: x + rect.width, top: y, bottom: y + rect.height };
+    if (score(candidate) + .025 >= currentScore) continue;
+    const clearance = score(candidate, 8);
+    if (clearance >= bestScore) continue;
+    bestScore = clearance;
+    bestCorner = `${newRow}-${newSide}`;
+    if (clearance === 0) break;
+  }
+  if (bestCorner) rail.dataset.corner = bestCorner;
+}
+
+function foundryDrawTarget(view, grid) {
+  const { targetRail: rail, targetPoint: point, controls } = view, p = sim.p;
+  if (state !== 'playing' || p.hp <= 0 || fieldOffer) {
+    rail.hidden = true;
+    return;
+  }
+  let originX, originY;
+  for (const control of controls) {
+    const { pad, machine, line, name, outletNames } = control;
+    const warn = machine.phase === 'warn' && machine.rigTriggered && machine.triggerPad === pad;
+    const hold = machine.phase === 'idle' && grid !== 3 && pad.pressed && !pad.spent && foundryOnPad(p, pad);
+    if (!warn && !hold) {
+      if (control.cue?.el.parentNode) control.cue.el.remove();
+      continue;
+    }
+    if (originX === undefined) {
+      foundryTargetProject(point, p);
+      originX = point.x;
+      originY = point.y;
+    }
+    if (!control.cue) {
+      const el = $('foundry-target-template').content.firstElementChild.cloneNode(true);
+      control.cue = { el, heading: el.querySelector('strong'), clock: el.querySelector('.foundry-target-timing'),
+        delayUnit: el.querySelector('.foundry-target-delay-unit') };
+    }
+    const { el, heading, clock, delayUnit } = control.cue;
+    if (!el.parentNode) rail.append(el);
+    const duration = warn ? machine.delay : pad.hold;
+    const route = line && (warn ? machine.route : line.route);
+    const progress = warn ? machine.progress : pad.progress;
+    const seconds = `${Math.max(.1, Math.ceil(duration * (1 - progress) * 10 - 1e-8) / 10).toFixed(1)}s`;
+    const label = line ? outletNames[route] : name;
+    const timing = warn ? `${line ? 'POURS' : 'STRIKES'} IN ${seconds}` : `HOLD ${seconds} · +${pad.delay}s`;
+    const phase = warn ? 'warn' : 'hold';
+    if (el.dataset.phase !== phase) el.dataset.phase = phase;
+    if (heading.textContent !== label) heading.textContent = label;
+    if (clock.textContent !== timing) clock.textContent = timing;
+    if (delayUnit.hidden !== warn) delayUnit.hidden = warn;
+    foundryTargetProject(point, line ? line.channels[route] : machine);
+    const angle = Math.atan2((originY - point.y) * innerHeight, (point.x - originX) * innerWidth);
+    el.style.setProperty('--foundry-angle', `${angle}rad`);
+  }
+  rail.hidden = !rail.childElementCount;
+}
+
 function rangeFoundryDraw(view, layout, site) {
   if (view.source !== layout) foundryBind(view, layout, site);
   const { phase, progress, load } = layout.power, grid = FOUNDRY_PHASE[phase];
   view.clock.time.value = sim.time;
   view.clock.grid.value.set(grid, progress, load);
+  camera.updateMatrixWorld();
+  foundryDrawTarget(view, grid);
+  foundryPlaceTargetRail(view);
   foundryDrawPresses(view, grid);
   for (let i = 0; i < view.lines.length; i++) foundryDrawLine(view.lines[i], layout.lines[i], grid);
+  foundryDrawPlaques(view);
 }
 
 function resizeWorld() {
@@ -9076,6 +9308,7 @@ function drawWorld(dt) {
     rangeTrialDrawFx(trialFx, state === 'paused' ? 0 : dt, innerHeight * renderer.getPixelRatio());
   }
   $('freight-signals').hidden = !a.inFreight || state !== 'playing' || Boolean(fieldOffer);
+  if (!a.inFoundry) $('foundry-target').hidden = true;
   rangeDrawLock();
   for (let i = ability.used; i < ability.planes.length; i++) ability.planes[i].visible = false;
   rangeFlushParticles(a.particles, a.sparks);
@@ -9714,47 +9947,47 @@ function scrapyardFinishSettlement() {
 // Match the visible rail extent, not the rig's containment boundary.
 const freightRailEnd = 124;
 
-// In each bay, two feed lanes meet at a single press. The molten branches run
-// alongside the feed lanes, leaving cross aisles and a clear perimeter road.
+// Two feed lanes share each press. Plate and valve entries are [x, z, hold, delay];
+// omitting the delay uses the local warning. Controls can sit outside their own bay.
 const foundryBays = [
-  // Receiving: first trip and plate face the rig's starting aisle.
+  // Receiving: a run-through plate faces the starting aisle; the north feed stays local.
   [[6, -8, 4.2, 5.4], [
-    [[-5.6, -8, 19, 3.8, 'x', 1], [-5, -4], [5, -3], [10, -4], [13, -9],
+    [[-5.6, -8, 19, 3.8, 'x', 1], [-5, -4], [6, 5, .32, 2.65], [10, -4], [14, 4, .64, 2.05],
       [[15, -17, 3.6, 12], [21, -15, 3.8, 10]]],
-    [[6, -19.35, 3.8, 17.3, 'z', 1], [2, -17], [1, -11.5], [10, -24], [9, -29],
+    [[6, -19.35, 3.8, 17.3, 'z', 1], [2, -17], [1, -13, .68], [10, -24], [-5, -18, .48, 1.50],
       [[1, -35, 3.6, 11], [11, -37, 4.4, 12]]],
   ]],
-  // The finishing hall feeds from opposite ends, with lateral outlets.
+  // Finishing: the press can be armed from both ends, including Receiving's outlet aisle.
   [[38, -8, 5.2, 4.6], [
-    [[27.2, -8, 16.4, 3.6, 'x', 1], [26, -4], [35, -3], [40, -4], [43, 0],
+    [[27.2, -8, 16.4, 3.6, 'x', 1], [26, -4], [16, -6, .52, 1.65], [40, -4], [43, -.7, .78],
       [[50, 3, 12, 3.4], [53, -3, 14, 3.6]]],
-    [[49.8, -8, 18.4, 4, 'x', -1], [52, -12], [40, -13], [45, -16], [52, -17],
+    [[49.8, -8, 18.4, 4, 'x', -1], [52, -12], [63, -10, .56, 1.25], [45, -16], [63, -4.5, .48, 1.75],
       [[58, -24, 3.8, 11], [64, -19, 3.4, 9]]],
   ]],
-  // Casting bends the production route around the southern loading apron.
+  // Casting: a delayed plate in Receiving complements the local plate and loading-apron pour.
   [[12, 24, 5, 4.2], [
-    [[12, 14.95, 3.6, 13.9, 'z', 1], [8, 13], [8, 21], [7, 27], [9, 31],
+    [[12, 14.95, 3.6, 13.9, 'z', 1], [8, 13], [-5, 2.5, .34, 2.80], [7, 27], [9, 32, .70],
       [[1, 38, 3.8, 12], [12, 40, 4.2, 11]]],
-    [[26.5, 24, 24, 4.2, 'x', -1], [28, 19], [17, 19], [34, 29], [39, 31],
+    [[26.5, 24, 24, 4.2, 'x', -1], [28, 19], [17, 18.5, .60], [34, 29], [26, 31, .43, 2.45],
       [[48, 35, 15, 3.4], [53, 43, 16, 3.6]]],
   ]],
-  // Reclaim makes a turn between the north and west flows.
+  // Reclaim: arm from the central approach or from the west cross aisle at Return.
   [[-38, -16, 4.6, 5], [
-    [[-26, -16, 19.4, 3.8, 'x', -1], [-26, -12], [-34, -11], [-30, -23], [-35, -25],
+    [[-26, -16, 19.4, 3.8, 'x', -1], [-26, -12], [-19, -8, .42, 1.95], [-30, -23], [-24, -27, .48, 1.55],
       [[-43, -31, 11, 3.6], [-50, -38, 15, 3.8]]],
-    [[-38, -3.25, 3.6, 20.5, 'z', -1], [-34, 0], [-42, -12], [-44, 2], [-49, 6],
+    [[-38, -3.25, 3.6, 20.5, 'z', -1], [-34, 0], [-43.5, -14, .66], [-44, 2], [-36, 18, .44, 2.60],
       [[-54, 14, 3.8, 13], [-60, 16, 3.8, 16]]],
   ]],
-  // The return bay brackets the western cross aisle with Reclaim.
+  // Return: north and west intercepts, with a fast inner pour and a long pour armed at Reclaim.
   [[-28, 26, 4.4, 4.2], [
-    [[-28, 15.85, 3.8, 16.1, 'z', 1], [-24, 11], [-24, 23], [-20, 26], [-17, 32],
+    [[-28, 15.85, 3.8, 16.1, 'z', 1], [-24, 11], [-19, 12, .48, 1.85], [-20, 26], [-17, 30.5, .70],
       [[-14, 39, 3.8, 12], [-24, 40, 3.6, 11]]],
-    [[-38.35, 26, 16.3, 4, 'x', 1], [-41, 21], [-34, 31], [-42, 31], [-47, 34],
+    [[-38.35, 26, 16.3, 4, 'x', 1], [-41, 21], [-49, 20, .42, 2.25], [-42, 31], [-48, 7, .40, 2.50],
       [[-54, 37, 3.6, 13], [-62, 34, 3.4, 12]]],
   ]],
 ];
-const foundryPressTiming = { warn: .62, active: .24, cooldown: 1.1 };
-const foundryPourTiming = { warn: .95, active: 1.05, cooldown: 1.35 };
+const foundryPressTiming = { warn: .90, active: .90, cooldown: 1.1 };
+const foundryPourTiming = { warn: 1.10, active: 1.05, cooldown: 1.35 };
 const foundryPowerTiming = { warn: .85, overdrive: 2.25, shutdown: 1.65 };
 const foundryNextCycle = { warn: 'active', active: 'cooldown', cooldown: 'idle' };
 const foundryNextPower = { warn: 'overdrive', overdrive: 'shutdown', shutdown: 'idle' };
@@ -9764,16 +9997,19 @@ const foundryBeltSpeed = 1.45, foundryBoostSpeed = 3.2;
 function foundryLayout() {
   const box = ([x, z, w, d]) => ({ x, z, w, d });
   const pad = ([x, z], r) => ({ x, z, r, pressed: false });
-  const hold = (point, r) => ({ ...pad(point, r), progress: 0, spent: false });
+  const holdPad = ([x, z, hold, delay], timing) => ({
+    ...pad([x, z], 1.4), hold, delay: delay ?? timing.warn, progress: 0, spent: false,
+  });
+  const cycle = () => ({ phase: 'idle', progress: 0, delay: 0, triggerPad: null, rigTriggered: false, hits: null });
   const presses = [];
   const lines = foundryBays.flatMap(([footprint, feeds]) => {
-    const press = { ...box(footprint), phase: 'idle', progress: 0, hits: null };
+    const press = { ...box(footprint), ...cycle() };
     presses.push(press);
     return feeds.map(([belt, trip, plate, gate, valve, channels]) => ({
       belt: { ...box(belt), axis: belt[4], dir: belt[5], pending: 0, offset: 0, reverseAt: 0 },
-      trip: pad(trip, 1.35), plate: hold(plate, 1.4), press,
-      gate: pad(gate, 1.3), valve: hold(valve, 1.4), channels: channels.map(box), route: 0,
-      pour: { phase: 'idle', progress: 0, route: 0, hits: null },
+      trip: pad(trip, 1.35), plate: holdPad(plate, foundryPressTiming), press,
+      gate: pad(gate, 1.3), valve: holdPad(valve, foundryPourTiming), channels: channels.map(box), route: 0,
+      pour: { ...cycle(), route: 0 },
     }));
   });
   return { lines, presses, power: { phase: 'idle', progress: 0, load: 0, activations: new Map() } };
@@ -9803,9 +10039,9 @@ function foundrySetPhase(state, phase) {
   state.progress = 0;
 }
 
-function foundryAdvance(state, dt, durations, next) {
+function foundryAdvance(state, dt, duration, next) {
   if (state.phase === 'idle') return;
-  state.progress += dt / durations[state.phase];
+  state.progress += dt / duration;
   if (state.progress >= 1 - 1e-8) foundrySetPhase(state, next[state.phase]);
 }
 
@@ -9834,7 +10070,7 @@ function foundryStepDrive(dt) {
   const { lines, power } = sim.foundry;
   if (power.phase === 'idle') foundryExpireLoad(power);
   else {
-    foundryAdvance(power, dt, foundryPowerTiming, foundryNextPower);
+    foundryAdvance(power, dt, foundryPowerTiming[power.phase], foundryNextPower);
     if (power.phase === 'idle') foundryResetLoad(power);
   }
   const travel = foundryBeltPace() * dt;
@@ -9847,7 +10083,7 @@ function foundryStepDrive(dt) {
   }
 }
 
-function foundryHoldControl(pad, occupied, machine, available, duration, dt) {
+function foundryHoldControl(pad, occupied, machine, available, dt) {
   pad.pressed = occupied;
   if (!occupied) {
     pad.progress = 0;
@@ -9862,19 +10098,32 @@ function foundryHoldControl(pad, occupied, machine, available, duration, dt) {
     pad.spent = true;
     return false;
   }
-  pad.progress = Math.min(1, pad.progress + dt / duration);
+  pad.progress = Math.min(1, pad.progress + dt / pad.hold);
   if (pad.progress < 1 - 1e-8) return false;
   pad.progress = 1;
   pad.spent = true;
   machine.hits = new WeakSet();
+  machine.delay = pad.delay;
+  machine.triggerPad = pad;
+  machine.rigTriggered = sim.p.hp > 0 && foundryOnPad(sim.p, pad);
   foundrySetPhase(machine, 'warn');
   foundryActivate(pad);
   return true;
 }
 
+function foundryReady(machine) {
+  machine.triggerPad = machine.hits = null;
+  machine.rigTriggered = false;
+  machine.delay = 0;
+  foundrySetPhase(machine, 'idle');
+}
+
 function foundryStrike(machine, box, damage, dt, timing) {
-  foundryAdvance(machine, dt, timing, foundryNextCycle);
+  if (machine.phase === 'idle') return;
+  const duration = machine.phase === 'warn' ? machine.delay : timing[machine.phase];
+  foundryAdvance(machine, dt, duration, foundryNextCycle);
   if (machine.phase !== 'active') {
+    if (machine.phase === 'idle') foundryReady(machine);
     if (machine.phase === 'cooldown') machine.hits = null;
     return;
   }
@@ -9916,8 +10165,8 @@ function foundryStepControls(dt, quiet = false) {
     }
     trip.pressed = tripNow;
     gate.pressed = gateNow;
-    foundryHoldControl(plate, occupied(plate), press, available, 1.5, dt);
-    if (foundryHoldControl(valve, occupied(valve), pour, available, 2, dt)) pour.route = line.route;
+    foundryHoldControl(plate, occupied(plate), press, available, dt);
+    if (foundryHoldControl(valve, occupied(valve), pour, available, dt)) pour.route = line.route;
   }
 }
 
@@ -9930,9 +10179,9 @@ function foundryClearWave() {
   const { lines, presses, power } = sim.foundry;
   foundrySetPhase(power, 'idle');
   foundryResetLoad(power);
-  for (const press of presses) foundrySetPhase(press, 'idle');
+  for (const press of presses) foundryReady(press);
   for (const { pour, plate, valve } of lines) {
-    foundrySetPhase(pour, 'idle');
+    foundryReady(pour);
     for (const pad of [plate, valve]) {
       pad.progress = 0;
       pad.spent = pad.pressed;
@@ -16177,7 +16426,7 @@ function paintPausedTrials() {
   } else {
     copy = 'No Field Trials at this field.';
     if (site === combatSites.foundry) {
-      copy += ' Trip switches reverse conveyors. Gate switches select molten channels. Hold the plate for 1.5 seconds or the valve pad for 2 seconds. Clear marked zones before the warning ends.';
+      copy += ' Trip switches reverse conveyors. Gate switches select molten channels. Hold a plate or valve until the warning starts, then move to draw enemies into the marked zone. Warning times vary by control.';
     }
   }
   readout('paused-trial-status', copy);

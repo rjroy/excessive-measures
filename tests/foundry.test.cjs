@@ -1,8 +1,10 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
-const { dt, harness } = require('./ice-shelf-harness.cjs');
+const { harness } = require('./ice-shelf-harness.cjs');
 
 const cycleLimit = 10;
+const remoteGap = 8;
+const repositionDistance = 9;
 const directions = [
   ['x', 1, 'right', 'left'],
   ['x', -1, 'left', 'right'],
@@ -12,6 +14,18 @@ const directions = [
 const insidePad = (point, pad) => Math.hypot(point.x - pad.x, point.z - pad.z) < pad.r;
 const insideBox = (point, box) =>
   Math.abs(point.x - box.x) < box.w / 2 && Math.abs(point.z - box.z) < box.d / 2;
+const boxGap = (point, box) => Math.hypot(
+  Math.max(0, Math.abs(point.x - box.x) - box.w / 2),
+  Math.max(0, Math.abs(point.z - box.z) - box.d / 2),
+);
+const offset = ({ x, z }, axis, amount) =>
+  axis === 'x' ? { x: x + amount, z } : { x, z: z + amount };
+
+function heldTrap(line, key) {
+  return key === 'press'
+    ? { pad: line.plate, machine: line.press, footprint: line.press }
+    : { pad: line.valve, machine: line.pour, footprint: line.channels[line.route] };
+}
 
 function foundryGame() {
   const game = harness('foundry');
@@ -93,6 +107,107 @@ function safeParkingSpot(game) {
   assert.ok(park, 'The rig can wait safely off the machinery');
   return park;
 }
+
+// Isolate the setup from other controls and belt carry, not from normal movement.
+function clearLane(game, from, to, allowedPad) {
+  const { halfX, halfZ } = game.sim.site;
+  if ([from, to].some(p => Math.abs(p.x) > halfX - 1 || Math.abs(p.z) > halfZ - 1) ||
+      !game.clearPath(from, to)) return false;
+  const { lines } = game.sim.foundry;
+  const pads = lines.flatMap(({ trip, gate, plate, valve }) => [trip, gate, plate, valve])
+    .filter(pad => pad !== allowedPad);
+  const steps = Math.ceil(2 * Math.hypot(to.x - from.x, to.z - from.z));
+  for (let i = 0; i <= steps; i++) {
+    const point = { x: from.x + (to.x - from.x) * i / steps, z: from.z + (to.z - from.z) * i / steps };
+    if (pads.some(pad => insidePad(point, pad)) || lines.some(({ belt }) => insideBox(point, belt))) return false;
+  }
+  return true;
+}
+
+function chargeLane(game, footprint) {
+  for (const [axis, sign] of directions) {
+    const half = (axis === 'x' ? footprint.w : footprint.d) / 2;
+    const from = offset(footprint, axis, sign * (half + 1.5));
+    if (clearLane(game, from, footprint, null)) {
+      const angle = Math.atan2(footprint.x - from.x, footprint.z - from.z);
+      return { from, angle };
+    }
+  }
+}
+
+for (const key of ['press', 'pour']) {
+  test(`the stock rig can set up a remote ${key} against a moving enemy using its floor control`, () => {
+    const game = foundryGame();
+    const setups = game.foundry.lines.map(line => heldTrap(line, key))
+      .filter(({ pad, footprint }) => boxGap(pad, footprint) - pad.r >= remoteGap);
+    assert.ok(setups.length, `A ${key} control has at least ${remoteGap} units of floor before its footprint`);
+    const setup = setups.map(trap => ({ ...trap, lane: chargeLane(game, trap.footprint) }))
+      .find(({ lane }) => lane);
+    assert.ok(setup, `A remote ${key} has an open approach into its footprint`);
+    const { pad, machine, footprint, lane } = setup;
+    const path = approach(game, pad);
+    game.place(path.from);
+    game.step();
+    assert.equal(machine.phase, 'idle', 'Neither the empty control nor its target starts a cycle');
+
+    // Hold the target outside until the charge cue. Normal combat ticks move it in.
+    const victim = Object.assign(game.enemy('charger', lane.from), { phase: 'rest', timer: Infinity });
+    const hp = victim.hp;
+    enter(game, pad, path);
+    const unchanged = () => assert.equal(victim.hp, hp, 'There is no damage before impact');
+    const warnedAt = seeWarning(game, machine, unchanged);
+    assert.ok(insidePad(game.rig, pad), 'The rig armed the trap while standing on the remote control');
+    assert.ok(!insideBox(victim, footprint), 'The target had not reached the footprint when warned');
+    Object.assign(victim, { phase: 'charge', timer: .5, angle: lane.angle });
+    assert.ok(game.until(1, () => {
+      assert.equal(machine.phase, 'warn', 'The target can enter during the warning');
+      unchanged();
+      return insideBox(victim, footprint);
+    }), 'The charge actually carries the enemy into the footprint');
+    // Hold the reached position so the result does not depend on the active-window length.
+    Object.assign(victim, { phase: 'rest', timer: Infinity });
+    seeImpact(game, machine, warnedAt, unchanged, () => victim.hp < hp);
+    assert.ok(insidePad(game.rig, pad), 'The rig landed the hit without approaching the machinery');
+  });
+}
+
+test('a delayed trap gives the stock rig time to walk to a new position after arming it', () => {
+  const game = foundryGame();
+  const samples = ['press', 'pour'].flatMap(key => Array.from(game.foundry.lines.keys(), index => {
+    game.reset();
+    const { pad, machine, footprint } = heldTrap(game.sim.foundry.lines[index], key);
+    const retreat = directions.find(([axis, sign]) => {
+      const to = offset(pad, axis, sign * (repositionDistance + .25));
+      return boxGap(to, footprint) > boxGap(pad, footprint) && clearLane(game, pad, to, pad);
+    });
+    if (!retreat) return null;
+    game.place(pad);
+    const hull = game.rig.hp;
+    const unharmed = () => assert.equal(game.rig.hp, hull);
+    const warnedAt = seeWarning(game, machine, unharmed);
+    const start = { x: game.rig.x, z: game.rig.z };
+    game.hold(retreat[2]);
+    let repositioned = false;
+    assert.ok(game.until(cycleLimit, () => {
+      unharmed();
+      if (machine.phase !== 'warn') return true;
+      if (Math.hypot(game.rig.x - start.x, game.rig.z - start.z) >= repositionDistance &&
+          !insidePad(game.rig, pad)) {
+        repositioned = true;
+        game.hold();
+      }
+      return false;
+    }), 'The armed cycle resolves even if the rig leaves its control');
+    assert.equal(machine.phase, 'active', 'Walking away does not cancel a committed cycle');
+    assert.equal(game.rig.dashCD, 0, 'Repositioning uses stock walking, not a dash');
+    return { key, repositioned, duration: game.sim.time - warnedAt, gap: boxGap(pad, footprint) - pad.r };
+  })).filter(Boolean);
+  const delayed = samples.filter(sample => sample.repositioned && samples.some(other =>
+    other.key === sample.key && sample.duration - other.duration >= .35));
+  assert.ok(delayed.length,
+    `A longer same-kind warning gives time to walk ${repositionDistance} units after arming`);
+  assert.ok(delayed.some(({ gap }) => gap >= remoteGap), 'At least one such reposition follows a remote activation');
+});
 
 test('The Foundry is a scrolling field larger than 120 by 84 with integrated production lines', () => {
   const game = foundryGame();
@@ -233,6 +348,59 @@ test('the held plate starts a warned press cycle that damages enemies and gives 
   assert.equal(game.combat.deployment.defeated, defeated + victim.threat);
   finishOneCycle(game, press);
   assert.ok(insidePad(game.rig, plate), 'The rig held the plate through the no-repeat window');
+});
+
+test('an active press catches a late entrant without striking a resident twice', () => {
+  const game = foundryGame();
+  const { plate, press } = game.line;
+  const lane = chargeLane(game, press);
+  assert.ok(lane, 'The press has a clear charging approach');
+  const resident = restingEnemy(game, press, 100);
+  const entrant = Object.assign(game.enemy('charger', lane.from), { phase: 'rest', timer: Infinity });
+  const residentHP = resident.hp, entrantHP = entrant.hp;
+
+  const path = approach(game, plate);
+  game.place(path.from);
+  game.step();
+  enter(game, plate, path);
+  const unchanged = () => {
+    assert.equal(resident.hp, residentHP);
+    assert.equal(entrant.hp, entrantHP);
+  };
+  const warnedAt = seeWarning(game, press, unchanged);
+  seeImpact(game, press, warnedAt, unchanged, () => resident.hp < residentHP);
+  assert.equal(press.phase, 'active');
+  assert.ok(resident.hp > 0, 'The resident survives the first stroke');
+  const strokedAt = game.sim.time, afterStroke = resident.hp;
+  const residentOnce = () => {
+    assert.ok(insideBox(resident, press), 'The resident never leaves the footprint');
+    assert.equal(resident.hp, afterStroke, 'The same press cycle does not damage the resident again');
+  };
+
+  // A short charge from just outside the boundary puts entry about 0.4 seconds after the stroke.
+  assert.ok(game.until(.4, () => {
+    residentOnce();
+    assert.equal(entrant.hp, entrantHP, 'The waiting entrant is outside the strike');
+    return game.sim.time - strokedAt >= .3;
+  }));
+  assert.ok(!insideBox(entrant, press));
+  Object.assign(entrant, { phase: 'charge', timer: .5, angle: lane.angle });
+  assert.ok(game.until(.4, () => {
+    residentOnce();
+    return insideBox(entrant, press);
+  }), 'The charging enemy crosses the active footprint boundary');
+  assert.ok(game.sim.time - strokedAt >= .35, 'The entrant misses the initial stroke');
+  Object.assign(entrant, { phase: 'rest', timer: Infinity });
+  const entrantHit = () => entrant.hp < entrantHP;
+  assert.ok(entrantHit() || game.until(.4, () => {
+    residentOnce();
+    return entrantHit();
+  }), 'The same press cycle damages the late entrant');
+  assert.equal(press.phase, 'active', 'The late hit occurs while the footprint is still marked active');
+  assert.ok(game.until(cycleLimit, () => {
+    residentOnce();
+    return press.phase === 'cooldown' || press.phase === 'idle';
+  }), 'The resident stays inside through the end of the active window');
 });
 
 test('a press triggered by an enemy warns the rig in its footprint before taking hull', () => {
@@ -435,13 +603,11 @@ test('rapid use of the trip, gate, and plate overloads shared power without rese
   game.place(plate);
   game.step();
   observe();
-  let pressWarned = press.phase === 'warn';
-  assert.ok(game.until(2.2, () => {
+  assert.ok(game.until(5, () => {
     observe();
-    pressWarned ||= press.phase === 'warn';
-    return pressWarned && press.phase !== 'warn';
-  }), 'The rig charges the plate through a completed warning within about two seconds');
-  assert.ok(game.sim.time - started < 2.3, 'All three controls were used in rapid succession');
+    return press.phase === 'warn';
+  }), 'The plate counts when it starts the press warning, not when the press strikes');
+  assert.ok(game.sim.time - started < 5, 'All three controls were used inside the power window');
   game.place(park);
   assert.ok(power.phase === 'overdrive' || game.until(cycleLimit, () => {
     observe();
