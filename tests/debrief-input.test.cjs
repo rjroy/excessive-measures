@@ -836,13 +836,14 @@ test('debrief input and Field preference in Chromium', {
     });
 
     const gameUrl = pathToFileURL(file).href;
-    async function check(name, behavior, launch = '#seed=1') {
+    async function check(name, behavior, launch = '#seed=1', viewport) {
       await t.test(name, async () => {
         const page = await context.newPage();
         const errors = [];
         page.on('pageerror', error => errors.push(error.stack ?? error.message));
         page.setDefaultTimeout(10_000);
         try {
+          if (viewport) await page.setViewportSize(viewport);
           await page.goto(`${gameUrl}${launch}`);
           const tick = () => page.evaluate(() => window.debriefTest.frame());
           const press = async key => { await page.keyboard.press(key); await tick(); };
@@ -882,10 +883,11 @@ test('debrief input and Field preference in Chromium', {
       const picker = page.getByLabel('Field', { exact: true });
       await picker.selectOption('foundry');
       for (const [key, dialog] of [['e', '#engineering-bench'], ['b', '#research-dept'], ['g', '#garage']]) {
+        await picker.focus();
         await press('Shift+Slash');
         await page.locator('#help.show').getByRole('button', { name: /^Back\b/i }).click();
         await tick();
-        await picker.focus();
+        assert.ok(await picker.evaluate(select => select === document.activeElement), 'Help Back restores Field focus');
         await press(key);
         const modal = page.locator(`${dialog}[open]`);
         assert.ok(await modal.isVisible(), `${key.toUpperCase()} opens its lab dialog while Field is focused`);
@@ -894,6 +896,106 @@ test('debrief input and Field preference in Chromium', {
         assert.equal(await picker.inputValue(), 'foundry', 'Lab shortcuts do not change the selected Field');
       }
     });
+
+    for (const viewport of [{ width: 560, height: 360 }, { width: 360, height: 640 }]) {
+      await check(`compact lab shows the objective, Field, loadout, and actions together at ${viewport.width}x${viewport.height}`,
+        async ({ page, tick, playing }) => {
+          const title = page.locator('#title.show');
+          const picker = title.getByLabel('Field', { exact: true });
+          const objective = title.locator('#field-brief');
+          const guidance = title.locator('#site-detail');
+          const kit = title.locator('#kit-name');
+          const targeting = title.locator('#kit-targeting');
+          const protocol = title.locator('#lab-protocol');
+          const nextKit = title.getByRole('button', { name: 'Next kit' });
+          const deployButton = title.locator('#deploy');
+          const text = async locator => (await locator.innerText()).trim();
+          const fitsInitialView = async (locator, label) => {
+            assert.ok(await locator.isVisible(), `${label} is rendered on the initial lab view`);
+            const fits = await locator.evaluate(element => {
+              const inside = (rect, bounds, x = true, y = true) =>
+                (!x || (rect.left >= bounds.left - 0.5 && rect.right <= bounds.right + 0.5)) &&
+                (!y || (rect.top >= bounds.top - 0.5 && rect.bottom <= bounds.bottom + 0.5));
+              const withinClips = (rect, node) => {
+                if (!inside(rect, { left: 0, top: 0, right: innerWidth, bottom: innerHeight })) return false;
+                for (; node; node = node.parentElement) {
+                  const { overflowX, overflowY } = getComputedStyle(node);
+                  if (overflowX === 'visible' && overflowY === 'visible') continue;
+                  const box = node.getBoundingClientRect();
+                  const left = box.left + node.clientLeft, top = box.top + node.clientTop;
+                  if (!inside(rect, { left, top, right: left + node.clientWidth, bottom: top + node.clientHeight },
+                    overflowX !== 'visible', overflowY !== 'visible')) return false;
+                }
+                return true;
+              };
+              if (element.matches('button, select') &&
+                  !withinClips(element.getBoundingClientRect(), element.parentElement)) return false;
+              if (element.matches('select')) return true; // The native control paints its value, not the option DOM.
+              const range = document.createRange();
+              range.selectNodeContents(element);
+              const lines = [...range.getClientRects()].filter(rect => rect.width && rect.height);
+              return lines.length > 0 && lines.every(rect => withinClips(rect, element));
+            });
+            assert.ok(fits, `${label} fits without viewport or ancestor clipping on the initial lab view`);
+          };
+          // Read geometry before any interaction can scroll a control into view.
+          for (const [locator, label] of [
+            [objective, 'Wave 3 objective'], [picker, 'Field selector'], [guidance, 'Field guidance'],
+            [kit, 'Selected kit'], [targeting, 'Targeting'], [protocol, 'Protocol'],
+            [deployButton, 'Deploy'], [title.locator('#engineer'), 'Engineer'],
+            [title.locator('#garage-open'), 'Garage'], [title.locator('#research-button'), 'Research'],
+          ]) await fitsInitialView(locator, label);
+          const objectiveText = await text(objective);
+          assert.match(objectiveText, /\bwave\s+3\b/i);
+          assert.match(objectiveText, /\bextract(?:ion)?\b/i);
+          assert.match(objectiveText, /\b(?:continue|stay|overtime|keep fighting)\b/i);
+          assert.equal(await picker.inputValue(), 'range');
+          const rangeGuidance = await text(guidance);
+          assert.match(rangeGuidance, /\b(?:test bay|fixed (?:view|camera))\b/i);
+          const readLoadout = async () => Promise.all([text(kit), text(targeting), text(protocol)]);
+          const initialLoadout = await readLoadout();
+          assert.ok(initialLoadout.every(Boolean), 'Kit, targeting, and protocol show their current values');
+
+          // The harness shares its browser profile between checks.
+          const prefs = await page.evaluate(() => ['field', 'kit'].map(name => {
+            const key = `omarchy-game:excessive-measures:${name}`;
+            return [key, localStorage.getItem(key)];
+          }));
+          try {
+            await picker.selectOption('foundry');
+            const foundryGuidance = await text(guidance);
+            assert.match(foundryGuidance, /\b(?:conveyors?|press(?:es)?|molten)\b/i);
+            assert.notEqual(foundryGuidance, rangeGuidance);
+            assert.deepEqual(await readLoadout(), initialLoadout, 'Changing Field leaves the loadout intact');
+
+            await nextKit.click();
+            const changedLoadout = await readLoadout();
+            assert.notEqual(changedLoadout[0], initialLoadout[0], 'Next kit changes the selection');
+            assert.equal(await picker.inputValue(), 'foundry', 'Changing kit leaves the Field selected');
+            assert.equal(await text(guidance), foundryGuidance, 'Changing kit leaves Field guidance intact');
+
+            await page.reload();
+            assert.equal(await picker.inputValue(), 'range', 'Field is not saved until Deploy');
+            assert.deepEqual(await readLoadout(), changedLoadout, 'Kit selection is already saved');
+            await picker.selectOption('foundry');
+            await deployButton.click();
+            await tick();
+            await playing('Deploy starts combat with the chosen Field');
+            assert.equal(await page.evaluate(() => window.debriefTest.siteName()), 'The Foundry');
+            await page.reload();
+            assert.equal(await picker.inputValue(), 'foundry', 'Deploy saves the Field');
+            assert.equal(await text(guidance), foundryGuidance);
+            assert.deepEqual(await readLoadout(), changedLoadout, 'Deploy preserves the saved loadout');
+          } finally {
+            await page.evaluate(entries => {
+              for (const [key, value] of entries) {
+                if (value === null) localStorage.removeItem(key);
+                else localStorage.setItem(key, value);
+              }
+            }, prefs);
+          }
+        }, '', viewport);
+    }
 
     await check('the title canvas is inert while explicit Deploy still starts combat', async ({ page, tick, playing }) => {
       const point = await page.locator('body > canvas').evaluate(canvas => {

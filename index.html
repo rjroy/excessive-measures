@@ -154,43 +154,152 @@
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
   kbd { font: inherit; }
   #title {
-    --lab-width: 46vw;
-    inset: 0 auto 0 0; width: var(--lab-width); place-items: center stretch;
-    text-align: left; background: transparent;
+    --lab-face: color-mix(in srgb, var(--background) 96%, var(--foreground));
+    --lab-inset: color-mix(in srgb, var(--background) 88%, var(--foreground));
+    --lab-signal: color-mix(in srgb, var(--accent) 46%, var(--foreground));
+    --lab-edge: color-mix(in srgb, var(--foreground) 67%, var(--background));
+    --quiet: color-mix(in srgb, var(--foreground) 89%, var(--lab-face));
+    --lab-gap: clamp(6px, 1.1dvh, 12px);
+    --lab-pad: clamp(10px, 3vw, 44px);
+    text-align: start; background: transparent; color-scheme: var(--mode);
   }
-  #title::before {
-    content: ""; position: absolute; z-index: -1; inset: 0;
-    width: calc(var(--lab-width) + 22vw);
-    background: linear-gradient(90deg, var(--background) 8%, color-mix(in srgb, var(--background) 96%, transparent) 56%, transparent);
+  body:has(> #title:is(.show, .lab-modal-backdrop)) > canvas {
+    clip-path: var(--lab-rig-window, inset(100%));
   }
   #title > .lab {
-    width: 100%; max-height: 100dvh; border: 0; background: transparent;
-    padding: clamp(14px, 3vw, 48px) clamp(16px, 4vw, 72px);
+    display: grid; grid-template-rows: auto minmax(5.5rem, 1fr) minmax(0, max-content) auto;
+    gap: var(--lab-gap); width: min(100%, 84rem); height: min(100dvh, 58rem); max-height: none;
+    padding: clamp(10px, 3dvh, 32px) var(--lab-pad); border: 0; overflow: visible;
+    background: transparent; pointer-events: none;
   }
-  #title > .lab, .debrief-work {
+  #title ::selection { color: var(--background); background: var(--lab-signal); }
+  .lab-mast {
+    display: flex; justify-content: space-between; align-items: end; gap: 1rem;
+    padding-block-end: .12rem;
+  }
+  #title h1 {
+    font-size: clamp(1.45rem, min(6.4vw, 12dvh), 5.4rem); line-height: .92; letter-spacing: -.035em;
+  }
+  #title h1 span { color: var(--lab-signal); }
+  .lab-imprint {
+    display: grid; gap: .24rem; flex: none; padding-inline-end: .2rem; padding-block-end: .22rem;
+    color: var(--quiet); font-size: .73rem; text-align: end;
+  }
+  .lab-imprint strong { color: var(--foreground); }
+  .lab-help-hint { display: none; }
+  .lab-scenes, .lab-config {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--lab-gap);
+  }
+  .lab-scenes { position: relative; }
+  .lab-scene { position: relative; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--rule); }
+  .lab-survey {
+    --survey-bed: #121e2d;
+    --survey-mesh: #a9c4dc;
+    background-color: var(--survey-bed);
+    background-image: linear-gradient(90deg, color-mix(in srgb, var(--survey-mesh) 9%, transparent) 1px, transparent 1px),
+      linear-gradient(color-mix(in srgb, var(--survey-mesh) 9%, transparent) 1px, transparent 1px);
+    background-size: 26px 26px; background-position: 50% 50%;
+  }
+  .lab-survey[data-site="flats"] { --survey-bed: #333128; --survey-mesh: #ecce94; }
+  .lab-survey[data-site="narrows"] { --survey-bed: #362526; --survey-mesh: #efbb99; }
+  .lab-survey[data-site="ice"] { --survey-bed: #142c3f; --survey-mesh: #beeffa; }
+  .lab-survey[data-site="freight"] { --survey-bed: #202d2c; --survey-mesh: #c8d5b2; }
+  .lab-survey[data-site="scrapyard"] { --survey-bed: #322626; --survey-mesh: #f2ad86; }
+  .lab-survey[data-site="foundry"] { --survey-bed: #262b30; --survey-mesh: #d4c39c; }
+  .lab-survey svg { width: 100%; height: 100%; display: block; }
+  .lab-survey [hidden] { display: none; }
+  .lab-scene-tag, .lab-scene-index {
+    position: absolute; z-index: 1; margin: 0; color: #dceaf4; background: #17212a;
+    font: 800 .65rem/1.15 ui-monospace, monospace; letter-spacing: .09em; text-transform: uppercase;
+  }
+  .lab-scene-tag { inset: 9px auto auto 9px; padding: .32rem .47rem; }
+  .lab-scene-index { inset: auto 9px 9px auto; padding: .24rem .4rem; font-weight: 600; }
+  .lab-survey .lab-scene-tag { border-block-start: 1px solid var(--survey-mesh); }
+  .lab-rig .lab-scene-tag { border-block-start: 1px solid #77c9d1; }
+  /* A cue in the dock would take height away from the pane that triggered it. */
+  #lab-work-cue { z-index: 2; }
+  .lab-scenes:has(#lab-work-cue:not([hidden])) .lab-rig .lab-scene-index { display: none; }
+  @media (prefers-reduced-motion: no-preference) {
+    .lab-survey [data-survey]:not([hidden]) { animation: lab-register 320ms cubic-bezier(.16, 1, .3, 1); }
+    @keyframes lab-register { from { opacity: .64; transform: translateX(-5px); } }
+  }
+  .lab-work, .debrief-work {
     min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 0.35rem;
     scrollbar-width: thin; scrollbar-color: var(--quiet) transparent;
   }
-  :is(.debrief-work, .research-ledger, .research-readout):focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
-  .lab-footer { padding-top: 0.25rem; }
-  .lab-action-row, .debrief-kit-caption { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
-  .lab-field { display: flex; flex-wrap: wrap; align-items: center; gap: 0.28rem 0.55rem; margin-bottom: 0.6rem; }
-  #site-picker {
-    max-width: 100%; padding: 0.38rem 0.55rem; border: 1px solid var(--rule); border-radius: 0;
-    background: var(--panel); color: var(--foreground); font: inherit; font-size: 0.8rem; font-weight: 750;
+  .lab-work { pointer-events: auto; padding: 3px; margin: -3px; }
+  .lab-config > section {
+    min-width: 0; background: var(--lab-face); border-block: 1px solid var(--rule);
+    padding: clamp(.55rem, 1.1vw, .92rem);
   }
-  #site-picker:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  #site-detail { flex-basis: 100%; color: var(--quiet); font-size: 0.73rem; }
+  .lab-config .label { color: var(--lab-signal); }
+  .lab-field-head {
+    display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .75rem; align-items: center;
+  }
+  #title #site-picker {
+    width: 100%; min-width: 0; min-height: 2.5rem; padding: .32rem .55rem;
+    border: 1px solid var(--lab-edge); border-radius: 0; background: var(--lab-inset); color: var(--foreground);
+    font: 800 clamp(.78rem, 1.5vw, 1.15rem)/1.2 var(--display);
+  }
+  #title :is(button, select):focus-visible { outline: 2px solid var(--lab-signal); outline-offset: 2px; }
+  #title .lab-guidance { margin: .41rem 0 0; font: 500 .86rem/1.32 system-ui, sans-serif; }
+  #site-detail { display: block; color: var(--quiet); }
+  #site-advice { display: block; color: var(--foreground); font-weight: 700; margin-top: .17rem; }
+  .lab-loadout-head {
+    display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .16rem .56rem;
+  }
+  #title .lab-protocol { margin: 0; }
+  #title .lab-protocol { color: var(--quiet); font: 600 .77rem/1.25 system-ui, sans-serif; overflow-wrap: anywhere; }
+  #lab-protocol { color: var(--foreground); }
+  #title .kit-picker {
+    grid-template-columns: 2.55rem minmax(0, 1fr) 2.55rem;
+    margin: .3rem 0 .35rem; border: 0; background: transparent;
+  }
+  #title .kit-picker button { border: 1px solid var(--lab-edge); background: var(--lab-inset); color: var(--lab-signal); }
+  #title .kit-picker button:hover { border-color: var(--lab-signal); }
+  #title .kit-copy { padding: 0 .58rem .06rem; overflow-wrap: anywhere; }
+  #title #kit-name { font-size: clamp(1rem, 2.2vw, 1.48rem); }
+  #title :is(#kit-detail, .kit-targeting) { font: 500 .77rem/1.25 system-ui, sans-serif; }
+  #title #kit-position { display: block; font-size: .59rem; }
+  #title .lab-notes {
+    display: flex; align-items: baseline; flex-wrap: wrap; gap: .3rem 1.3rem;
+    margin-top: .32rem; padding-inline: .24rem;
+  }
+  #title .lab-notes :is(.research, .controls, .protocol-warning) { margin: 0; font-size: .7rem; }
+  #title .lab-notes .controls { margin-inline-start: auto; }
+  #title .lab-notes :is(.key, .research strong) { color: var(--lab-signal); }
+  #title .lab-notes .protocol-metrics {
+    grid-template-columns: repeat(4, auto); gap: .8rem; margin: 0; font-size: .67rem;
+  }
+  #title .lab-notes .protocol-metric { display: flex; align-items: baseline; gap: .22rem; }
+  #title .lab-notes .protocol-metric .label { font-size: .59rem; }
+  #title .lab-notes [data-research-family] {
+    --research-ink: color-mix(in srgb, var(--research-family-color, var(--accent)) 32%, var(--foreground));
+  }
+  #title .lab-executive:not([hidden]) { margin-top: .2rem; }
+  .lab-dock {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem 1rem; align-items: center;
+    border-block-start: 1px solid var(--lab-signal); background: var(--lab-face);
+    padding: .46rem .6rem;
+  }
+  .lab-launch { display: flex; align-items: center; gap: .42rem .7rem; min-width: 0; }
+  #title .lab-launch button { flex: none; }
+  #title .lab-dock button { min-height: 2.35rem; pointer-events: auto; }
+  #title .lab-dock button:not(.primary) { border-color: var(--lab-edge); }
+  #title .lab-dock button:not(.primary):hover { border-color: var(--lab-signal); }
+  #title .lab-dock button:not(.primary) kbd { color: var(--lab-signal); }
+  #title #deploy {
+    --deploy-fill: color-mix(in srgb, var(--accent) 76%, var(--foreground));
+    background: var(--deploy-fill); border-color: var(--deploy-fill);
+    padding-inline: clamp(.7rem, 2.2vw, 1.6rem);
+  }
+  #title #deploy:hover { background: color-mix(in srgb, var(--deploy-fill) 84%, var(--foreground)); }
+  #title #field-brief { margin: 0; font: 750 clamp(.8rem, 1.55vw, 1rem)/1.22 system-ui, sans-serif; }
+  .lab-destinations { display: flex; gap: .35rem; }
+  :is(.debrief-work, .research-ledger, .research-readout):focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
+  .debrief-kit-caption { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
   .scroll-cue { color: var(--quiet); font-size: 0.71rem; line-height: 1.3; }
   :is(#engineering-bench, #over) .scroll-cue { color: var(--foreground); }
-  .lab-action-row .scroll-cue { text-align: end; }
-  .lab-hazard {
-    width: 3.4rem; height: 0.33rem; margin-bottom: 0.65rem;
-    background: repeating-linear-gradient(125deg, var(--accent) 0 4px, transparent 4px 7px);
-  }
-  #title h1 { margin: 0.68rem 0; font-size: clamp(2.45rem, 6.5vw, 7.2rem); letter-spacing: -0.065em; }
-  #title h1 span { display: block; color: var(--accent); }
-  #title .brief { max-width: 42ch; font-size: clamp(0.78rem, 1.28vw, 1rem); }
   .kit-picker {
     display: grid; grid-template-columns: 2.45rem minmax(0, 1fr) 2.45rem; align-items: stretch;
     margin: 1rem 0; border-block: 1px solid var(--rule); background: color-mix(in srgb, var(--panel) 72%, transparent);
@@ -198,6 +307,7 @@
   }
   .kit-picker button { padding: 0; border-block: 0; color: var(--accent); font-size: 1.15rem; background: transparent; }
   .kit-picker button:hover { background: var(--panel); }
+  .kit-picker button svg { width: .94rem; height: .94rem; vertical-align: middle; }
   .kit-copy { padding: 0.5rem clamp(6px, 1vw, 12px); }
   #kit-name { display: block; margin: 0.12rem 0; font: 850 clamp(1rem, 2vw, 1.75rem)/1.05 var(--display); overflow-wrap: anywhere; }
   #kit-detail { display: block; color: var(--quiet); font-size: clamp(0.68rem, 1vw, 0.8rem); line-height: 1.4; }
@@ -208,7 +318,6 @@
     border-inline-start: 1px solid var(--yellow); color: var(--foreground); font-size: 0.73rem; line-height: 1.35;
   }
   #engineer kbd { color: var(--accent); }
-  #title .controls { max-width: 40ch; font-size: 0.73rem; }
   .screen .research { font-size: 0.76rem; color: var(--quiet); }
   .research strong { color: var(--accent); }
   #over > .debrief {
@@ -677,58 +786,59 @@
     .bench-preview svg { max-height: 6.6rem; }
     .bench-register { grid-template-columns: 1fr; }
   }
-  @media (max-width: 950px) {
-    #title > .lab { padding-inline: clamp(12px, 2.4vw, 24px); }
+  @media (max-width: 720px), (max-height: 510px) {
+    #title { --lab-pad: clamp(10px, 2.3vw, 22px); }
+    #title .lab-mast { gap: .35rem; }
+    #title .lab-imprint { display: none; }
+    #title .lab-help-hint {
+      display: inline-flex; flex: none; align-self: center; align-items: baseline; gap: .25rem;
+      color: var(--foreground); font: 700 .75rem/1.2 system-ui, sans-serif;
+    }
+    #title .lab-help-hint kbd { color: var(--lab-signal); font-family: ui-monospace, monospace; }
+    #title .lab-notes :is(.research, .controls, .protocol-metrics) { display: none; }
+    #title .lab-notes:not(:has(> :is(.lab-executive, .protocol-warning):not([hidden]))) { display: none; }
+    #title .lab-config > section { padding: .4rem .48rem; }
+    #title :is(.lab-guidance, #kit-detail, .kit-targeting) { font-size: .74rem; }
+    #title .lab-field-head { gap: .4rem; }
+    #title #site-picker { min-height: 2.08rem; font-size: .9rem; }
+    #title .kit-picker { grid-template-columns: 2rem minmax(0, 1fr) 2rem; margin-block: .22rem; }
+    #title .kit-copy { padding-inline: .4rem; }
+    #title .lab-dock { padding: .31rem .4rem; }
+    #title .lab-dock button { min-height: 2rem; padding: .32rem .5rem; font-size: .74rem; }
+    #title .lab-scene-tag { inset: 6px auto auto 6px; }
+    #title .lab-scene-index { inset: auto 6px 6px auto; }
   }
-  @media (max-width: 680px) and (max-aspect-ratio: 1/1) {
-    #title {
-      --lab-width: min(100vw, 27rem);
-      --portrait-gutter: clamp(12px, 2.4vw, 24px);
-      --quiet: color-mix(in srgb, var(--foreground) 93%, var(--panel));
-      --portrait-key-ink: color-mix(in srgb, var(--accent) 48%, var(--foreground));
-      align-items: end;
-    }
-    #title::before {
-      width: 100vw;
-      background: linear-gradient(0deg, var(--background) 12%, color-mix(in srgb, var(--background) 95%, transparent) 51%, transparent 80%);
-    }
-    /* Keep the opaque backing with the headline and brief, not the stage below them. */
-    #title .lab-work { position: relative; isolation: isolate; }
-    #title .lab-work::before {
-      content: ""; position: absolute; z-index: -1; pointer-events: none;
-      inset: -1rem calc(-1 * var(--portrait-gutter)) 0;
-      background: var(--background);
-      mask-image: linear-gradient(to right, black calc(100% - var(--portrait-gutter)), transparent);
-    }
-    #title .kit-picker { background: color-mix(in srgb, var(--panel) 92%, transparent); }
-    #title :is(.eyebrow, .key, .research strong, .kit-picker button, button:not(.primary) kbd) { color: var(--portrait-key-ink); }
-    #title [data-research-family] {
-      --research-ink: color-mix(in srgb, var(--research-family-color, var(--accent)) 32%, var(--foreground));
-    }
-    #title #deploy {
-      --deploy-fill: color-mix(in srgb, var(--accent) 76%, var(--foreground));
-      background: var(--deploy-fill); border-color: var(--deploy-fill);
-    }
-    #title #deploy:hover { background: color-mix(in srgb, var(--deploy-fill) 84%, var(--foreground)); }
-    #title h1 { font-size: clamp(2.15rem, 10vw, 4.4rem); }
+  @media (max-width: 760px) {
+    .lab-dock { grid-template-columns: 1fr; }
+    .lab-destinations { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+  @media (max-height: 440px) and (orientation: landscape) {
+    #title { --lab-gap: 5px; }
+    #title > .lab { grid-template-rows: auto minmax(min(3.5rem, 15dvh), 1fr) minmax(0, max-content) auto; }
+    #title .lab-mast { padding-block-end: 0; }
+    #title .lab-scene .lab-scene-index { display: none; }
+  }
+  @media (max-width: 540px) and (orientation: portrait) {
+    #title > .lab { grid-template-rows: auto minmax(6rem, 1fr) minmax(0, max-content) auto; }
+    #title .lab-config { grid-template-columns: 1fr; }
+    #title h1 { font-size: clamp(1.45rem, 7.4vw, 2.45rem); }
+    /* Keep all seven motifs in frame; only the SVG's empty outer margin is cropped. */
+    #title .lab-survey svg { width: 108%; margin-inline-start: -4%; }
+    #title .lab-config > section { padding: .53rem .63rem; }
+    #title :is(#site-picker, .lab-dock button) { min-height: 2.6rem; }
+    #title .kit-picker { grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem; }
+    #title .kit-copy { padding-inline: .54rem; }
+  }
+  @media (max-width: 480px) {
+    .lab-destinations { grid-template-columns: repeat(2, minmax(0, 1fr)) minmax(0, 1.4fr); }
+  }
+  @media (max-width: 430px) {
+    #title .lab-destinations kbd { display: none; }
+  }
+  @media (max-width: 345px) and (orientation: portrait) {
+    #title h1 { font-size: clamp(1.25rem, 7.1vw, 1.5rem); }
   }
   @media (max-height: 540px) and (orientation: landscape) {
-    #title { --lab-width: min(65vw, 30rem); }
-    #title > .lab { padding-block: 0.75rem; }
-    #title .lab-work :is(.lab-hazard, .eyebrow, .brief) { display: none; }
-    #title h1 {
-      margin-block: 0.2rem 0.35rem; font-size: clamp(1.45rem, min(5.4vw, 7vh), 3rem);
-      line-height: 1.05; letter-spacing: -0.035em;
-    }
-    #title h1 span { display: inline; }
-    #title :is(.research, .controls) { margin-block: 0.4rem; }
-    #title .kit-picker { margin-block: 0.55rem; }
-    #title .protocol-strip { margin-block: 0.5rem; padding-block: 0.35rem; }
-    #title .lab-executive:not([hidden]) {
-      display: grid; grid-template-columns: minmax(0, 1fr) auto;
-      gap: .4rem; margin-block: .25rem; line-height: 1.2;
-    }
-    #title .protocol-metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     #over :is(h2, .results, .protocol-strip) { margin-block: 0.42rem; }
     #over .kit-picker { margin-block: 0.25rem 0.4rem; }
     #over .kit-copy { padding-block: 0.35rem; }
@@ -939,8 +1049,6 @@
   #hud-trial-notice:empty { clip-path: inset(50%); width: 1px; height: 1px; padding: 0; border: 0; }
   :is(#garage-fitting, #garage-trials)[hidden] { display: none; }
   @media (max-width: 650px) {
-    #title .lab-action-row .actions { column-gap: 0.32rem; }
-    #title .lab-action-row button { padding-inline: 0.43rem; }
     #over .debrief-footer .actions { column-gap: 0.35rem; }
     #over .debrief-footer .actions button { padding-inline: 0.42rem; font-size: 0.75rem; }
     #garage-heading { font-size: 2rem; }
@@ -1130,64 +1238,207 @@
   </div>
 </div>
 <div id="title" class="screen show"><div class="lab">
-  <div class="lab-work" id="lab-work">
-    <div>
-      <div class="lab-hazard" aria-hidden="true"></div>
-      <div class="eyebrow">Applied Excess · Test Lab 01</div>
-      <h1>Excessive <span>Measures</span></h1>
-      <p class="brief" id="field-brief"></p>
+  <header class="lab-mast">
+    <h1>Excessive <span>Measures</span></h1>
+    <div class="lab-imprint"><strong>Applied Excess · Test Lab 01</strong><span>Liability stays with you.</span></div>
+    <span class="lab-help-hint"><kbd>?</kbd> Help</span>
+  </header>
+  <div class="lab-scenes">
+    <div class="lab-scene lab-survey" id="lab-survey" data-site="range" aria-hidden="true">
+      <span class="lab-scene-tag">Field survey</span>
+      <svg viewBox="0 0 560 290" focusable="false">
+        <defs>
+          <pattern id="survey-range-deck" width="34" height="34" patternUnits="userSpaceOnUse">
+            <rect width="34" height="34" fill="#263749"/>
+            <path d="M0 1h34M1 0v34" stroke="#43586b"/>
+            <path d="M27 27h3v3" fill="none" stroke="#597184"/>
+          </pattern>
+          <pattern id="survey-warning" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(34)">
+            <rect width="10" height="10" fill="#3c3531"/>
+            <path d="M2 0v10" stroke="#eeb065" stroke-width="4"/>
+          </pattern>
+          <pattern id="survey-ties" width="15" height="31" patternUnits="userSpaceOnUse">
+            <rect width="15" height="31" fill="#263330"/>
+            <path d="M3 1v29" stroke="#161f21" stroke-width="5"/>
+          </pattern>
+          <pattern id="survey-belt" width="20" height="20" patternUnits="userSpaceOnUse">
+            <rect width="20" height="20" fill="#38484f"/>
+            <path d="M2 0v20" stroke="#6a7d7c" stroke-width="2"/>
+          </pattern>
+          <g id="survey-cross" fill="none" stroke="currentColor">
+            <circle r="7"/><path d="M-12 0h8m8 0h8M0-12v8m0 8v8"/>
+          </g>
+          <path id="survey-chevron" d="m0 0 8 8-8 8m9-16 8 8-8 8m9-16 8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.5"/>
+          <g id="survey-track">
+            <rect x="38" y="-15" width="484" height="30" fill="url(#survey-ties)"/>
+            <path d="M38-9h484M38 9h484" stroke="#a9b6a5" stroke-width="2.5"/>
+            <path d="M38-11h484M38 11h484" stroke="#54665c"/>
+          </g>
+        </defs>
+        <path d="M34 79V41h38m416 0h38v38m0 132v38h-38m-416 0H34v-38M265 41h30m-15-7v14m-15 201h30m-15-7v14"
+          fill="none" stroke="var(--survey-mesh)" stroke-opacity=".44"/>
+        <g data-survey="range">
+          <path d="M81 61h398l20 20v128l-20 20H81l-20-20V81Z" fill="#142131" stroke="#66899d" stroke-width="2"/>
+          <path d="M94 76h372l17 17v104l-17 17H94l-17-17V93Z" fill="url(#survey-range-deck)" stroke="#7a98a9"/>
+          <path d="M110 88H93v17m357-17h17v17M93 185v17h17m357-17v17h-17" fill="none" stroke="#81e1df" stroke-width="3"/>
+          <path d="M137 65h72m142 0h72M137 225h72m142 0h72" stroke="#7dc7d6" stroke-width="3"/>
+          <path d="M65 98v27m0 42v27m430-96v27m0 42v27" stroke="url(#survey-warning)" stroke-width="6"/>
+          <circle cx="280" cy="145" r="57" fill="#24364a" stroke="#9ab9c9" stroke-dasharray="3 5"/>
+          <circle cx="280" cy="145" r="39" fill="none" stroke="#6fa4ba"/>
+          <path d="M280 80v19m0 92v19m-65-65h19m92 0h19" stroke="#98d8df" stroke-width="2"/>
+          <use href="#survey-cross" x="280" y="145" color="#bef1ea"/>
+          <path d="M174 113l-42 32 42 32m212-64 42 32-42 32" fill="none" stroke="#7899b1" stroke-opacity=".72"/>
+        </g>
+        <g data-survey="flats" hidden>
+          <path d="M76 76q95-33 168-17 73 17 239-8l16 126q-80 48-176 49L87 242 57 146Z" fill="#838178" stroke="#d1c7a8"/>
+          <path d="M62 128q74-40 155-31t259-18m-411 67q86-45 151-35 84 12 276-17M82 213q109-26 167-22t234-27" fill="none" stroke="#c0bca4" stroke-opacity=".58"/>
+          <path d="M99 187 165 142h109l79-56h103M175 199l76-49h74l84 39" fill="none" stroke="#484b47" stroke-width="12"/>
+          <path d="M99 187 165 142h109l79-56h103M175 199l76-49h74l84 39" fill="none" stroke="#e2c27e" stroke-dasharray="7 9" stroke-width="1.5"/>
+          <g fill="#3d413c" stroke="#f2c474" stroke-width="2">
+            <path d="M119 161h64v25h-64zm207-61h65v25h-65zm-54 37h68v25h-68z"/>
+            <path d="M225 79h45v23h-45zm158 94h64v25h-64z"/>
+          </g>
+          <use href="#survey-chevron" x="138" y="166" color="#ffe4a3"/><use href="#survey-chevron" x="345" y="105" color="#ffe4a3"/>
+          <use href="#survey-chevron" x="292" y="142" color="#ffe4a3"/><use href="#survey-cross" x="247" y="90" color="#fff0be"/>
+          <path d="M398 185h33m-27-10v20m22-20v20" stroke="#f5d78e" stroke-width="3"/>
+          <circle cx="247" cy="90" r="33" fill="none" stroke="#f7dd9d" stroke-dasharray="4 5"/>
+        </g>
+        <g data-survey="narrows" hidden>
+          <path d="M60 66h440v158H60Z" fill="#4b3839" stroke="#ad7d6c"/>
+          <path d="M73 184h65l48-29h84l40-30h109l57-45M270 155l32 49h114l60-23" fill="none" stroke="#e4bb9b" stroke-width="2" stroke-dasharray="6 6"/>
+          <path d="M69 82h119l20 18-12 34-63 6-25-19H69zm146-16h166l-29 40h-66l-36 26-22-18zm181 10h101l-31 25h-83zm-21 65h117v27l-49 20-31-14h-72zm-308 64h85l44-32h64l22 44H67z"
+            fill="#8b594b" stroke="#d39a76" stroke-width="2"/>
+          <path d="M77 89h106l16 14-9 22-53 7-25-19H77m149-41h139l-17 25h-65l-31 23-15-12zm175 10h79l-17 13h-68m-20 52h108v16l-40 17-28-13h-60m-281 44h81l43-31h57l15 30"
+            fill="none" stroke="#f1bc92" stroke-opacity=".8"/>
+          <path d="M84 95h97l10 10-8 13-43 6-25-17H84m151-27h113l-7 10h-63l-24 17-8-5m132 52h97v4l-33 15-26-13h-50m-205 45 44-20h46l7 18"
+            fill="none" stroke="#e2a482" stroke-opacity=".62"/>
+          <use href="#survey-cross" x="270" y="155" color="#ffe4b2"/>
+          <path d="M113 154h54m-38-6-16 6 16 6m242 43h27m-6-6 6 6-6 6" fill="none" stroke="#eac6a8"/>
+        </g>
+        <g data-survey="ice" hidden>
+          <path d="m63 110 37-35 57 5 34-20 59 10 22-12 49 15 48-13 53 25 52-9 25 32-30 29 19 27-12 38-55 6-34 24-63-15-36 17-47-19-58 17-51-21-54 6-22-38 18-36z" fill="#285772" stroke="#6baabc" stroke-width="2"/>
+          <path d="M76 117 112 84l69 11 31-25 52 17-22 31 25 37-52 39-47-23-64 28-28-24 31-24zm250-38 42-12 53 26 45-10 21 26-30 23 18 35-10 26-50 7-26 23-52-17-42 20-39-20 23-29-16-21 24-38z" fill="#4b899e"/>
+          <path d="m97 207 57-48 34 1 34-22 53 6 39-27 48 13 46-26 69-11-11 18-51 11-46 33-52-18-43 30-53-4-28 21-36-4-45 34zm201-56 23 35 50 38-23 3-43-31-22-36z"
+            fill="#a8d6df" stroke="#cef5f4" stroke-width="2"/>
+          <path d="m125 97 11 29-24 16 31 13m54-71 5 31-20 17 5 24m49 15 6 16-16 11 5 20m90-136 27 20-11 17m48 38 15 10-3 22 26 13m11-71-21 15 29 13 8 25" fill="none" stroke="#abdbe6" stroke-opacity=".8"/>
+          <path d="m127 199 35-28 28 2 32-22 53 6 42-29 49 15 47-31 47-10" fill="none" stroke="#28687d" stroke-width="2" stroke-dasharray="5 7"/>
+          <use href="#survey-cross" x="276" y="157" color="#f0ffff"/>
+        </g>
+        <g data-survey="freight" hidden>
+          <path d="M60 59h440v173H60Z" fill="#4b5d56" stroke="#8e9e85"/>
+          <path d="M66 143h428m-428 20h428M119 61v170m328-170v170" stroke="#aeb3a0" stroke-opacity=".55" fill="none"/>
+          <use href="#survey-track" y="102"/><use href="#survey-track" y="186"/>
+          <path d="M270 72h22v142h-22Z" fill="#e5d5a4" fill-opacity=".22" stroke="#e5d5a4" stroke-dasharray="4 5"/>
+          <g fill="#ad8c58" stroke="#e9cea0">
+            <path d="M82 127h85v22H82zm312 35h89v-21h-89zm-29 50h84v15h-84z"/>
+            <path d="M124 93h77v18h-77zm-19 0h14v18h-14zm102 0h58l-12 18h-46z"/>
+          </g>
+          <path d="M130 96v12m9-12v12m9-12v12m9-12v12m9-12v12m9-12v12m9-12v12m10-12v12m38-12v12" stroke="#5c533e"/>
+          <path d="M300 118h16m-8-8v16m-61 44h16m-8-8v16" stroke="#ffe6ac" stroke-width="2"/>
+          <circle cx="308" cy="118" r="4" fill="#ff885e"/><circle cx="255" cy="170" r="4" fill="#ff885e"/>
+          <use href="#survey-cross" x="281" y="145" color="#fff1c8"/>
+        </g>
+        <g data-survey="scrapyard" hidden>
+          <path d="m69 83 46-22h343l33 29v111l-34 26H94l-25-22Z" fill="#504840" stroke="#8c8772"/>
+          <path d="M92 91h375m-365 100h369M110 110l337 67M97 185l344-65" fill="none" stroke="#888b74" stroke-dasharray="4 6"/>
+          <g fill="none" stroke="#ff9b74" stroke-width="2">
+            <circle cx="148" cy="119" r="51" stroke-dasharray="4 6"/><circle cx="234" cy="169" r="62" stroke-dasharray="7 5"/>
+            <circle cx="335" cy="123" r="57" stroke-dasharray="5 5"/><circle cx="417" cy="168" r="42" stroke-dasharray="4 6"/>
+            <path d="m173 136 41 22m43-5 49-21m50 6 38 22" stroke-width="3" stroke-dasharray="2 4"/>
+          </g>
+          <path d="m115 92 52-5 19 38-28 22-43-13zm95 60 46-14 19 40-30 26-39-12zm96-51 47-12 23 36-23 20-50-6zm83 58 29-19 35 15-2 34-54 2z" fill="#5b7774" stroke="#a2b2a0"/>
+          <path d="m123 105 45-10 7 23-43 14zm99 59 29-13 12 26-36 16zm84-55 42-11 12 24-43 10zm91 49 26-11 20 15-5 17-39 1z" fill="#965643" stroke="#e98c64"/>
+          <path d="m129 118 37-11m54 79 36-20m52-47 42-10m50 64 39-10" stroke="#f8b892" stroke-width="2"/>
+          <circle cx="148" cy="119" r="5" fill="#ffe1a9"/><circle cx="234" cy="169" r="5" fill="#ffe1a9"/><circle cx="335" cy="123" r="5" fill="#ffe1a9"/>
+          <use href="#survey-cross" x="282" y="192" color="#f5dda6"/>
+        </g>
+        <g data-survey="foundry" hidden>
+          <path d="M65 62h430v166H65Z" fill="#333c42" stroke="#7f8380"/>
+          <path d="M88 76v137h383V76M75 154h410M141 70v147m272-147v147" fill="none" stroke="#537a78" stroke-width="2"/>
+          <path d="M79 94h282v46H79zm26 81h272v36H105z" fill="url(#survey-belt)" stroke="#8a9c92" stroke-width="2"/>
+          <use href="#survey-chevron" x="105" y="109" color="#eed49c"/><use href="#survey-chevron" x="175" y="109" color="#eed49c"/>
+          <use href="#survey-chevron" x="281" y="109" color="#eed49c"/><use href="#survey-chevron" x="125" y="185" color="#eed49c"/>
+          <use href="#survey-chevron" x="193" y="185" color="#eed49c"/><use href="#survey-chevron" x="281" y="185" color="#eed49c"/>
+          <path d="M223 85h45v62h-45z" fill="url(#survey-warning)" stroke="#ffce7d" stroke-width="2"/>
+          <path d="M229 89h33v15h-33zm0 41h33v14h-33z" fill="#17232b" stroke="#d0c39f"/>
+          <path d="M365 116h45l48-35h22m-70 35 48 43h22m-70-43v84h47" fill="none" stroke="#1e2226" stroke-width="16"/>
+          <path d="M365 116h45l48-35h22m-70 35 48 43h22m-70-43v84h47" fill="none" stroke="#eb8755" stroke-width="6"/>
+          <path d="M365 116h45l48-35h22m-70 35 48 43h22m-70-43v84h47" fill="none" stroke="#ffcf85" stroke-width="1.5"/>
+          <g fill="#243634" stroke="#9ad0bd" stroke-width="2"><circle cx="156" cy="151" r="10"/><circle cx="314" cy="151" r="10"/><circle cx="390" cy="152" r="10"/></g>
+          <path d="M151 151h10m148 0h10m66 0h10" stroke="#9ad0bd" stroke-width="2"/>
+          <use href="#survey-cross" x="410" y="116" color="#ffdda9"/>
+        </g>
+      </svg>
+      <span class="lab-scene-index" id="lab-survey-index">Proving ground</span>
     </div>
+    <div class="lab-scene lab-rig" id="lab-rig-window" aria-hidden="true">
+      <span class="lab-scene-tag">Rig bay</span>
+      <span class="lab-scene-index">Live fitting</span>
+    </div>
+    <span class="lab-scene-index" id="lab-work-cue" hidden>Scroll for setup details</span>
   </div>
-  <div class="lab-footer">
-    <div id="lab-kit">
-      <div id="kit-picker" class="kit-picker" role="group" aria-label="Select field kit">
-        <button type="button" data-kit-shift="-1" aria-label="Previous kit">←</button>
-        <div class="kit-copy" aria-live="polite">
-          <span class="label" id="kit-position">Preset · 01 / 02</span>
-          <strong id="kit-name" dir="auto">The Compactor</strong>
-          <span id="kit-detail">Gravity well · Fire pools · Death blast</span>
-          <span class="kit-targeting">Targeting · <strong id="kit-targeting">Proximity</strong></span>
-          <span class="prototype-warning" id="prototype-storage-warning" hidden>Session only: browser storage failed. Build changes may be lost on reload.</span>
+  <div class="lab-work" id="lab-work">
+    <div class="lab-config">
+      <section class="lab-field">
+        <div class="lab-field-head">
+          <label class="label" for="site-picker">Field</label>
+          <select id="site-picker" aria-describedby="site-detail site-advice">
+            <option value="range">Test Range 07</option>
+            <option value="flats">Relay Flats</option>
+            <option value="narrows">The Narrows</option>
+            <option value="ice">The Ice Shelf</option>
+            <option value="freight">The Freight Terminal</option>
+            <option value="scrapyard">The Scrapyard</option>
+            <option value="foundry">The Foundry</option>
+          </select>
         </div>
-        <button type="button" data-kit-shift="1" aria-label="Next kit">→</button>
-      </div>
+        <p class="lab-guidance" aria-live="polite" aria-atomic="true">
+          <span id="site-detail">Compact test bay · fixed view</span>
+          <span id="site-advice">Keep moving when the bay fills up. There’s nowhere else to go.</span>
+        </p>
+      </section>
+      <section aria-labelledby="lab-loadout-label">
+        <div class="lab-loadout-head">
+          <div class="label" id="lab-loadout-label">Loadout</div>
+          <p class="lab-protocol">Protocol · <strong id="lab-protocol">None</strong></p>
+        </div>
+        <div id="lab-kit">
+          <div id="kit-picker" class="kit-picker" role="group" aria-label="Select field kit">
+            <button type="button" data-kit-shift="-1" aria-label="Previous kit"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M13 8H3m4-4L3 8l4 4"/></svg></button>
+            <div class="kit-copy" aria-live="polite">
+              <span class="label" id="kit-position">Preset · 01 / 02</span>
+              <strong id="kit-name" dir="auto">The Compactor</strong>
+              <span id="kit-detail">Gravity well · Fire pools · Death blast</span>
+              <span class="kit-targeting">Targeting · <strong id="kit-targeting">Proximity</strong></span>
+              <span class="prototype-warning" id="prototype-storage-warning" hidden>Session only: browser storage failed. Build changes may be lost on reload.</span>
+            </div>
+            <button type="button" data-kit-shift="1" aria-label="Next kit"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>
+          </div>
+        </div>
+      </section>
     </div>
-    <p class="research" id="lab-research" hidden><strong>Cascade research</strong> · <span id="lab-research-status"></span></p>
-    <div class="lab-field">
-      <label class="label" for="site-picker">Field</label>
-      <select id="site-picker" aria-describedby="site-detail">
-        <option value="range">Test Range 07</option>
-        <option value="flats">Relay Flats</option>
-        <option value="narrows">The Narrows</option>
-        <option value="ice">The Ice Shelf</option>
-        <option value="freight">The Freight Terminal</option>
-        <option value="scrapyard">The Scrapyard</option>
-        <option value="foundry">The Foundry</option>
-      </select>
-      <span id="site-detail" aria-live="polite">Compact test bay · fixed view</span>
-    </div>
-    <div class="lab-action-row">
-      <div class="actions">
-        <button type="button" class="primary" id="deploy">Deploy <kbd>[Space]</kbd></button>
-        <button type="button" id="engineer" aria-haspopup="dialog" aria-controls="engineering-bench" aria-keyshortcuts="E">Engineer <kbd>[E]</kbd></button>
-        <button type="button" id="garage-open" aria-haspopup="dialog" aria-controls="garage" aria-keyshortcuts="G">Garage <kbd>[G]</kbd></button>
-      </div>
-      <span class="scroll-cue" id="lab-work-cue" hidden>Scroll for brief</span>
-    </div>
-    <section class="protocol-strip" aria-label="Research Dept">
-      <div class="protocol-strip-head">
-        <p class="protocol-equipped">Protocol · <strong id="lab-protocol">None</strong></p>
-        <button type="button" id="research-button" aria-haspopup="dialog" aria-controls="research-dept" aria-keyshortcuts="B">Research Dept <kbd>[B]</kbd></button>
-      </div>
+    <div class="lab-notes">
+      <p class="research" id="lab-research" hidden><strong>Cascade research</strong> · <span id="lab-research-status"></span></p>
+      <div class="protocol-metrics" id="lab-disciplines" aria-label="Research progress"></div>
       <div class="lab-executive" id="lab-executive" hidden>
         <strong>Board of Directors defeated</strong>
         <button type="button" id="executive-plating-toggle" aria-pressed="false" aria-label="Executive Plating (cosmetic)">Executive Plating: Off</button>
       </div>
-      <div class="protocol-metrics" id="lab-disciplines" aria-label="Research progress"></div>
       <p class="protocol-warning" id="lab-discipline-warning" role="status" hidden>Session only: research could not be saved. Progress and your equipped protocol may be lost on reload.</p>
-    </section>
-    <p class="controls dim"><span class="key">A / D</span> select · <span class="key">WASD / Arrows</span> move · <span class="key">Space</span> dash · <span class="key">?</span> help</p>
+      <p class="controls dim"><span class="key">A / D</span> select kit · <span class="key">WASD / Arrows</span> move · <span class="key">Space</span> dash · <span class="key">?</span> help</p>
+    </div>
   </div>
+  <footer class="lab-dock">
+    <div class="lab-launch">
+      <button type="button" class="primary" id="deploy" aria-describedby="field-brief">Deploy <kbd>[Space]</kbd></button>
+      <p id="field-brief"></p>
+    </div>
+    <div class="lab-destinations" role="group" aria-label="Lab departments">
+      <button type="button" id="engineer" aria-haspopup="dialog" aria-controls="engineering-bench" aria-keyshortcuts="E">Engineer <kbd>[E]</kbd></button>
+      <button type="button" id="garage-open" aria-haspopup="dialog" aria-controls="garage" aria-keyshortcuts="G">Garage <kbd>[G]</kbd></button>
+      <button type="button" id="research-button" aria-haspopup="dialog" aria-controls="research-dept" aria-keyshortcuts="B">Research Dept <kbd>[B]</kbd></button>
+    </div>
+  </footer>
 </div></div>
 
 <div id="field-auth" role="dialog" aria-modal="true" aria-labelledby="field-heading" aria-describedby="field-instructions" hidden>
@@ -8263,6 +8514,7 @@ function buildWorld() {
   a.sunHome = sun.position.clone();
   scene.add(sun.target);
   a.stage = rangeStage();
+  a.titleReduced = matchMedia('(prefers-reduced-motion: reduce)');
   a.fittings = rangeMechFittings();
   a.rig = rangeMech(false);
   a.hero = rangeMech(true);
@@ -8331,6 +8583,10 @@ function buildWorld() {
   new ResizeObserver(() => {
     if (!a.title && !hud.hidden && hud.getBoundingClientRect().bottom !== a.hudBottom) resizeWorld();
   }).observe(hud, { box: 'border-box' });
+  const rigWindow = $('lab-rig-window');
+  new ResizeObserver(() => {
+    if (state === 'title') frameLabRig(rigWindow);
+  }).observe(rigWindow, { box: 'border-box' });
   resizeWorld();
 }
 
@@ -11175,6 +11431,21 @@ function rangeFoundryDraw(view, layout, site) {
   foundryDrawPlaques(view);
 }
 
+// Project the existing title stage through the rig bay without a second
+// renderer. The survey is a separate diagram and never builds a combat field.
+function frameLabRig(rigWindow) {
+  const { left, top, right, bottom, width, height } = rigWindow.getBoundingClientRect();
+  if (!width || !height) return;
+  renderer.domElement.style.setProperty('--lab-rig-window',
+    `inset(${top}px ${innerWidth - right}px ${innerHeight - bottom}px ${left}px)`);
+  const spread = .285 * Math.max(1, 1.14 * height / width);
+  camera.fov = 2 * Math.atan(spread) * 180 / Math.PI;
+  camera.position.set(3.36, 2.75, 5.80);
+  camera.lookAt(.04, 1.29, 0);
+  camera.setViewOffset(width, height, -left, -top, innerWidth, innerHeight);
+  camera.updateMatrixWorld();
+}
+
 function resizeWorld() {
   const a = rangeArt;
   if (!a.built) return;
@@ -11249,14 +11520,12 @@ function resizeWorld() {
     a.follow = null;
   }
   camera.far = a.cameraFar;
-  camera.clearViewOffset();
   if (title) {
-    camera.fov = rangeClamp(2 * Math.atan(.51 / camera.aspect) * 180 / Math.PI, 35, 75);
-    camera.position.set(3.72, 3.09, 6.27);
-    camera.lookAt(.08, 1.23, 0);
-    camera.setViewOffset(innerWidth, innerHeight, -.22 * innerWidth, 0, innerWidth, innerHeight);
-    camera.updateMatrixWorld();
+    frameLabRig($('lab-rig-window'));
   } else {
+    // setViewOffset uses the title window's aspect; restore the full game view.
+    camera.aspect = innerWidth / innerHeight;
+    camera.clearViewOffset();
     camera.fov = a.fov;
     camera.updateProjectionMatrix();
     const hud = $('hud');
@@ -12991,17 +13260,20 @@ function drawWorld(dt) {
     ability.next = 0;
   }
   if (a.title) {
-    const t = a.time, hero = a.hero;
+    const reduced = a.titleReduced.matches, t = reduced ? 0 : a.time, hero = a.hero;
     hero.root.rotation.y = -.18 + Math.sin(t * .53) * .12;
     hero.core.position.y = Math.sin(t * 1.65) * .018;
     hero.gun.rotation.x = -.08 + Math.sin(t * 1.51) * .037;
     rangeTrialDress(hero, equippedProtocol, rangeTrialLoadout(), a.trialLibrary, t);
     a.trialTitle.rotation.y = hero.root.rotation.y;
-    rangeTrialShowcase(a.trialShowcase, hero, a.trialTitle, dt, innerHeight * renderer.getPixelRatio(), false);
-    for (let i = 0; i < 42; i++) {
-      const spin = i * 2.39996 + t * .1, cycle = (t * .15 + i * .619) % 1, r = 1.72 + i % 6 * .26;
-      rangeSpark(Math.cos(spin) * r, -.44 + 3.85 * cycle, Math.sin(spin) * r - .7,
-        .032 + i % 6 * .009, i % 4 ? a.tint.cold : a.tint.helio, Math.sin(cycle * Math.PI) * .47);
+    a.trialTitle.visible = !reduced;
+    if (!reduced) {
+      rangeTrialShowcase(a.trialShowcase, hero, a.trialTitle, dt, innerHeight * renderer.getPixelRatio(), false);
+      for (let i = 0; i < 42; i++) {
+        const spin = i * 2.39996 + t * .1, cycle = (t * .15 + i * .619) % 1, r = 1.72 + i % 6 * .26;
+        rangeSpark(Math.cos(spin) * r, -.44 + 3.85 * cycle, Math.sin(spin) * r - .7,
+          .032 + i % 6 * .009, i % 4 ? a.tint.cold : a.tint.helio, Math.sin(cycle * Math.PI) * .47);
+      }
     }
   } else {
     if (a.scrolling) {
@@ -20725,7 +20997,7 @@ function paintResearch(unlockedNow = false) {
 }
 
 function build() {
-  readout('field-brief', `Clear Wave ${fieldExtractionWave} to unlock extraction or stay for overtime. Liability stays with you.`);
+  readout('field-brief', `Clear Wave ${fieldExtractionWave} to extract, or keep fighting.`);
   readout('field-help', `Each wave has a fixed threat budget. More of it becomes available every second. Defeats speed up deployment without increasing the budget. Clear the wave by defeating every hostile after deployment is complete. Then authorize one experiment or skip. Install up to ${fieldSlotLimit} different experiments and raise them to rank ${fieldRankLimit}. Rarity never changes. Extract after Wave ${fieldExtractionWave} or any later clear. Experiments last for this test only.`);
   if (!FIXED_SEED) {
     syncCascadeResearch();
@@ -20743,17 +21015,24 @@ function build() {
   paintLabResearchSummaries();
   const lastField = FIXED_SEED ? 'range' : saved.get('field', 'range');
   labSitePicker.value = typeof lastField === 'string' && Object.hasOwn(combatSites, lastField) ? lastField : 'range';
+  const survey = $('lab-survey'), plates = survey.querySelectorAll('[data-survey]');
+  const siteBriefs = {
+    range: ['Proving ground', 'Compact test bay · fixed view', 'Keep moving when the bay fills up. There’s nowhere else to go.'],
+    flats: ['Mast circuit', 'Open salt yard · scrolling view · directional speed pads', 'Follow the chevrons for a boost, or duck under a gantry to block a hit.'],
+    narrows: ['Sandstone cuts', 'Winding corridors between ridges', 'Rock blocks movement and direct fire. Mortars and orbitals can hit over it.'],
+    ice: ['Packed routes', 'Slippery packed routes · breakable ice plates', 'Stay on packed ice, or break a crossing behind you to slow pursuers.'],
+    freight: ['Tracks 1 / 2', 'Two active tracks · moving freight trains', 'Wait for the last car to clear. Trains block direct fire, not artillery.'],
+    scrapyard: ['Salvage lots', 'Volatile scrap · delayed chain explosions', 'Lure enemies toward a pile, then get outside the marked blast zone.'],
+    foundry: ['Production lines', 'Reversible conveyors, hydraulic presses and molten channels', 'Either side can trigger machinery. Leave the marked zone before impact.'],
+  };
   const paintSiteDetail = () => {
-    const detail = {
-      range: 'Compact test bay · fixed view',
-      flats: 'Open salt yard · scrolling view · directional speed pads',
-      narrows: 'Winding corridors between ridges. Rock blocks movement and direct fire. Mortars, orbitals, and artillery cross rock. No pads or buffs.',
-      ice: 'Scrolling ice shelf · slippery packed routes · breakable ice plates',
-      freight: 'Scrolling rail yard · two tracks with moving freight trains · five timetable trials in the Garage',
-      scrapyard: 'Scrolling salvage yard · volatile scrap can trigger chain explosions · five scrap trials in the Garage',
-      foundry: 'Scrolling factory · reversible conveyors, hydraulic presses and molten channels',
-    };
-    readout('site-detail', detail[labSitePicker.value]);
+    const site = labSitePicker.value;
+    const [caption, detail, advice] = siteBriefs[site];
+    survey.dataset.site = site;
+    for (const plate of plates) plate.toggleAttribute('hidden', plate.dataset.survey !== site);
+    readout('lab-survey-index', caption);
+    readout('site-detail', detail);
+    readout('site-advice', advice);
   };
   labSitePicker.addEventListener('change', paintSiteDetail);
   paintSiteDetail();
