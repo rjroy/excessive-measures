@@ -5652,6 +5652,7 @@ function rangeArena() {
     // Armoured cassettes have a graphite gasket, chamfered cap, vented
     // heat sink, and a recessed task light facing the steel deck.
     for (const u of end ? [-13.2, -7.8, 7.8, 13.2] : [-5.85, 0, 5.85]) {
+      atmosphereSource(rangeArt.atmosphere.sources.range, 'vent', ...pos(u, .82, 2.17), -Math.PI / 2 - yaw);
       panel(armor, u, 1.94, 4.94, 1.74, .54, .59, 'bevel');
       panel(m.joint, u, 1.98, 4.46, 1.41, .61, .21, 'bevel');
       panel(steel, u, 2.17, 4.22, .87, .72, .18, 'bevel');
@@ -9702,6 +9703,7 @@ function buildWorld() {
   a.arena = new THREE.Group();
   a.range = new THREE.Group();
   a.arena.add(a.range);
+  a.atmosphere = fieldAtmosphere(a.arena);
   a.sunHome = sun.position.clone();
   scene.add(sun.target);
   a.stage = rangeStage();
@@ -11874,6 +11876,7 @@ function foundryFloor(art, deck) {
     for (let x = -halfX + 1; x < halfX; x += 2) fill(pit, .76, x, z - .29, .23, .63);
     for (let x = -halfX + 6; x < halfX - 3; x += 18) {
       if (!foundrySignFree(art, { x, z, w: 3.8, d: 1.16 })) continue;
+      atmosphereSource(art.air, 'cinder', x, .10, z, .20);
       pool('#f37730', .44, x, z, 5.1, 3.58);
       fill(bare, .54, x - 1.94, z - .59, 3.94, 1.27);
       fill(pit, .86, x - 2, z - .64, 3.94, 1.23);
@@ -12311,6 +12314,28 @@ function foundryLineArt(art, line, id, pressId) {
   return { belt, pads, troughs, next, armed, live, pressName, outletNames, plateTarget, valveTargets };
 }
 
+function foundryAirHousings(art, deck) {
+  const { m, shell, reserved, air } = art;
+  // Flush extraction housings sit in spare strips rather than on a press,
+  // belt or switch. Like the slotted floor covers, they are scenery only.
+  // Receiving's east service aisle is clear beyond the 01A outlet bank
+  // and upstream of the 02A deck, in view from both sides of the press.
+  for (const [x, z] of [[-9, 8], [9.5, -13], [25.6, -19], [-49, -8], [-32, 34], [49, -13], [38, 35]]) {
+    const space = { x: x + .25, z, w: 3.6, d: 2.1 };
+    if (!foundrySignFree(art, space, .45) || deck.some(wire => {
+      if (wire.kind !== FOUNDRY_MARK.wire) return false;
+      const dx = Math.cos(wire.angle) * wire.w / 2, dz = Math.sin(wire.angle) * wire.w / 2;
+      return atmosphereSegmentDistance2(x, z, wire.x - dx, wire.z - dz, wire.x + dx, wire.z + dz) < 1.08 ** 2;
+    })) continue;
+    reserved.push({ x, z, w: 1.35, d: .78 });
+    rangePart(shell, m.iron, [1.35, .19, .78], [x, .095, z], 'bevel');
+    rangePart(shell, m.steel, [1.15, .10, .65], [x, .22, z], 'bevel');
+    for (let i = -2; i <= 2; i++)
+      rangePart(shell, m.rail, [.083, .036, .48], [x + i * .18, .28, z]);
+    atmosphereSource(air, 'steam', x, .31, z, -.22);
+  }
+}
+
 function foundryBind(view, layout, site) {
   const { root, m, clock } = view;
   if (view.layout) {
@@ -12338,7 +12363,8 @@ function foundryBind(view, layout, site) {
   const label = (text, x, y, z, h, w) => labels.push({ text, x, y, z, h, w });
   const obstacles = [...layout.presses, ...layout.lines.flatMap(l => [l.belt, l.trip, l.plate, l.gate, l.valve, ...l.channels])];
   const reserved = obstacles.map(o => ({ owner: o, x: o.x, z: o.z, w: o.w ?? 2 * (o.r + .48), d: o.d ?? 2 * (o.r + .48) }));
-  const art = { root: patch, shell, m, mark, label, labels, tags, site, obstacles, reserved, outletSigns: [], plaques: [] };
+  const air = view.air = [];
+  const art = { root: patch, shell, m, mark, label, labels, tags, site, obstacles, reserved, outletSigns: [], plaques: [], air };
   const ids = new Map(layout.presses.map((press, i) => [press, { name: String(i + 1).padStart(2, '0'), feed: 0 }]));
   view.presses = layout.presses.map(p => foundryPressArt(art, p, ids.get(p).name));
   view.lines = layout.lines.map(line => {
@@ -12369,6 +12395,7 @@ function foundryBind(view, layout, site) {
   });
   foundryPowerArt(art, layout, site);
   for (const { box, text, dir } of art.outletSigns) foundryOutletSign(art, box, text, dir);
+  foundryAirHousings(art, deck);
   foundryFloor(art, deck);
   patch.add(rangeBake(shell, { receive: true }));
   foundryLettering(patch, labels);
@@ -14436,6 +14463,339 @@ function rangeDrawLock() {
   lock.material.uniforms.life.value = .64 * rangeClamp(left / .14);
 }
 
+// Field air is a single translucent draw. The long axis follows the local
+// wind in world space; even the inclined wisps are occluded by field art.
+const fieldAirVertex = `
+  attribute vec3 airOrigin;
+  attribute vec4 airForm, airTint;
+  attribute vec3 airGrain;
+  varying vec4 mist;
+  varying vec3 grain;
+  varying vec2 card;
+  #include <fog_pars_vertex>
+  void main() {
+    card = uv * 2. - 1.;
+    mist = airTint;
+    grain = airGrain;
+    float c = cos(airForm.z), s = sin(airForm.z);
+    float u = position.x * airForm.x, v = -position.y * airForm.y;
+    float across = v * cos(airForm.w);
+    vec3 offset = vec3(c*u-s*across, v*sin(airForm.w), s*u+c*across);
+    vec4 mvPosition = modelViewMatrix * vec4(airOrigin + offset, 1.);
+    gl_Position = projectionMatrix * mvPosition;
+    #include <fog_vertex>
+  }`;
+const fieldAirFragment = `
+  varying vec4 mist;
+  varying vec3 grain;
+  varying vec2 card;
+  #include <fog_pars_fragment>
+  float ink(vec2 p) {
+    vec3 q = fract(vec3(p.xyx) * .1031);
+    q += dot(q, q.yzx + 33.33);
+    return fract((q.x+q.y)*q.z);
+  }
+  float airNoise(vec2 p) {
+    vec2 i = floor(p), f = fract(p);
+    f = f*f*(3.-2.*f);
+    return mix(mix(ink(i), ink(i+vec2(1.,0.)), f.x),
+               mix(ink(i+vec2(0.,1.)), ink(i+1.), f.x), f.y);
+  }
+  void main() {
+    vec2 p = card;
+    float age = grain.y, seed = grain.z;
+    float a, tone = 0.;
+    if (grain.x < .5 || grain.x > 3.5) {
+      // A feathered, ragged edge and folded bands inside it, not a solid
+      // disk or a ring. Pull the grain through the silhouette as it unrolls.
+      vec2 q = p * vec2(3.5, 2.1) + vec2(seed*19.-age*1.8, seed*7.);
+      float curl = airNoise(q*.8);
+      float fold = airNoise(q*2.2+vec2(curl, age*.9));
+      p.y += (curl-.50)*.55 + .14*sin(3.1*p.x+seed*9.+age*2.5);
+      float taper = 1. - .28*p.x;
+      a = 1.-smoothstep(.10,.99,length(vec2(p.x, p.y/taper*1.11)));
+      a *= .42 + .58*smoothstep(.22,.69,fold*.55+curl*.45);
+      a *= 1.-smoothstep(.7,1.,abs(card.y));
+      tone = (fold-.42)*.13;
+      if (grain.x > 3.5) {
+        // Steam and exhaust expand into overlapping lobes around a
+        // denser core; keep the silhouette feathered rather than opaque.
+        vec2 crown = (p-vec2(-.19,.16)) * vec2(1.22,1.62);
+        vec2 shoulder = (p-vec2(.26,-.20)) * vec2(1.5,1.76);
+        float body = 1.-smoothstep(.19,.98,min(length(crown),length(shoulder)));
+        float edge = 1.-smoothstep(.79,1.,max(abs(card.x),abs(card.y)));
+        a = max(a, body * edge * (.43+.53*fold));
+        tone = (fold-.39)*.37;
+      }
+    } else if (grain.x < 1.5) {
+      // Soft, uneven flakes, not starbursts or emissive sparks.
+      p.y += p.x*.23;
+      a = (1.-smoothstep(.18,.92,length(p))) * (.72+.28*airNoise(p*2.8+seed*8.));
+      tone = .07;
+    } else if (grain.x < 2.5) {
+      // Creased paper / sheet offcuts. One fold catches the light on a tumble.
+      p.x += .22*p.y;
+      float cut = max(abs(p.x)+.30*p.y, abs(p.y)+.22*p.x);
+      cut = max(cut, seed < .48 ? p.x-p.y*.58+.16 : -.88*p.x-p.y*.53+.18);
+      a = 1.-smoothstep(.76,.94,cut);
+      float crease = p.x+.42*p.y-.06;
+      tone = mix(-.35,.28,smoothstep(-.06,.08,crease));
+      tone += .18*(1.-smoothstep(.01,.15,abs(crease)));
+    } else {
+      a = (1.-smoothstep(.26,.90,length(p*vec2(1.,1.24)))) * (.74+.26*airNoise(p*3.+seed));
+    }
+    a *= mist.a;
+    if (a < .008) discard;
+    gl_FragColor = vec4(mist.rgb * (1.+tone), a);
+    #include <colorspace_fragment>
+    #include <fog_fragment>
+  }`;
+
+function fieldAtmosphere(parent) {
+  const group = new THREE.Group();
+  group.name = 'field-atmosphere';
+  group.visible = false;
+  parent.add(group);
+  const limit = 160;
+  const plane = new THREE.PlaneGeometry(1, 1), geometry = new THREE.InstancedBufferGeometry();
+  geometry.setIndex(plane.index);
+  geometry.setAttribute('position', plane.attributes.position);
+  geometry.setAttribute('uv', plane.attributes.uv);
+  const stream = (name, size) => {
+    const attr = new THREE.InstancedBufferAttribute(new Float32Array(limit * size), size);
+    geometry.setAttribute(name, attr.setUsage(THREE.DynamicDrawUsage));
+    return attr;
+  };
+  const origin = stream('airOrigin', 3), form = stream('airForm', 4);
+  const tint = stream('airTint', 4), grain = stream('airGrain', 3);
+  const material = new THREE.ShaderMaterial({
+    uniforms: THREE.UniformsUtils.clone(THREE.UniformsLib.fog), fog: true,
+    vertexShader: fieldAirVertex, fragmentShader: fieldAirFragment,
+    transparent: true, depthTest: true, depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.frustumCulled = false; // Individual cards are culled by world distance before submission.
+  mesh.renderOrder = -6; // Let gameplay markings and warning overlays draw over the air.
+  geometry.instanceCount = 0;
+  group.add(mesh);
+  return { group, geometry, limit, origin, form, tint, grain, count: 0, at: -1,
+    sources: fieldAtmosphereLayout(), reduced: matchMedia('(prefers-reduced-motion: reduce)') };
+}
+
+function atmosphereSource(list, kind, x, y, z, yaw) {
+  // Offset the emission beats with coordinates, not either RNG.
+  const value = (x * .233 + z * .411) * 1.618;
+  list.push({ kind, x, y, z, yaw, beat: value - Math.floor(value) });
+}
+
+function atmosphereSegmentDistance2(x, z, ax, az, bx, bz) {
+  const dx = bx - ax, dz = bz - az;
+  const length2 = dx * dx + dz * dz;
+  const t = length2 > 0 ? rangeClamp(((x - ax) * dx + (z - az) * dz) / length2) : 0;
+  return (x - ax - t * dx) ** 2 + (z - az - t * dz) ** 2;
+}
+
+function fieldAtmosphereLayout() {
+  const flats = [], narrows = [], ice = [], freight = [], scrapyard = [];
+  // Keep a clear band around the complete circuit, including its entry spur.
+  // Test a disc containing the full path of the widest sheet, not just its origin.
+  const corner = { x: flatsMast.x, z: 0 };
+  const roads = [...flatsRoutes, [{ x: -3, z: 0 }, corner], [corner, flatsMast]];
+  for (let j = -4; j <= 4; j++) for (let i = -6; i <= 6; i++) {
+    const x = i * 8.8 + (j & 1) * 2.6, z = 1.5 + j * 8.4, yaw = -.25;
+    const cx = x + 2.8 * Math.cos(yaw), cz = z + 2.8 * Math.sin(yaw);
+    if (roads.some(([a, b]) => atmosphereSegmentDistance2(cx, cz, a.x, a.z, b.x, b.z) < 5.8 ** 2) ||
+        combatSites.flats.pads.some(([px, pz]) => (px - cx) ** 2 + (pz - cz) ** 2 < 6.9 ** 2) ||
+        flatsLandmarks.some(stop => (stop.x - cx) ** 2 + (stop.z - cz) ** 2 < 9.4 ** 2)) continue;
+    atmosphereSource(flats, 'salt', x, .13, z, yaw);
+  }
+  for (const [i, { x1, x2, z1, z2 }] of narrowsWalls.entries()) {
+    const east = x2 - x1 > z2 - z1, yaw = east ? 0 : Math.PI / 2;
+    for (const side of [-1, 1]) for (const slot of [.24, .65]) {
+      const x = east ? x1 + slot * (x2 - x1) : side < 0 ? x1 - .88 : x2 + .88;
+      const z = east ? side < 0 ? z1 - .88 : z2 + .88 : z1 + slot * (z2 - z1);
+      atmosphereSource(narrows, 'ochre', x, .16, z, i % 2 ? yaw + Math.PI : yaw);
+    }
+  }
+  for (let j = -6; j <= 6; j++) for (let i = -8; i <= 8; i++) {
+    const x = 7.1 * i + 2.4 * Math.sin(j * 3.29 + i * 4.1);
+    const z = 6.1 * j + 1.7 * Math.sin(i * 2.21 + j * 1.28);
+    atmosphereSource(ice, 'flake', x, 1.5, z, .48);
+  }
+  // Low powder peels away from the permanent blue faces, not from a crack.
+  for (const route of icePackedRoutes) for (const [x, z] of route.slice(1)) {
+    if (!x && !z) continue;
+    atmosphereSource(ice, 'powder', x - 1.4, .24, z - .4, .38);
+  }
+  for (let x = -48; x <= 48; x += 12) for (const z of [-13.6, 3.7, 13.4]) {
+    if (freightWalls.some(([x1, z1, x2, z2]) => x + 5 > x1 && x - 1 < x2 && z + 1 > z1 && z - 1 < z2)) continue;
+    atmosphereSource(freight, 'grit', x, .13, z, -.10);
+  }
+  for (let j = -5; j <= 5; j++) for (let i = -6; i <= 6; i++) {
+    const x = i * 8.4 + (j & 1) * 2.0 - 2.8, z = j * 7.6;
+    if (Math.abs(x) < 7 && Math.abs(z - 5.1) < 2.9) continue; // Sorting apron lettering.
+    if (scrapyardRows.some(([px, pz, w, d]) =>
+      x + 4 > px - 1.25 && x - 1.1 < px + w + 1.25 &&
+      z + 2.2 > pz - 1.25 && z - 1.1 < pz + d + 1.25)) continue;
+    atmosphereSource(scrapyard, 'offcut', x, .19, z, .30);
+  }
+  return { range: [], flats, narrows, ice, freight, scrapyard };
+}
+
+const fieldAirProfiles = Object.fromEntries(Object.entries({
+  // Sprite, Dark / Latte ink, particles per period, period and lifetime,
+  // travel [along, rise, crosswind], start/end span, girth ratio, opacity.
+  vent:   [0, '#d5eff5', '#577484', 3, 3.6, 1.42, [1.19, .52, .35], [.83, 2.22], .65, .54],
+  salt:   [0, '#fff1ca', '#887961', 2, 5.2, 3.8, [5.45, .17, .18], [2.55, 5.3], .21, .42],
+  ochre:  [0, '#dfb486', '#f0c99a', 2, 4.8, 2.15, [2.35, .20, .16], [1.12, 2.70], .32, _light ? .62 : .46],
+  flake:  [1, '#e8f7ff', '#f8fcff', 2, 3.9, 2.65, [3.0, -1.07, .25], [.18, .30], .76, .65],
+  powder: [0, '#e9f7ff', '#eaf4fc', 2, 4.9, 2.4, [2.75, .25, .17], [1.05, 3.05], .38, .47],
+  grit:   [0, '#c0b6a3', '#d6d0bf', 2, 4.7, 2.6, [3.7, .13, .08], [1.2, 3.5], .25, _light ? .64 : .40],
+  soot:   [4, '#30333c', '#343b43', 5, .60, .57, [10.6, 2.35, .26], [.70, 3.15], .65, .79],
+  offcut: [2, '#c6c0af', '#504d48', 3, 4.5, 2.42, [2.75, .17, .31], [.70, .91], .72, .79],
+  steam:  [4, '#f0f3ec', '#4e6877', 4, 4.4, 2.08, [1.24, 1.85, .28], [.96, 3.12], .78, .74],
+  cinder: [3, '#dcaa89', '#683d2f', 3, 4.3, 2.35, [.89, 1.62, .20], [.48, .24], .82, .81],
+}).map(([kind, [sprite, dark, light, count, period, life, travel, span, girth, opacity]]) =>
+  [kind, { sprite, color: new THREE.Color(_light ? light : dark), count, period, life, travel, span, girth, opacity }]));
+
+function atmosphereFoundryBox(x, z, box, pad) {
+  return Math.abs(x - box.x) < box.w / 2 + pad && Math.abs(z - box.z) < box.d / 2 + pad;
+}
+
+function atmosphereFoundryPad(x, z, control, pad) {
+  return combatDist2(x, z, control.x, control.z) < (control.r + pad + .7) ** 2;
+}
+
+function atmosphereQuiet(x, z, pad) {
+  const { p, enemies, strikes, zones, mines, scrapyard, foundry } = sim;
+  const d2 = (p.x - x) ** 2 + (p.z - z) ** 2;
+  const inner = 3.55 + pad, outer = inner + 2.9;
+  let quiet = rangeClamp((d2 - inner ** 2) / (outer ** 2 - inner ** 2));
+  if (!quiet) return 0;
+  for (const e of enemies) {
+    if (e.hp <= 0 || e.burrowed) continue;
+    if ((e.x - x) ** 2 + (e.z - z) ** 2 < (3 + pad) ** 2) {
+      quiet *= .65;
+      if (quiet < .12) return 0;
+    }
+  }
+  for (const strike of strikes) {
+    const { shape, r, length, angle } = strike;
+    if (combatHostileCanceled(strike)) continue;
+    if (shape === 'strip' || strike.kind === 'shear' || strike.kind === 'collector') {
+      const dx = x - strike.x, dz = z - strike.z, c = Math.cos(angle), s = Math.sin(angle);
+      if (Math.abs(dx * c + dz * s) < length + pad && Math.abs(dz * c - dx * s) < r + pad) return 0;
+    } else if ((x - strike.x) ** 2 + (z - strike.z) ** 2 < ((shape === 'sweep' ? length : r) + pad) ** 2 ||
+      shape === 'drift' && atmosphereSegmentDistance2(x, z, strike.x, strike.z, strike.endX, strike.endZ) < (r + pad) ** 2) return 0;
+  }
+  for (const zone of zones) if ((x - zone.x) ** 2 + (z - zone.z) ** 2 < (zone.r + pad) ** 2) return 0;
+  for (const mine of mines) if ((x - mine.x) ** 2 + (z - mine.z) ** 2 < (1.3 + pad) ** 2) return 0;
+  if (scrapyard) for (const h of scrapyard.hazards)
+    if ((x - h.x) ** 2 + (z - h.z) ** 2 < (h.r + pad) ** 2) return 0;
+  if (foundry) {
+    for (const press of foundry.presses)
+      if (atmosphereFoundryBox(x, z, press, pad)) return 0;
+    for (const line of foundry.lines) {
+      const { belt, trip, plate, gate, valve, channels } = line;
+      if (atmosphereFoundryBox(x, z, belt, pad) ||
+          atmosphereFoundryPad(x, z, trip, pad) || atmosphereFoundryPad(x, z, plate, pad) ||
+          atmosphereFoundryPad(x, z, gate, pad) || atmosphereFoundryPad(x, z, valve, pad)) return 0;
+      for (const outlet of channels)
+        if (atmosphereFoundryBox(x, z, outlet, pad)) return 0;
+    }
+  }
+  return quiet;
+}
+
+function atmosphereIceClear(x, z) {
+  if (iceOutsideShelf(x, z, sim.ice)) return false;
+  const plate = icePlateAt(x, z);
+  return !plate || plate.collapseAt === null && plate.remaining === plate.capacity;
+}
+
+function atmosphereEmit(air, kind, ox, oy, oz, yaw, beat, time, strength = 1) {
+  const { p } = sim;
+  const dx = ox - p.x, dz = oz - p.z;
+  // A stack can be farther away than the visible portion of its wake.
+  if (kind !== 'soot' && dx * dx + dz * dz > 45 ** 2) return;
+  const { sprite, color, count, period, life, travel, span, girth, opacity } = fieldAirProfiles[kind];
+  const [along, rise, cross] = travel, c = Math.cos(yaw), s = Math.sin(yaw);
+  for (let j = 0; j < count && air.count < air.limit; j++) {
+    const beatTime = time / period + beat + j / count, cycle = Math.floor(beatTime);
+    const age = (beatTime - cycle) * period / life;
+    if (age >= 1) continue;
+    const variation = Math.sin((beat + j) * 72.11 + cycle * 2.39);
+    const phase = age * Math.PI, flutter = Math.sin(phase * 2.6 + variation * 4.7);
+    const side = cross * (variation * .7 + flutter * .3 * age);
+    const x = ox + c * along * age - s * side;
+    const z = oz + s * along * age + c * side;
+    const fade = rangeClamp((40 ** 2 - (x - p.x) ** 2 - (z - p.z) ** 2) / (40 ** 2 - 29 ** 2));
+    if (fade === 0) continue;
+    const y = oy + rise * (sprite === 4 ? age ** .72 : age) + (sprite === 2 ? .25 + .19 * flutter : 0);
+    const width = (span[0] + (span[1] - span[0]) * age) * (.88 + variation * .12 + .12);
+    if (sim.ice && (!atmosphereIceClear(x, z) ||
+      kind === 'powder' && (!atmosphereIceClear(x + c * width * .43, z + s * width * .43) ||
+                            !atmosphereIceClear(x - c * width * .43, z - s * width * .43)))) continue;
+    const alpha = opacity * Math.sin(phase) * strength *
+      atmosphereQuiet(x, z + y * .18, .32 + width * .47) * fade;
+    if (alpha < .018) continue;
+    const i = air.count++, sheet = sprite === 0 || sprite === 4;
+    const angle = yaw + (sprite === 2 ? variation * 2.4 + age * 3 : sheet ? .12 * flutter : variation * .34);
+    const tilt = sprite === 2 ? 1.12 * flutter : sprite === 1 ? .47 :
+      sprite === 4 ? .42 + .17 * variation : sheet ? .25 + .14 * variation : .24;
+    air.origin.setXYZ(i, x, y, z);
+    air.form.setXYZW(i, width, width * girth, angle, tilt);
+    air.tint.setXYZW(i, color.r, color.g, color.b, alpha);
+    air.grain.setXYZ(i, sprite, age, (variation + 1) * .5);
+  }
+}
+
+function atmosphereFreightGrit(view, x, z) {
+  let strength = 1;
+  for (const { z: railZ, dir, length } of sim.freight.lines) {
+    const { train } = view.tracks[Number(railZ > 0)];
+    if (!train.visible) continue;
+    // Quiet each patch against the occupied span, not the nose's distance
+    // to the player. A train at the far end cannot switch the whole yard.
+    const front = train.position.x, tail = front - dir * length;
+    const along = Math.max(Math.min(front, tail) - x, x - Math.max(front, tail), 0);
+    const distance = Math.hypot(along, z - railZ);
+    strength = Math.min(strength, .36 + .64 * THREE.MathUtils.smoothstep(distance, 5, 23));
+  }
+  return strength;
+}
+
+function drawFieldAtmosphere(a) {
+  const air = a.atmosphere;
+  const reduced = air.reduced.matches;
+  air.group.visible = (state === 'playing' || state === 'paused') && !reduced;
+  if (reduced) air.at = -1;
+  if (!air.group.visible) return;
+  if (air.at === sim.time || air.at >= 0 && (state === 'paused' || fieldOffer)) return;
+  air.at = sim.time;
+  air.count = 0;
+  if (a.inFreight) {
+    for (const line of sim.freight.lines) {
+      const { train } = a.freight.tracks[Number(line.z > 0)];
+      if (!train.visible) continue;
+      // Twin stacks at local (-5.16, 2.99, ±.43). Backward travel ends
+      // over the first wagon. The puffs use the same distance fade as field air.
+      const ox = train.position.x - line.dir * 5.16 * train.scale.x;
+      const yaw = line.dir > 0 ? Math.PI : 0;
+      atmosphereEmit(air, 'soot', ox, 3.06, line.z - .43, yaw, .52, sim.freight.time, .79);
+      atmosphereEmit(air, 'soot', ox, 3.06, line.z + .43, yaw, .15, sim.freight.time, .79);
+    }
+  }
+  const sources = a.inFoundry ? a.foundry.air : a.inFreight ? air.sources.freight : a.inIce ? air.sources.ice :
+    a.inNarrows ? air.sources.narrows : a.inScrapyard ? air.sources.scrapyard : a.inFlats ? air.sources.flats : air.sources.range;
+  for (const { kind, x, y, z, yaw, beat } of sources) {
+    const strength = a.inFreight ? atmosphereFreightGrit(a.freight, x, z) : 1;
+    atmosphereEmit(air, kind, x, y, z, yaw, beat, air.at, strength);
+  }
+  air.geometry.instanceCount = air.count;
+  if (air.count) air.origin.needsUpdate = air.form.needsUpdate = air.tint.needsUpdate = air.grain.needsUpdate = true;
+}
+
 function drawWorld(dt) {
   const a = rangeArt;
   if (a.title !== (state === 'title') || a.site !== sim.site) resizeWorld();
@@ -14531,6 +14891,7 @@ function drawWorld(dt) {
     rangeVolleyEnd();
     rangeTrialDrawFx(trialFx, state === 'paused' ? 0 : dt, innerHeight * renderer.getPixelRatio());
   }
+  drawFieldAtmosphere(a);
   $('freight-signals').hidden = !a.inFreight || state !== 'playing' || Boolean(fieldOffer);
   if (!a.inFoundry) $('foundry-target').hidden = true;
   rangeDrawLock();
@@ -22774,6 +23135,7 @@ function reset() {
   activeProtocol = FIXED_SEED ? 'none' : equippedProtocol;
   resetCombat(labSitePicker.value);
   rangeArt.follow = null;
+  if (rangeArt.atmosphere) rangeArt.atmosphere.at = -1;
   // Flush the previous field even when retrying before another draw.
   for (const effect of rangeArt.effects) effect.mesh.visible = false;
   rangeArt.aimLeft = 0;

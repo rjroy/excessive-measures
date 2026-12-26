@@ -78,8 +78,18 @@ test('debrief input and Field preference in Chromium', {
       }
       const placeFoundryBody = (body, { x, z }) => Object.assign(body, { x, z, vx: 0, vz: 0 });
       function fieldDrawLoad() {
-        const { calls, triangles, points, lines } = renderer.info.render;
-        return calls + triangles + points + lines;
+        // Sample combat submissions after drawWorld updates the scene, without
+        // counting the changing atmospheric geometry or altering pixel probes.
+        const atmosphere = scene.getObjectByName('field-atmosphere');
+        const wasVisible = atmosphere?.visible;
+        if (atmosphere) atmosphere.visible = false;
+        try {
+          renderer.render(scene, camera);
+          const { calls, triangles, points, lines } = renderer.info.render;
+          return calls + triangles + points + lines;
+        } finally {
+          if (atmosphere) atmosphere.visible = wasVisible;
+        }
       }
       // The final instance group is the floor shadow, not part of the model.
       const modelBodyGroups = kind => rangeArt.creatures[kind]?.set.slice(0, -1) ?? [];
@@ -247,7 +257,6 @@ test('debrief input and Field preference in Chromium', {
         deathVisualSmoke(kind, mode = 'play') {
           const sample = (dt = 0) => {
             drawWorld(dt);
-            renderer.render(scene, camera);
             return fieldDrawLoad();
           };
           const quiet = () => { combat.spawn = combat.fire = combat.special = Infinity; };
@@ -295,7 +304,6 @@ test('debrief input and Field preference in Chromium', {
           const sample = ({ x, z }) => fieldWarningPixels(x, z, 2.4);
           const changed = (before, after) => before.some((channel, i) => channel !== after[i]);
           const idleMuzzle = sample(sim.p);
-          renderer.render(scene, camera);
           const baseline = fieldDrawLoad();
           combat.spawn = combat.fire = Infinity;
           combat.special = 0;
@@ -322,7 +330,6 @@ test('debrief input and Field preference in Chromium', {
           sim.time += 3;
           stepCombat(STEP);
           drawWorld(3);
-          renderer.render(scene, camera);
           return { launch, trail, impact, beforeImpact, afterImpact, finalHull: target.hp,
             settled: fieldDrawLoad() === baseline };
         },
