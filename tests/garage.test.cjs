@@ -47,6 +47,9 @@ test('Garage preview, input, and career finishes in Chromium', {
         flushTrials() { return trialFlush(); },
         finish() { return trialLoadout.finish; },
         loadout() { return { ...trialLoadout }; },
+        deployedSite() { return Object.keys(combatSites).find(site => combatSites[site] === sim.site); },
+        previewLoadout() { return { ...garagePreviewLoadout }; },
+        seedCareer(record) { localStorage.setItem(trialSaveKey, JSON.stringify(record)); },
         previewDifference() {
           const canvas = $('garage-preview');
           const pixels = loadout => {
@@ -381,9 +384,10 @@ test('Garage preview, input, and career finishes in Chromium', {
       const cue = panel.getByText('Scroll for all five trials', { exact: true });
       const board = panel.getByRole('region', { name: 'Trial requirements' });
       const trials = board.getByRole('article');
+      const trialTitles = trials.getByRole('heading', { level: 4 });
       const ice = panel.getByRole('button', { name: 'The Ice Shelf', exact: true });
       assert.equal(await ice.getAttribute('aria-pressed'), 'true', 'Garage opens to the selected field');
-      assert.deepEqual(await trials.getByRole('heading').allTextContents(), [
+      assert.deepEqual(await trialTitles.allTextContents(), [
         'Mind the Gap', 'Borrowed Time', 'Skipping Stones', 'Drift Budget', 'Weight Limit',
       ]);
       assert.ok(await cue.isVisible(), 'The Ice Shelf must show the compact scroll cue');
@@ -399,11 +403,11 @@ test('Garage preview, input, and career finishes in Chromium', {
       const freight = panel.getByRole('button', { name: 'The Freight Terminal', exact: true });
       await freight.click();
       assert.equal(await freight.getAttribute('aria-pressed'), 'true', 'The Garage can select Freight');
-      assert.deepEqual(await trials.getByRole('heading').allTextContents(), [
+      assert.deepEqual(await trialTitles.allTextContents(), [
         'Bulk Freight', 'Cutting It Fine', 'Railway Insurance', 'Back in Business', 'End of the Line',
       ]);
       assert.ok(await cue.isVisible(), 'Freight shows the compact scroll cue');
-      await trials.last().getByRole('heading').scrollIntoViewIfNeeded();
+      await trialTitles.last().scrollIntoViewIfNeeded();
       assert.ok(await board.evaluate(region => region.scrollTop > 0), 'The last Freight trial is reachable by scrolling');
 
       const before = await page.evaluate(() => window.garageTest.loadout());
@@ -411,7 +415,7 @@ test('Garage preview, input, and career finishes in Chromium', {
         const mastery = board.getByRole('heading', { name: `${name} · Mastery finish`, exact: true });
         assert.ok(await mastery.isVisible(), `${name} has a mastery card`);
         assert.match(await board.textContent(), /0 \/ 5 Golds/);
-        await board.getByRole('button', { name: 'Preview finish' }).click();
+        await mastery.locator('xpath=ancestor::section[1]').getByRole('button', { name: /^Preview\b/i }).click();
         await tick();
         await assertGarageOpen();
         assert.equal(await garage.getByRole('tab', { name: 'Fitting Bay' }).getAttribute('aria-selected'), 'true');
@@ -426,21 +430,23 @@ test('Garage preview, input, and career finishes in Chromium', {
       await scrapyard.click();
       assert.equal(await scrapyard.getAttribute('aria-pressed'), 'true', 'The Garage can select The Scrapyard');
       assert.equal(await trials.count(), 5);
-      assert.deepEqual(new Set(await trials.getByRole('heading').allTextContents()), new Set([
+      assert.deepEqual(new Set(await trialTitles.allTextContents()), new Set([
         'Cascade Failure', 'Occupational Hazard', 'Warranty Void', 'Hostile Takeover', 'Everything Must Go',
       ]));
       assert.ok(await cue.isVisible(), 'Scrapyard shows the compact scroll cue');
-      await trials.last().getByRole('heading').scrollIntoViewIfNeeded();
+      await trialTitles.last().scrollIntoViewIfNeeded();
       assert.ok(await board.evaluate(region => region.scrollTop > 0), 'The last Scrapyard trial is reachable by scrolling');
       await previewMastery('scrapyard-master', 'Junkyard King');
 
       await trialsTab.click();
-      const foundry = panel.getByRole('button', { name: 'The Foundry', exact: true });
+      const foundry = panel.getByRole('group', { name: 'Choose a field' })
+        .getByRole('button', { name: /The Foundry/i });
       await foundry.click();
       assert.equal(await foundry.getAttribute('aria-pressed'), 'true', 'The Garage can browse The Foundry');
-      assert.match(await board.textContent(), /no field trials or mastery finish/i);
+      assert.match(await board.innerText(), /no (?:field )?trials/i);
       assert.equal(await trials.count(), 0, 'The Foundry does not inherit another field’s trial cards');
-      assert.equal(await board.getByRole('button', { name: 'Preview finish' }).count(), 0);
+      assert.equal(await board.getByRole('heading', { name: /mastery finish/i }).count(), 0);
+      assert.equal(await board.getByRole('button', { name: /^Preview\b/i }).count(), 0);
       assert.equal(await cue.isVisible(), false, 'The empty board does not show the scroll cue');
 
       await ice.click();
@@ -509,6 +515,335 @@ test('Garage preview, input, and career finishes in Chromium', {
         await closeGarage();
       });
     }
+
+    const openReturningGarage = async ({
+      viewport = { width: 560, height: 360 },
+      field = 'range',
+      career = { progress: { precision: 4, stand: 14 }, loadout: { finish: 'precision-1', armor: 'stand-1' } },
+    } = {}) => {
+      await page.setViewportSize(viewport);
+      // Seed only this test's disposable browser profile. Each scenario gets
+      // an explicit career instead of depending on the awards above.
+      await page.evaluate(record => window.garageTest.seedCareer(record), career);
+      await page.reload();
+      await page.locator('#site-picker').selectOption(field);
+      await openGarage();
+    };
+    const unlockedFilter = garage.getByRole('button', { name: /^Unlocked\b/i });
+    const installedLoadout = () => page.evaluate(() => window.garageTest.loadout());
+
+    await t.test('Unlocked counts equipped rewards and intersects the slot filter without losing locked previews', async () => {
+      await openReturningGarage();
+      const before = await installedLoadout();
+      assert.equal(before.finish, 'precision-1');
+      assert.equal(before.armor, 'stand-1');
+
+      const rack = garage.getByRole('region', { name: 'Rewards', exact: true });
+      const rewardIds = async () => (await rack.locator('[data-item]').evaluateAll(items =>
+        items.map(item => item.dataset.item))).sort();
+      const count = garage.locator('#garage-item-count');
+      await unlockedFilter.click();
+      assert.equal(await unlockedFilter.getAttribute('aria-pressed'), 'true');
+      assert.match(await count.innerText(), /^\s*3\b/);
+      assert.deepEqual(await rewardIds(), ['precision-1', 'stand-1', 'stand-2'],
+        'Both installed rewards count alongside the unequipped Silver armor');
+
+      const armor = garage.locator('#garage-filters [data-slot="armor"]');
+      await armor.click();
+      assert.equal(await armor.getAttribute('aria-pressed'), 'true');
+      assert.equal(await unlockedFilter.getAttribute('aria-pressed'), 'true');
+      assert.match(await count.innerText(), /^\s*2\b/);
+      assert.deepEqual(await rewardIds(), ['stand-1', 'stand-2'], 'Only earned armor remains in the intersection');
+
+      await rack.locator('[data-item="stand-1"]').click();
+      const restore = garage.getByRole('button', { name: 'Restore stock armor', exact: true });
+      assert.ok(await restore.isEnabled(), 'The action explicitly identifies the installed slot it resets');
+      await restore.click();
+      await tick();
+      assert.deepEqual(await installedLoadout(), { ...before, armor: null },
+        'Restoring stock armor must not change the installed finish or any other slot');
+      assert.deepEqual(await rewardIds(), ['stand-1', 'stand-2'], 'Restoring stock does not relock the reward');
+
+      await unlockedFilter.click();
+      assert.equal(await unlockedFilter.getAttribute('aria-pressed'), 'false');
+      assert.equal(await armor.getAttribute('aria-pressed'), 'true', 'Clearing Unlocked keeps the chosen slot');
+      const locked = rack.locator('[data-item="stand-3"]');
+      await locked.click();
+      await tick();
+      assert.equal(await locked.getAttribute('aria-pressed'), 'true');
+      assert.ok(await equip.isDisabled(), 'A locked reward can be previewed but not equipped');
+      assert.deepEqual(await installedLoadout(), { ...before, armor: null });
+      await closeGarage();
+    });
+
+    const checkCompactRig = async viewport => {
+      await openReturningGarage({
+        viewport,
+        career: { bestStreak: 3, loadout: { finish: 'precision-3' } },
+      });
+      const stage = await preview.evaluate(canvas => {
+        const { left, top, width, height } = canvas.getBoundingClientRect();
+        const x = left + width / 2, y = top + height / 2;
+        // The badge can cover the rig while remaining transparent to pointer hit tests.
+        const badge = document.getElementById(canvas.getAttribute('aria-labelledby'));
+        const coversCenter = badge?.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })
+          && [...badge.getClientRects()].some(rect =>
+            x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom);
+        return {
+          height, coversCenter,
+          centerAndEdgesVisible: [y, top + 1, top + height - 1]
+            .every(point => document.elementFromPoint(x, point) === canvas),
+        };
+      });
+      assert.ok(stage.height >= 80, `The compact preview is only ${stage.height} CSS px tall`);
+      assert.ok(stage.centerAndEdgesVisible, 'The compact canvas must not be clipped or covered');
+      assert.ok(!stage.coversCenter, 'The preview badge must leave the center of the rig visible');
+      for (const name of ['Rotate left', 'Rotate right', 'Auto-rotate preview']) {
+        const button = garage.getByRole('button', { name, exact: true });
+        const { width, height, hit } = await button.evaluate(element => {
+          const { left, top, width, height } = element.getBoundingClientRect();
+          return {
+            width, height,
+            hit: element.contains(document.elementFromPoint(left + width / 2, top + height / 2)),
+          };
+        });
+        assert.ok(width >= 24 && height >= 24, `${name} measures ${width}×${height} CSS px`);
+        assert.ok(hit, `${name} is not clipped or covered`);
+      }
+      await closeGarage();
+    };
+    for (const [width, height] of [[560, 360], [667, 375]]) {
+      await t.test(`${width}×${height} compact rig view stays usable alongside unobstructed 24×24 CSS-pixel rotate controls`,
+        () => checkCompactRig({ width, height }));
+    }
+
+    const checkCascadePreview = async viewport => {
+      const shortViewport = viewport.height <= 575;
+      await openReturningGarage({
+        viewport,
+        field: 'scrapyard',
+        career: { progress: { cascade: 2 }, loadout: { destruction: 'cascade-1' } },
+      });
+      const before = await installedLoadout();
+      assert.equal(before.destruction, 'cascade-1', 'The fixture has Bronze Sympathetic Detonation installed');
+      const trialsTab = garage.getByRole('tab', { name: 'Field Trials' });
+      await trialsTab.click();
+      const cascade = garage.getByRole('article').filter({
+        has: page.getByRole('heading', { name: 'Cascade Failure', exact: true }),
+      });
+      const reward = cascade.getByRole('button', { name: /^Preview Silver Sympathetic Detonation$/i });
+      await reward.click();
+      await tick();
+      assert.equal(await garage.locator('#garage-list [data-item="cascade-2"]').getAttribute('aria-pressed'), 'true');
+      assert.match(await garage.locator('#garage-item-equipped').innerText(), /Sympathetic Detonation \(Bronze\)/i);
+
+      const detail = garage.locator('#garage-item-readout');
+      const samples = await detail.evaluate(async readout => {
+        const condition = readout.querySelector('#garage-item-condition');
+        const cue = document.getElementById('garage-detail-cue');
+        const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+        await frame();
+        await frame();
+        const result = [];
+        for (let i = 0; i < 6; i++) {
+          await frame();
+          result.push({
+            height: readout.clientHeight,
+            line: parseFloat(getComputedStyle(condition).lineHeight),
+            overflow: readout.scrollHeight - readout.clientHeight,
+            cue: cue.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }),
+          });
+        }
+        return result;
+      });
+      const first = samples[0];
+      assert.ok(samples.every(sample => sample.height > sample.line),
+        `The readout must show more than one line; measured ${samples.map(sample => sample.height).join(', ')} CSS px`);
+      assert.ok(samples.every(sample => Math.abs(sample.height - first.height) <= 1 && sample.cue === first.cue),
+        `The readout height and scroll cue must settle: ${JSON.stringify(samples)}`);
+      assert.equal(first.cue, first.overflow > 1, 'The cue must reflect whether the readout needs scrolling');
+      if (shortViewport) {
+        await detail.scrollIntoViewIfNeeded();
+        assert.ok(await detail.evaluate(readout => {
+          const { left, top, width, height } = readout.getBoundingClientRect();
+          return readout.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+        }), 'The short viewport readout must be unobstructed when scrolled into view');
+      }
+      if (first.overflow > 1) {
+        await detail.hover();
+        await page.mouse.wheel(0, first.overflow + 1);
+        await page.waitForFunction(() => document.getElementById('garage-item-readout').scrollTop > 0);
+      }
+
+      assert.ok(await equip.isDisabled(), 'The Silver preview must remain locked');
+      await equip.scrollIntoViewIfNeeded();
+      assert.ok(await equip.evaluate(button => {
+        const { left, top, width, height } = button.getBoundingClientRect();
+        return button.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+      }), 'The locked Equip control must remain visible and unobstructed');
+      const restore = garage.getByRole('button', { name: /^Restore stock destruction FX$/i });
+      await restore.click({ trial: true }); // Reachable without actually removing the installed Bronze.
+      const back = garage.getByRole('button', { name: 'Back to trial', exact: true });
+      if (shortViewport) await back.scrollIntoViewIfNeeded();
+      await back.click();
+      assert.equal(await trialsTab.getAttribute('aria-selected'), 'true');
+      assert.ok(await reward.isVisible(), 'Back returns to the originating trial on the Scrapyard board');
+      assert.deepEqual(await installedLoadout(), before, 'The preview and return leave the installed reward unchanged');
+
+      if (viewport.width === 500 && viewport.height === 330) {
+        await reward.click();
+        await tick();
+        const goldCascade = garage.locator('#garage-list [data-item="cascade-3"]');
+        await goldCascade.focus();
+        const item = garage.locator('.garage-item');
+        const bottom = await item.evaluate(panel => {
+          panel.scrollTop = panel.scrollHeight;
+          return panel.scrollTop;
+        });
+        assert.ok(bottom > 0, 'The item panel must be scrolled before testing keyboard selection');
+        await press('Enter');
+        assert.equal(await goldCascade.getAttribute('aria-pressed'), 'true', 'Enter selects the Gold preview');
+        const heading = await item.evaluate(panel => {
+          const title = panel.querySelector('#garage-item-name');
+          const box = title.getBoundingClientRect();
+          const viewportTop = panel.getBoundingClientRect().top + panel.clientTop;
+          const y = box.top + Math.min(box.height, parseFloat(getComputedStyle(title).lineHeight)) / 2;
+          return {
+            scrollTop: panel.scrollTop,
+            visible: y >= viewportTop && y < viewportTop + panel.clientHeight
+              && title.contains(document.elementFromPoint(box.left + box.width / 2, y)),
+          };
+        });
+        assert.ok(heading.visible, `Gold selection must reveal its heading (item scrollTop: ${heading.scrollTop}px)`);
+        assert.match(await garage.locator('#garage-item-equipped').innerText(), /Sympathetic Detonation \(Bronze\)/i);
+        assert.deepEqual(await installedLoadout(), before, 'Keyboard preview leaves Bronze installed');
+      }
+      await closeGarage();
+    };
+    for (const [width, height] of [[320, 700], [320, 575], [500, 330]]) {
+      await t.test(`${width}×${height} Cascade Failure preview keeps the item readout usable and Back reachable`,
+        () => checkCascadePreview({ width, height }));
+    }
+
+    await t.test('Field Trials identify the next attainable rank and preview its matching reward on the installed rig', async () => {
+      await openReturningGarage();
+      const before = await installedLoadout();
+      await unlockedFilter.click();
+      await garage.getByRole('tab', { name: 'Field Trials' }).click();
+      const board = garage.getByRole('region', { name: 'Trial requirements' });
+      const trial = name => board.getByRole('article').filter({ has: page.getByRole('heading', { name, exact: true }) });
+      const nextRank = /\bnext(?:\s+(?:up|rank|goal|medal|reward))?[\s:·–—-]+(bronze|silver|gold)\b/i;
+      const precision = trial('Precision Engineering');
+      assert.equal((await precision.innerText()).match(nextRank)?.[1].toLowerCase(), 'silver');
+      assert.match(await precision.innerText(), /Polished titanium/i);
+      const stand = trial('Stand Your Ground');
+      assert.equal((await stand.innerText()).match(nextRank)?.[1].toLowerCase(), 'gold');
+      assert.match(await stand.innerText(), /\b15 waves\b/i);
+      assert.match(await stand.innerText(), /Stabilizer legs/i);
+
+      await stand.getByRole('button', { name: /^Preview\b/i }).click();
+      await tick();
+      assert.equal(await garage.getByRole('tab', { name: 'Fitting Bay' }).getAttribute('aria-selected'), 'true');
+      assert.equal(await garage.locator('#garage-list [data-item="stand-3"]').getAttribute('aria-pressed'), 'true',
+        'The action must bring the matching Gold reward into view even from the Unlocked filter');
+      assert.equal(await garage.locator('#garage-item-name').innerText(), 'Stabilizer legs');
+      assert.ok(await equip.isDisabled(), 'Previewing the next rank must not unlock it');
+      assert.deepEqual(await page.evaluate(() => window.garageTest.previewLoadout()), { ...before, armor: 'stand-3' },
+        'The preview substitutes only its matching slot onto the installed rig');
+      assert.ok(await page.evaluate(() => window.garageTest.previewDifference()) >= 12,
+        'The rig canvas renders the cosmetic differently from the stock slot');
+      assert.deepEqual(await installedLoadout(), before, 'Previewing must not install the reward');
+      await closeGarage();
+
+      await deploy();
+      await award('precision');
+      await award('stand');
+      await page.reload();
+      await openGarage();
+      await garage.getByRole('tab', { name: 'Field Trials' }).click();
+      assert.equal((await precision.innerText()).match(nextRank)?.[1].toLowerCase(), 'gold',
+        'Earning Silver advances Precision Engineering to Gold');
+      const completed = await stand.innerText();
+      assert.match(completed, /Gold earned|Gold complete|all ranks earned|trial complete/i);
+      assert.doesNotMatch(completed, nextRank, 'An earned Gold has no next rank');
+
+      await precision.getByRole('button', { name: /^Preview\b/i }).click();
+      await tick();
+      assert.equal(await garage.locator('#garage-list [data-item="precision-3"]').getAttribute('aria-pressed'), 'true',
+        'After earning Silver, the trial action previews Gold rather than the old target');
+      assert.deepEqual(await installedLoadout(), before);
+      await closeGarage();
+    });
+
+    await t.test('Foundry offers an actionable trials field and remembers the last viewed field separately from deployment', async () => {
+      await page.reload();
+      const deployment = page.locator('#site-picker');
+      await deployment.selectOption('foundry');
+      await openGarage();
+      const trialsTab = garage.getByRole('tab', { name: 'Field Trials' });
+      await trialsTab.click();
+      const panel = garage.getByRole('tabpanel', { name: 'Field Trials' });
+      const fields = panel.getByRole('group', { name: 'Choose a field' });
+      const board = panel.getByRole('region', { name: 'Trial requirements' });
+      const foundry = fields.getByRole('button', { name: /The Foundry/i });
+      assert.equal(await foundry.getAttribute('aria-pressed'), 'true');
+      assert.match(await board.innerText(), /no (?:field )?trials/i);
+      assert.equal(await board.getByRole('article').count(), 0);
+      const switchField = board.getByRole('button', { name: /trials|records|range|narrows|shelf|flats|scrapyard|terminal/i });
+      assert.ok(await switchField.isEnabled(), 'The empty board offers a field with trials');
+      await switchField.click();
+      assert.equal(await foundry.getAttribute('aria-pressed'), 'false');
+      assert.equal(await board.getByRole('article').count(), 5, 'The empty-state action opens a real trial board');
+
+      const ice = fields.getByRole('button', { name: 'The Ice Shelf', exact: true });
+      const scrapyard = fields.getByRole('button', { name: 'The Scrapyard', exact: true });
+      const [viewed, title] = await ice.getAttribute('aria-pressed') === 'true'
+        ? [scrapyard, 'Cascade Failure'] : [ice, 'Mind the Gap'];
+      await viewed.click(); // Distinguish the remembered field from the empty-state action's default.
+      assert.equal(await viewed.getAttribute('aria-pressed'), 'true');
+      await closeGarage();
+      assert.equal(await deployment.inputValue(), 'foundry');
+
+      await openGarage();
+      await trialsTab.click();
+      assert.equal(await viewed.getAttribute('aria-pressed'), 'true', 'The viewed field survives closing and reopening');
+      assert.ok(await board.getByRole('heading', { name: title, exact: true }).isVisible());
+      await closeGarage();
+      assert.equal(await deployment.inputValue(), 'foundry', 'The deployment field remains independent');
+    });
+
+    await t.test('viewing records remembers the initial Ice Shelf without a field click or changing Range deployment', async () => {
+      await openReturningGarage({ viewport: { width: 1280, height: 800 }, career: {} });
+      const trialsTab = garage.getByRole('tab', { name: 'Field Trials' });
+      const deployment = page.locator('#site-picker');
+      assert.equal(await deployment.inputValue(), 'range');
+      assert.equal(await trialsTab.getAttribute('aria-selected'), 'false');
+      await closeGarage(); // Opening Fitting Bay alone must not remember Range.
+
+      await deployment.selectOption('ice');
+      await openGarage();
+      await trialsTab.click();
+      const panel = garage.getByRole('tabpanel', { name: 'Field Trials' });
+      const ice = panel.getByRole('button', { name: 'The Ice Shelf', exact: true });
+      assert.equal(await ice.getAttribute('aria-pressed'), 'true', 'The first viewed records follow the deployment field');
+      const gap = panel.getByRole('article').filter({
+        has: page.getByRole('heading', { name: 'Mind the Gap', exact: true }),
+      });
+      await gap.getByRole('button', { name: /^Preview Bronze Survey pennants$/i }).click();
+      await tick();
+      assert.equal(await garage.locator('#garage-list [data-item="gap-1"]').getAttribute('aria-pressed'), 'true');
+      await closeGarage();
+
+      await deployment.selectOption('range');
+      await openGarage();
+      await trialsTab.click();
+      assert.equal(await ice.getAttribute('aria-pressed'), 'true', 'Viewing Ice records remembered them without a field click');
+      assert.ok(await gap.isVisible());
+      await closeGarage();
+      assert.equal(await deployment.inputValue(), 'range');
+      await deploy();
+      assert.equal(await page.evaluate(() => window.garageTest.deployedSite()), 'range');
+    });
     assert.deepEqual(errors, []);
   } finally {
     try {
