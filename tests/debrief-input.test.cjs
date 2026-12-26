@@ -111,6 +111,7 @@ test('debrief input and Field preference in Chromium', {
       window.debriefTest = {
         frame,
         lose() { sim.p.hp = 0; frame(); },
+        offer() { combatOffer(); frame(); },
         stageHudHostiles(count) {
           combat.spawn = combat.fire = combat.special = Infinity;
           sim.enemies.length = 0;
@@ -869,6 +870,146 @@ test('debrief input and Field preference in Chromium', {
         }
       });
     }
+
+    await check('Space on the focused Garage button opens Garage instead of deploying', async ({ page, press }) => {
+      await page.locator('#title #garage-open').focus();
+      await press('Space');
+      assert.ok(await page.locator('#garage[open]').isVisible(), 'Space activates the focused Garage button');
+      assert.equal(await page.locator('#hud').isVisible(), false, 'Opening Garage does not deploy');
+    });
+
+    await check('Field focus after Help Back preserves the E, B, and G lab shortcuts', async ({ page, press, tick }) => {
+      const picker = page.getByLabel('Field', { exact: true });
+      await picker.selectOption('foundry');
+      for (const [key, dialog] of [['e', '#engineering-bench'], ['b', '#research-dept'], ['g', '#garage']]) {
+        await press('Shift+Slash');
+        await page.locator('#help.show').getByRole('button', { name: /^Back\b/i }).click();
+        await tick();
+        await picker.focus();
+        await press(key);
+        const modal = page.locator(`${dialog}[open]`);
+        assert.ok(await modal.isVisible(), `${key.toUpperCase()} opens its lab dialog while Field is focused`);
+        await press('Escape');
+        assert.equal(await modal.isVisible(), false);
+        assert.equal(await picker.inputValue(), 'foundry', 'Lab shortcuts do not change the selected Field');
+      }
+    });
+
+    await check('the title canvas is inert while explicit Deploy still starts combat', async ({ page, tick, playing }) => {
+      const point = await page.locator('body > canvas').evaluate(canvas => {
+        const box = canvas.getBoundingClientRect();
+        for (let y = 12; y < box.bottom; y += 24) for (let x = 12; x < box.right; x += 24) {
+          if (document.elementFromPoint(x, y) === canvas) return { x, y };
+        }
+        return null;
+      });
+      assert.ok(point, 'There is exposed canvas to click');
+      await page.mouse.click(point.x, point.y);
+      await tick();
+      assert.ok(await page.locator('#title.show').isVisible(), 'A canvas click must not deploy');
+      await page.locator('#deploy').click();
+      await tick();
+      await playing('Explicit Deploy still starts combat');
+    });
+
+    for (const screen of ['title', 'debrief']) {
+      await check(`P stays on the ${screen} while Escape leaves for the launcher`, async ({ page, deploy, lose, press }) => {
+        const launcher = `${gameUrl}?test=launcher`;
+        const game = `${gameUrl}?test=leave#seed=1`;
+        await page.goto(launcher);
+        await page.goto(game);
+        if (screen === 'debrief') {
+          await deploy();
+          await lose();
+        }
+        const leftOnP = page.waitForURL(launcher, { timeout: 400 }).then(() => true, () => false);
+        await press('p');
+        assert.equal(await leftOnP, false, 'P must not navigate back');
+        assert.ok(await page.locator(screen === 'title' ? '#title.show' : '#over.show').isVisible());
+        await Promise.all([page.waitForURL(launcher), press('Escape')]);
+      });
+    }
+
+    await check('compact Pause controls and Back preserve an open field choice', async ({ page, deploy, press, tick }) => {
+      await page.setViewportSize({ width: 560, height: 360 });
+      await deploy();
+      await page.evaluate(() => window.debriefTest.offer());
+      const offer = page.locator('#field-auth');
+      assert.ok(await offer.isVisible());
+      const choices = () => offer.getByRole('button').allTextContents();
+      const before = await choices();
+      assert.ok(before.length > 1);
+      await press('p');
+      const pause = page.locator('#paused.show');
+      const resume = pause.getByRole('button', { name: /^Resume\b/i });
+      const controls = pause.getByRole('button', { name: /^Controls\b/i });
+      for (const button of [resume, controls]) {
+        const box = await button.boundingBox();
+        assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 560 && box.y + box.height <= 360,
+          'Pause actions are reachable without scrolling at compact height');
+      }
+      await controls.click();
+      await tick();
+      await page.locator('#help.show').getByRole('button', { name: /^Back\b/i }).click();
+      await tick();
+      assert.ok(await pause.isVisible(), 'Help Back returns to Pause');
+      await resume.click();
+      await tick();
+      assert.ok(await offer.isVisible(), 'Resume returns to the pending choice');
+      assert.deepEqual(await choices(), before, 'The pending choices and their order are unchanged');
+    });
+
+    for (const tab of ['build', 'catalog']) for (const exit of ['Close', 'Escape']) {
+      await check(`dirty Bench ${tab} on ${exit} offers Keep editing or Discard`, async ({ page, press, tick }) => {
+        const bench = page.locator('#engineering-bench');
+        const open = async () => { await page.locator('#engineer').click(); await tick(); };
+        const leave = async () => {
+          if (exit === 'Escape') await press('Escape');
+          else { await bench.locator('#bench-close').click(); await tick(); }
+        };
+        const name = bench.locator('#bench-name');
+        await open();
+        await name.fill('Unfiled prototype');
+        if (tab === 'catalog') await bench.locator('#bench-catalog-toggle').click();
+        await leave();
+        assert.ok(await bench.isVisible(), 'A dirty exit keeps the Bench open for confirmation');
+        await bench.getByRole('button', { name: /^Keep editing$/i }).click();
+        if (tab === 'catalog') assert.ok(await bench.locator('#bench-catalog').isVisible(), 'Keep editing returns to the catalog');
+        await bench.locator('#bench-build-toggle').click();
+        assert.equal(await name.inputValue(), 'Unfiled prototype');
+        if (tab === 'catalog') await bench.locator('#bench-catalog-toggle').click();
+        await leave();
+        await bench.getByRole('button', { name: /^Discard\b/i }).click();
+        assert.equal(await bench.isVisible(), false);
+        await open();
+        await bench.locator('#bench-build-toggle').click();
+        assert.equal(await name.inputValue(), '', 'Reopening does not restore a discarded draft');
+        await leave();
+        assert.equal(await bench.isVisible(), false, 'A clean exit needs no confirmation');
+      });
+    }
+
+    await check('Escape backs out of Bench replacement without losing the draft', async ({ page, press, tick }) => {
+      const bench = page.locator('#engineering-bench');
+      const open = async () => { await page.locator('#engineer').click(); await tick(); };
+      const name = bench.locator('#bench-name');
+      await open();
+      await name.fill('Stored prototype');
+      await bench.locator('#bench-destination').selectOption('0');
+      await bench.locator('#bench-save').click();
+      await tick();
+      assert.equal(await bench.isVisible(), false, 'Saving the first prototype closes the Bench');
+      await press('ArrowLeft'); // Start a new draft from a preset, not the saved slot being replaced.
+      await open();
+      await name.fill('Replacement draft');
+      await bench.locator('#bench-destination').selectOption('0');
+      await bench.locator('#bench-save').click();
+      assert.ok(await bench.getByRole('button', { name: /^Replace\b/i }).isVisible(), 'An occupied slot prompts before replacing');
+      await press('Escape');
+      assert.ok(await bench.isVisible(), 'Escape closes only the innermost confirmation');
+      assert.equal(await bench.getByRole('button', { name: /^Replace\b/i }).isVisible(), false);
+      assert.equal(await name.inputValue(), 'Replacement draft');
+    });
 
     for (const key of ['Space', 'Enter']) {
       await check(`held ${key} across a loss cannot retry`, async ({ page, tick, press, debrief, playing, lose, deploy, focusRetry }) => {

@@ -241,7 +241,46 @@
   .parts-receipt strong { color: var(--gold-text); font-variant-numeric: tabular-nums; }
   .parts-receipt .label { display: block; font-size: 0.7rem; }
   .screen .parts-receipt p { margin: 0; font-size: 0.75rem; }
-  #help table { margin: 0.6rem auto; border-spacing: 0.7rem 0.4rem; font-size: 0.82rem; text-align: left; }
+  :is(#paused, #help).show {
+    --reference-gutter: clamp(0.85rem, 3vw, 2rem);
+    --quiet: color-mix(in srgb, var(--foreground) 90%, var(--panel));
+    --reference-key-ink: color-mix(in srgb, var(--accent) 48%, var(--foreground));
+    grid-template-columns: min(38rem, calc(100% - 1.5rem));
+    grid-template-rows: auto minmax(0, max-content) auto;
+    place-items: stretch; place-content: center; padding-block: 0.75rem; pointer-events: auto;
+  }
+  :is(#paused, #help) > :is(header, footer, .reference-details) {
+    min-width: 0; border: 1px solid var(--rule); background: var(--panel);
+  }
+  :is(#paused, #help) > header {
+    padding: clamp(0.55rem, 2vh, 1.2rem) var(--reference-gutter);
+    border-top: 3px solid var(--accent); border-bottom: 0;
+  }
+  :is(#paused, #help) > header h2 { margin: 0; }
+  :is(#paused, #help) > .reference-details {
+    width: 100%; min-height: 0; max-height: 100%; padding: 0 var(--reference-gutter) 0.6rem;
+    overflow: auto; overscroll-behavior: contain; border-block: 0;
+    scrollbar-width: thin; scrollbar-color: var(--quiet) transparent;
+  }
+  .reference-details:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
+  :is(#paused, #help) > footer {
+    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+    gap: 0.3rem 0.8rem; padding: 0.55rem var(--reference-gutter);
+  }
+  :is(#paused, #help) > footer p { margin: 0; color: var(--quiet); font-size: 0.73rem; }
+  :is(#paused, #help) :is(.key, .research strong) { color: var(--reference-key-ink); }
+  :is(#paused, #help) [data-research-family] {
+    --research-ink: color-mix(in srgb, var(--research-family-color, var(--accent)) 32%, var(--foreground));
+  }
+  #pause-resume {
+    --resume-fill: color-mix(in srgb, var(--accent) 76%, var(--foreground));
+    background: var(--resume-fill); border-color: var(--resume-fill);
+  }
+  #pause-resume:hover { background: color-mix(in srgb, var(--resume-fill) 84%, var(--foreground)); }
+  #help .reference-details { text-align: start; }
+  #help table { margin: 0 0 0.75rem; border-spacing: 0 0.4rem; font-size: 0.82rem; text-align: start; }
+  #help td { vertical-align: top; }
+  #help td:first-child { width: 27%; padding-inline-end: 0.65rem; }
   .screen .mod-record { color: var(--quiet); font-size: 0.76rem; overflow-wrap: anywhere; }
   .mod-record strong { color: var(--foreground); }
   .mod-list {
@@ -251,7 +290,6 @@
   }
   .mod-list li { padding: .22rem .4rem; border-block-start: 1px solid var(--rule); }
   .mod-list b { white-space: nowrap; font-variant-numeric: tabular-nums; }
-  #paused > div { max-height: 100%; overflow: auto; }
   #field-auth {
     --field-bed: color-mix(in srgb, var(--background) 95%, var(--foreground));
     --field-line: color-mix(in srgb, var(--foreground) 34%, var(--panel));
@@ -390,6 +428,13 @@
     border-top: 3px solid var(--accent); color-scheme: var(--mode); overscroll-behavior: contain;
   }
   #engineering-bench::backdrop { background: color-mix(in srgb, var(--background) 78%, transparent); }
+  #bench-discard {
+    width: min(25rem, calc(100% - 1.5rem)); padding: 1rem;
+    color: var(--foreground); background: var(--panel);
+    border: 1px solid var(--rule); border-top: 3px solid var(--yellow);
+  }
+  #bench-discard::backdrop { background: color-mix(in srgb, var(--background) 78%, transparent); }
+  #bench-discard-message { margin: 0 0 0.75rem; font-weight: 800; }
   @media (prefers-reduced-motion: no-preference) {
     #engineering-bench[open] { animation: bench-arrival 180ms cubic-bezier(0.16, 1, 0.3, 1) both; }
     @keyframes bench-arrival { from { opacity: 0.86; transform: translateY(6px); } }
@@ -447,6 +492,7 @@
   .catalog-action button, .catalog-confirm button { min-height: 2.65rem; }
   .catalog-action [aria-disabled="true"], .catalog-confirm [aria-disabled="true"] { color: var(--quiet); cursor: default; }
   .catalog-action [aria-disabled="true"]:hover { border-color: var(--rule); }
+  #engineering-bench :is(.bench-head, .bench-nav) [aria-disabled="true"] { color: var(--quiet); border-color: var(--rule); cursor: default; }
   .catalog-confirm {
     grid-area: confirm; display: flex; flex-wrap: wrap; gap: 0.45rem 0.7rem; align-items: center;
     padding: 0.5rem 0.6rem; background: var(--bench-inset); border: 1px solid var(--rule);
@@ -635,11 +681,35 @@
     #title > .lab { padding-inline: clamp(12px, 2.4vw, 24px); }
   }
   @media (max-width: 680px) and (max-aspect-ratio: 1/1) {
-    #title { --lab-width: min(100vw, 27rem); align-items: end; }
+    #title {
+      --lab-width: min(100vw, 27rem);
+      --portrait-gutter: clamp(12px, 2.4vw, 24px);
+      --quiet: color-mix(in srgb, var(--foreground) 93%, var(--panel));
+      --portrait-key-ink: color-mix(in srgb, var(--accent) 48%, var(--foreground));
+      align-items: end;
+    }
     #title::before {
       width: 100vw;
-      background: linear-gradient(0deg, var(--background) 12%, color-mix(in srgb, var(--background) 95%, transparent) 45%, transparent 80%);
+      background: linear-gradient(0deg, var(--background) 12%, color-mix(in srgb, var(--background) 95%, transparent) 51%, transparent 80%);
     }
+    /* Keep the opaque backing with the headline and brief, not the stage below them. */
+    #title .lab-work { position: relative; isolation: isolate; }
+    #title .lab-work::before {
+      content: ""; position: absolute; z-index: -1; pointer-events: none;
+      inset: -1rem calc(-1 * var(--portrait-gutter)) 0;
+      background: var(--background);
+      mask-image: linear-gradient(to right, black calc(100% - var(--portrait-gutter)), transparent);
+    }
+    #title .kit-picker { background: color-mix(in srgb, var(--panel) 92%, transparent); }
+    #title :is(.eyebrow, .key, .research strong, .kit-picker button, button:not(.primary) kbd) { color: var(--portrait-key-ink); }
+    #title [data-research-family] {
+      --research-ink: color-mix(in srgb, var(--research-family-color, var(--accent)) 32%, var(--foreground));
+    }
+    #title #deploy {
+      --deploy-fill: color-mix(in srgb, var(--accent) 76%, var(--foreground));
+      background: var(--deploy-fill); border-color: var(--deploy-fill);
+    }
+    #title #deploy:hover { background: color-mix(in srgb, var(--deploy-fill) 84%, var(--foreground)); }
     #title h1 { font-size: clamp(2.15rem, 10vw, 4.4rem); }
   }
   @media (max-height: 540px) and (orientation: landscape) {
@@ -1135,9 +1205,9 @@
   </div>
 </div>
 
-<div id="paused" class="screen"><div>
-  <div class="eyebrow">Field Test · Hold</div>
-  <h2>Test suspended</h2>
+<div id="paused" class="screen" role="dialog" aria-modal="true" aria-labelledby="paused-heading">
+  <header><h2 id="paused-heading">Test suspended</h2></header>
+  <div id="paused-details" class="reference-details" tabindex="0" role="region" aria-label="Paused test details">
   <p class="mod-record">Field site · <strong id="paused-site">Test Range 07</strong></p>
   <p class="mod-record">Targeting · <strong id="paused-targeting">Proximity</strong></p>
   <p class="mod-record" id="paused-mods-label">Field experiments</p>
@@ -1153,9 +1223,15 @@
     <div class="protocol-metrics" id="paused-disciplines" aria-label="Research progress"></div>
     <p class="protocol-note" id="paused-discipline-note">New observations count at debrief.</p>
   </section>
-  <p><span class="key">Esc / P</span> resumes · <span class="key">?</span> shows controls</p>
-  <p class="leave">Press <span class="key">Q</span> to go back to Game Vibes</p>
-</div></div>
+  <p class="leave"><span class="key">Q</span> returns to Game Vibes.</p>
+  </div>
+  <footer>
+    <div class="actions">
+      <button type="button" class="primary" id="pause-resume" aria-keyshortcuts="Escape P">Resume <kbd>[Esc / P]</kbd></button>
+      <button type="button" id="pause-controls" aria-keyshortcuts="?">Controls <kbd>[?]</kbd></button>
+    </div>
+  </footer>
+</div>
 
 <div id="over" class="screen"><div class="debrief">
   <div class="debrief-work" id="debrief-work" tabindex="0" role="region" aria-labelledby="over-title">
@@ -1215,30 +1291,30 @@
   </footer>
 </div></div>
 
-<div id="help" class="screen"><div id="help-panel" tabindex="0">
-  <div class="eyebrow">Operator Reference</div>
-  <h2>Controls</h2>
-  <section class="protocol-strip" aria-label="Research Dept">
-    <p class="protocol-equipped">Equipped protocol · <strong id="help-protocol">None</strong></p>
-    <div class="protocol-metrics" id="help-disciplines" aria-label="Research progress"></div>
-    <p class="protocol-note">Even failed tests file observations. Each discipline has a first discovery and cumulative mastery. Crossovers need both first discoveries and one extraction. Equip one protocol or None for your next test. Cascade is separate.</p>
-  </section>
+<div id="help" class="screen" role="dialog" aria-modal="true" aria-labelledby="help-heading">
+  <header><h2 id="help-heading">Controls</h2></header>
+  <div id="help-panel" class="reference-details" tabindex="0" role="region" aria-label="Operator reference">
   <table>
     <tr><td class="key">WASD / Arrows</td><td>Move in the field</td></tr>
     <tr><td class="key">A D / ← →</td><td>Select kit in the lab or debrief</td></tr>
     <tr><td class="key">E</td><td>Open the engineering bench and Parts catalog in the lab</td></tr>
     <tr><td class="key">B</td><td>Open Research Dept in the lab or debrief</td></tr>
     <tr><td class="key">G</td><td>Open the Garage and Field Trials in the lab or debrief</td></tr>
-    <tr><td class="key">Space</td><td>Deploy to the selected field site or dash (3s cooldown)</td></tr>
-    <tr><td class="key">Enter</td><td>Retry the same site from the debrief</td></tr>
+    <tr><td class="key">Space</td><td>Deploy from the lab if no control has focus, or dash in the field (3s cooldown)</td></tr>
+    <tr><td class="key">Enter</td><td>Activate the focused button, or retry from debrief if no button has focus</td></tr>
     <tr><td class="key">1 / 2 / 3</td><td>Authorize a field mod when offered</td></tr>
     <tr><td class="key">C / X</td><td>Continue without a new mod / extract when available</td></tr>
     <tr><td class="key">L</td><td>Return to the lab from the debrief</td></tr>
-    <tr><td class="key">Esc / P</td><td>Pause to check field guidance or trials, or resume. Esc closes lab windows before leaving.</td></tr>
+    <tr><td class="key">Esc / P</td><td>Pause a field test or resume. Esc backs out of lab windows.</td></tr>
     <tr><td class="key">Q</td><td>Leave a paused test for Game Vibes</td></tr>
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">?</td><td>This help</td></tr>
   </table>
+  <section class="protocol-strip" aria-label="Research Dept">
+    <p class="protocol-equipped">Equipped protocol · <strong id="help-protocol">None</strong></p>
+    <div class="protocol-metrics" id="help-disciplines" aria-label="Research progress"></div>
+    <p class="protocol-note">Even failed tests file observations. Each discipline has a first discovery and cumulative mastery. Crossovers need both first discoveries and one extraction. Equip one protocol or None for your next test. Cascade is separate.</p>
+  </section>
   <p>Choose Field in the lab: Test Range 07 is a compact fixed bay, Relay Flats is a scrolling salt yard, The Narrows is a scrolling canyon maze, The Ice Shelf has packed routes and breakable plates, The Freight Terminal has moving trains, The Scrapyard has volatile scrap piles, and The Foundry has working production lines.</p>
   <p>At the bench, choose delivery, payload, defeat reaction and targeting. Save the build as a named prototype. Tab moves between controls; arrow keys change a focused component.</p>
   <p id="parts-help"></p>
@@ -1259,8 +1335,12 @@
   <p>Cryo Fan replaces ignition with chill, including from Cascade and Contact Combustion. Chilled enemies move slower. Chill alone does not count for Thermal research. Residual Voltage can discharge lightning when an enemy thaws.</p>
   <p class="research" id="help-research" hidden><strong>Cascade:</strong> Earn <span id="help-research-goal"></span> total kills across finished tests, even failed ones. On later runs, your dash starts with a pulse that damages and ignites nearby enemies, or chills them with Cryo Fan.</p>
   <p id="field-help"></p>
-  <p class="dim">Press Esc or ? to close</p>
-</div></div>
+  </div>
+  <footer>
+    <button type="button" id="help-back" aria-keyshortcuts="Escape ?">Back to lab</button>
+    <p><span class="key">Esc / ?</span> goes back</p>
+  </footer>
+</div>
 
 <dialog id="engineering-bench" aria-labelledby="bench-heading" aria-describedby="bench-intro">
   <form id="bench-form">
@@ -1406,6 +1486,13 @@
       </div>
     </footer>
   </form>
+  <dialog id="bench-discard" aria-labelledby="bench-discard-message">
+    <p id="bench-discard-message">Discard unsaved changes to this kit?</p>
+    <div class="actions">
+      <button type="button" id="bench-discard-keep" autofocus>Keep editing</button>
+      <button type="button" id="bench-discard-close">Discard &amp; close</button>
+    </div>
+  </dialog>
 </dialog>
 
 <dialog id="research-dept" aria-labelledby="research-heading" aria-describedby="research-intro">
@@ -1641,21 +1728,57 @@ let _inStep = false;
 const isHeld = action => ACTIONS[action].some(code => _held.has(code));
 const wasPressed = action => ACTIONS[action].some(code => (_inStep ? _stepPressed : _pressed).has(code));
 addEventListener('keydown', event => {
-  if (state === 'help' && !ACTIONS.mute.includes(event.code)) {
-    if (!event.isComposing && (event.key === 'Escape' || event.key === '?')) {
-      event.preventDefault();
-      if (!event.repeat) _pressed.add(event.key);
-    } else {
-      // Help has one focus stop. Let the pane handle scrolling natively.
-      if (event.key === 'Tab') event.preventDefault();
-      $('help-panel').focus({ preventScroll: true });
+  if (event.defaultPrevented || event.isComposing) return;
+  const { code, key, target } = event;
+  // Lab dialog shortcuts are handled in capture. Let the Field picker own
+  // the remaining keys, except for Help and sound.
+  if (state === 'title' && target instanceof HTMLSelectElement
+      && !ACTIONS.help.includes(code) && !ACTIONS.mute.includes(code)) return;
+  if (ACTIONS.action.includes(code) && target instanceof HTMLButtonElement
+      && target.closest('.screen.show, #field-auth:not([hidden])')) {
+    event.preventDefault();
+    // After a loss Space may still mean dash, even if Retry has focus.
+    if (!event.repeat && !(isDebrief() && code === 'Space')) {
+      _unlockSound();
+      target.click();
     }
     return;
   }
-  if (Object.values(ACTIONS).flat().includes(event.code)) event.preventDefault();
-  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(event.code));
-  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(event.code); _stepPressed.add(event.code); }
-  _held.add(event.code);
+  if (state === 'help' || state === 'paused') {
+    const panel = $(state === 'help' ? 'help-panel' : 'paused-details');
+    if (key === 'Tab') {
+      const last = $(state === 'help' ? 'help-back' : 'pause-controls');
+      if (!$(state).contains(target) || (event.shiftKey ? target === panel : target === last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : panel).focus({ preventScroll: true });
+      }
+      return;
+    }
+    if (state === 'help' && (key === 'Escape' || key === '?')) {
+      event.preventDefault();
+      if (!event.repeat) _pressed.add(key);
+      return;
+    }
+    if (!ACTIONS.mute.includes(code) && !(state === 'paused' &&
+        (ACTIONS.pause.includes(code) || ACTIONS.help.includes(code) || ACTIONS.leave.includes(code)))) {
+      // The details scroll natively. Offer the same keys from the pinned footer
+      // without stealing focus from the action the operator is on.
+      if (!panel.contains(target)) {
+        const page = panel.clientHeight * 0.9;
+        const distance = { ArrowUp: -40, ArrowDown: 40, PageUp: -page, PageDown: page,
+          Home: -panel.scrollHeight, End: panel.scrollHeight }[key];
+        if (typeof distance === 'number') {
+          event.preventDefault();
+          panel.scrollTop += distance;
+        }
+      }
+      return;
+    }
+  }
+  if (Object.values(ACTIONS).flat().includes(code)) event.preventDefault();
+  const moving = ['left', 'right', 'up', 'down'].some(action => ACTIONS[action].includes(code));
+  if (!event.repeat || (KEY_REPEAT && moving)) { _pressed.add(code); _stepPressed.add(code); }
+  _held.add(code);
   _unlockSound();
 });
 addEventListener('keyup', event => _held.delete(event.code));
@@ -1666,9 +1789,17 @@ addEventListener('blur', () => _held.clear());
 const pointer = new THREE.Vector2(), _clicks = new Set(), _stepClicks = new Set(), _raycaster = new THREE.Raycaster();
 const wasClicked = (button = 0) => (_inStep ? _stepClicks : _clicks).has(button);
 renderer.domElement.addEventListener('pointermove', event => pointer.set(event.clientX / innerWidth * 2 - 1, -(event.clientY / innerHeight) * 2 + 1));
-renderer.domElement.addEventListener('pointerdown', event => { _clicks.add(event.button); _stepClicks.add(event.button); _unlockSound(); });
+renderer.domElement.addEventListener('pointerdown', event => {
+  if (state !== 'playing') return;
+  _clicks.add(event.button);
+  _stepClicks.add(event.button);
+  _unlockSound();
+});
 renderer.domElement.addEventListener('contextmenu', event => event.preventDefault());
-document.addEventListener('mousedown', event => { if (event.target.closest('button')) event.preventDefault(); });  // a clicked button must not keep focus for Space
+document.addEventListener('mousedown', event => {
+  // Preserve neutral keyboard shortcuts after pointer-only kit selection.
+  if (event.target.closest('.screen.show [data-kit-shift]')) event.preventDefault();
+});
 function pick(objects) {
   _raycaster.setFromCamera(pointer, camera);
   return _raycaster.intersectObjects(objects, true)[0] ?? null;
@@ -1720,7 +1851,7 @@ function noise(seconds = 0.15, volume = 0.2, tone = 2000) {
 
 const $ = id => document.getElementById(id);
 let state = 'title', score = 0, best = saved.get('best', null), shake = 0;
-let _helpFrom = 'title';
+let _helpFrom = 'title', helpReturnFocus = null, pauseFieldFocus = null;
 
 // =============================================================================
 // THE GAME
@@ -19166,7 +19297,7 @@ const benchName = $('bench-name');
 const benchDestination = $('bench-destination');
 const benchSlotButtons = [...bench.querySelectorAll('[data-bench-slot]')];
 const frameHeld = new Set();
-const labModalHeld = new Set();
+const interfaceHeld = new Set();
 let labModalRequest = null;
 let openLabModal = null;
 const garage = $('garage');
@@ -19217,6 +19348,8 @@ let trialNoticeRun, trialNotice = '', trialNoticeLeft = 0;
 let benchSource = null;
 let benchOriginal = null;
 let benchPending = null;
+const benchDiscard = $('bench-discard');
+let benchExitFocus = null;
 let pendingPart = null;
 let purchaseInFlight = false;
 const catalogStock = $('catalog-stock');
@@ -19355,6 +19488,10 @@ function paintCatalog() {
     cost.textContent = owned ? 'Owned'
       : `${creditText(price)}${credits !== undefined && credits < price ? ` · ${(price - credits).toLocaleString('en-US')} short` : ''}`;
   }
+  for (const id of ['bench-close', 'bench-build-toggle', 'bench-catalog-toggle']) {
+    if (purchaseInFlight) $(id).setAttribute('aria-disabled', 'true');
+    else $(id).removeAttribute('aria-disabled');
+  }
   if (pendingPart) {
     const { name, price } = PARTS[pendingPart];
     const canBuy = credits !== undefined && credits >= price && !verifiedParts.includes(pendingPart);
@@ -19376,7 +19513,9 @@ function dismissPurchase(restoreFocus = true) {
 }
 
 function showBenchView(catalog) {
+  if (purchaseInFlight) return;
   dismissPurchase(false);
+  if (catalog && benchPending) cancelBenchAction(false);
   if (catalog) syncProcurement();
   $('bench-build').hidden = $('bench-footer').hidden = catalog;
   $('bench-catalog').hidden = $('catalog-footer').hidden = !catalog;
@@ -19531,6 +19670,31 @@ function confirmBenchAction(action) {
   $('bench-keep').focus();
 }
 
+function cancelBenchAction(restoreFocus = true) {
+  const trigger = benchPending?.trigger;
+  benchPending = null;
+  paintBenchActions();
+  if (restoreFocus) trigger?.focus();
+}
+
+function dismissBenchDiscard() {
+  benchDiscard.close();
+  benchExitFocus?.focus({ preventScroll: true });
+  benchExitFocus = null;
+}
+
+function requestBenchClose() {
+  if (purchaseInFlight) return;
+  if (benchDiscard.open) dismissBenchDiscard();
+  else if (pendingPart) dismissPurchase();
+  else if (benchPending) cancelBenchAction();
+  else if (benchHasChanges()) {
+    benchExitFocus = document.activeElement;
+    benchDiscard.showModal();
+    $('bench-discard-keep').focus({ preventScroll: true });
+  } else closeLabDialog();
+}
+
 function loadBenchSlot(index) {
   const prototype = prototypeSlots[index];
   if (prototype && !buildAvailable(prototype)) {
@@ -19587,7 +19751,7 @@ function showLabDialog(request) {
   // isolated until the matching physical key is released.
   for (const code of [...frameHeld]) {
     window.dispatchEvent(new KeyboardEvent('keyup', { code }));
-    labModalHeld.add(code);
+    interfaceHeld.add(code);
   }
   if (dialog === bench) paintBench();
   else if (dialog === garage) paintGarage(from);
@@ -19661,42 +19825,40 @@ function bindLabDialogs() {
       if (Object.values(hotkeys[state] ?? {}).includes(trigger)) requestLabDialog(dialog, trigger);
     });
     if (!dismiss) continue;
-    dismiss.addEventListener('click', closeLabDialog);
+    const close = dialog === bench ? requestBenchClose : closeLabDialog;
+    dismiss.addEventListener('click', close);
     dialog.addEventListener('cancel', event => {
       event.preventDefault();
-      if (dialog === bench && pendingPart && !purchaseInFlight) dismissPurchase();
-      else closeLabDialog();
+      close();
     });
-    dialog.addEventListener('mousedown', event => event.stopPropagation());
   }
   addEventListener('keydown', event => {
     if (openLabModal) {
-      labModalHeld.add(event.code);
-      if (!event.composedPath().includes(openLabModal.dialog)) {
+      const fromOutside = !event.composedPath().includes(openLabModal.dialog);
+      const repeatedAction = event.repeat && interfaceHeld.has(event.code) && ACTIONS.action.includes(event.code)
+        && event.target instanceof HTMLButtonElement;
+      interfaceHeld.add(event.code);
+      if (fromOutside || repeatedAction) {
         event.preventDefault();
         event.stopImmediatePropagation();
       }
     } else if (labModalRequest) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      labModalHeld.add(event.code);
+      interfaceHeld.add(event.code);
       if (event.code === 'Escape' && !event.repeat && !event.isComposing) labModalRequest = null;
-    } else if (labModalHeld.has(event.code) && event.repeat) {
+    } else if (interfaceHeld.has(event.code) && event.repeat) {
       event.preventDefault();
       event.stopImmediatePropagation();
     } else if (hotkeys[state]?.[event.code] && !event.repeat
       && !event.ctrlKey && !event.altKey && !event.metaKey && !event.isComposing) {
       event.preventDefault();
       event.stopImmediatePropagation();
-      labModalHeld.add(event.code);
+      interfaceHeld.add(event.code);
       hotkeys[state][event.code].click();
     } else {
       frameHeld.add(event.code);
     }
-  }, true);
-  renderer.domElement.addEventListener('pointerdown', event => {
-    // Clicking the field behind a debrief is not a Retry click.
-    if (labModalRequest || openLabModal || isDebrief()) event.stopImmediatePropagation();
   }, true);
   document.addEventListener('keydown', event => {
     if (!openLabModal) return;
@@ -19704,18 +19866,19 @@ function bindLabDialogs() {
     event.stopPropagation();
     if (event.code === 'Escape' && !event.isComposing) {
       event.preventDefault();
-      if (openLabModal.dialog === bench && pendingPart && !purchaseInFlight) {
-        if (!event.repeat) dismissPurchase();
-      } else if (!event.repeat) closeLabDialog();
+      if (!event.repeat) {
+        if (openLabModal.dialog === bench) requestBenchClose();
+        else closeLabDialog();
+      }
     }
   });
   addEventListener('keyup', event => {
     frameHeld.delete(event.code);
-    labModalHeld.delete(event.code);
+    interfaceHeld.delete(event.code);
   }, true);
   addEventListener('blur', () => {
     frameHeld.clear();
-    labModalHeld.clear();
+    interfaceHeld.clear();
   });
 }
 
@@ -20136,11 +20299,16 @@ function bindBench() {
       saveBenchPrototype(slot, recipe);
     }
   });
-  $('bench-keep').addEventListener('click', () => {
-    const trigger = benchPending.trigger;
-    benchPending = null;
-    paintBenchActions();
-    trigger.focus();
+  $('bench-keep').addEventListener('click', () => cancelBenchAction());
+  $('bench-discard-keep').addEventListener('click', dismissBenchDiscard);
+  $('bench-discard-close').addEventListener('click', () => {
+    benchDiscard.close();
+    benchExitFocus = null;
+    closeLabDialog();
+  });
+  benchDiscard.addEventListener('cancel', event => {
+    event.preventDefault();
+    dismissBenchDiscard();
   });
   $('bench-confirm').addEventListener('click', () => {
     const { kind, slot, recipe } = benchPending;
@@ -20589,20 +20757,8 @@ function build() {
   };
   labSitePicker.addEventListener('change', paintSiteDetail);
   paintSiteDetail();
-  labSitePicker.addEventListener('keydown', event => {
-    // Keep native select controls out of the frame's deploy and kit shortcuts.
-    if (['Space', 'Enter', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Escape'].includes(event.code)) {
-      event.stopPropagation();
-    }
-  });
   const platingToggle = $('executive-plating-toggle');
   platingToggle.addEventListener('click', () => setExecutivePlating(!executivePlating));
-  platingToggle.addEventListener('keydown', event => {
-    if (!ACTIONS.action.includes(event.code)) return;
-    event.preventDefault();
-    event.stopPropagation();
-    if (!event.repeat) platingToggle.click();
-  });
   for (const button of labKitPicker.querySelectorAll('[data-kit-shift]')) {
     button.addEventListener('click', () => shiftKit(Number(button.dataset.kitShift)));
   }
@@ -20613,12 +20769,21 @@ function build() {
   bindResearchDept();
   bindPanelScrollCues();
   $('deploy').addEventListener('click', () => {
-    if (!labModalRequest && !openLabModal) startRound();
+    if (state === 'title' && !labModalRequest && !openLabModal) startRound();
   });
   $('retry').addEventListener('click', () => {
     if (isDebrief() && !labModalRequest && !openLabModal) startRound();
   });
   $('return-lab').addEventListener('click', () => show('title'));
+  $('pause-resume').addEventListener('click', () => {
+    if (state === 'paused') show('playing');
+  });
+  $('pause-controls').addEventListener('click', () => {
+    if (state === 'paused') openHelp($('pause-controls'));
+  });
+  $('help-back').addEventListener('click', () => {
+    if (state === 'help') returnFromHelp();
+  });
 }
 
 const fieldDialog = $('field-auth');
@@ -20742,19 +20907,16 @@ function drawFieldOffer() {
   }
   if (fieldDialog.hidden || changed) {
     fieldDialog.hidden = false;
-    $('field-choices').scrollTop = 0;
-    $('field-heading').focus({ preventScroll: true });
+    if (changed) $('field-choices').scrollTop = 0;
+    const focus = !changed && pauseFieldFocus?.isConnected ? pauseFieldFocus : $('field-heading');
+    focus.focus({ preventScroll: true });
+    pauseFieldFocus = null;
   }
 }
 
 fieldDialog.addEventListener('keydown', event => {
   if (state !== 'playing' || fieldDialog.hidden) return;
-  if (ACTIONS.action.includes(event.code) && event.target instanceof HTMLButtonElement) {
-    // The frame binds Enter and Space to dash. Keep their normal button role inside the dialog.
-    event.preventDefault();
-    event.stopPropagation();
-    if (!event.repeat) event.target.click();
-  } else if (event.key === 'Tab') {
+  if (event.key === 'Tab') {
     const buttons = fieldDialog.querySelectorAll('button');
     const first = buttons[0], last = buttons[buttons.length - 1];
     if (event.shiftKey ? event.target === first || event.target === $('field-heading') : event.target === last) {
@@ -20796,11 +20958,6 @@ function screenInput(code) {
   }
   if (code === 'KeyL' && isDebrief()) {
     show('title');
-    return true;
-  }
-  const focused = document.activeElement;
-  if (code === 'Enter' && focused instanceof HTMLButtonElement && focused.closest('.screen.show')) {
-    focused.click();
     return true;
   }
   if (isDebrief() && ACTIONS.action.includes(code)) {
@@ -20925,7 +21082,7 @@ function paintHud() {
   $('hud-dash').dataset.ready = ready;
   const onIceShelf = sim.site === combatSites.ice;
   const inWater = onIceShelf && sim.ice && typeof iceInWater === 'function' && iceInWater(sim.p);
-  readout('hud-dash-note', inWater ? 'In water' : onIceShelf || sim.foundry ? 'P · Pause' : 'P · Trials');
+  readout('hud-dash-note', inWater ? 'In water' : 'P · Pause');
   paintThreats();
 }
 
@@ -21202,9 +21359,43 @@ function finish(won) {
 $('best').textContent = best === null ? '—' : formatScore(best);
 
 function show(next) {
+  const previous = state;
+  if (previous === 'playing' && next === 'paused') {
+    const focus = document.activeElement;
+    pauseFieldFocus = fieldDialog.contains(focus) ? focus : null;
+  }
+  if (previous === 'paused' || previous === 'help' || next === 'paused' || next === 'help') {
+    // Input belonging to one screen must not act on the next one. Ignore
+    // repeats until release, including movement held while reading details.
+    for (const code of frameHeld) interfaceHeld.add(code);
+    _held.clear();
+    _pressed.clear();
+    _stepPressed.clear();
+    _clicks.clear();
+    _stepClicks.clear();
+  }
   state = next;
   for (const id of ['title', 'paused', 'over', 'help']) $(id).classList.toggle('show', id === next || (id === 'over' && next === 'won'));
-  if (next === 'help') $('help-panel').focus({ preventScroll: true });
+  if (next === 'paused' && previous === 'playing') {
+    $('paused-details').scrollTop = 0;
+    $('pause-resume').focus({ preventScroll: true });
+  }
+}
+
+function openHelp(trigger = document.activeElement) {
+  _helpFrom = state;
+  helpReturnFocus = trigger?.closest('.screen.show') ? trigger : null;
+  $('help-back').textContent = `Back to ${state === 'paused' ? 'pause' : state === 'title' ? 'lab' : 'results'}`;
+  show('help');
+  const panel = $('help-panel');
+  panel.scrollTop = 0;
+  panel.focus({ preventScroll: true });
+}
+
+function returnFromHelp() {
+  show(_helpFrom);
+  (helpReturnFocus ?? (_helpFrom === 'paused' ? $('pause-controls') : null))?.focus({ preventScroll: true });
+  helpReturnFocus = null;
 }
 
 function startRound() {
@@ -21238,15 +21429,14 @@ function frame() {
 
   if (wasPressed('mute')) { _muted = !_muted; saved.set('muted', _muted); }
   if (state === 'help') {
-    if (_pressed.has('Escape') || _pressed.has('?')) show(_helpFrom);
+    if (_pressed.has('Escape') || _pressed.has('?')) returnFromHelp();
   } else if (wasPressed('help') && state !== 'playing') {
-    _helpFrom = state;
-    show('help');
-  } else if ((state === 'title' || state === 'over' || state === 'won') && wasPressed('pause') && history.length > 1) {
+    openHelp();
+  } else if (isBetweenTests() && _pressed.has('Escape') && history.length > 1) {
     history.back();                                      // back to Game Vibes, which opened the game
-  } else if (state === 'title' || state === 'over' || state === 'won') {
+  } else if (isBetweenTests()) {
     const kept = typeof screenInput === 'function' && [..._pressed].some(code => screenInput(code));
-    if (!kept && (wasPressed('action') || wasClicked(0))) startRound();
+    if (!kept && state === 'title' && wasPressed('action')) startRound();
   } else if (state === 'paused') {
     if (wasPressed('pause')) show('playing');
     else if (wasPressed('leave') && history.length > 1) history.back();   // back to Game Vibes, mid-round
