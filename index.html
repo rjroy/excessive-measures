@@ -14551,12 +14551,14 @@ const fieldAirFragment = `
     #include <fog_fragment>
   }`;
 
+const FIELD_SNOW_LIMIT = 160, FIELD_WIND_LIMIT = 64;
+
 function fieldAtmosphere(parent) {
   const group = new THREE.Group();
   group.name = 'field-atmosphere';
   group.visible = false;
   parent.add(group);
-  const limit = 160;
+  const limit = FIELD_SNOW_LIMIT + FIELD_WIND_LIMIT;
   const plane = new THREE.PlaneGeometry(1, 1), geometry = new THREE.InstancedBufferGeometry();
   geometry.setIndex(plane.index);
   geometry.setAttribute('position', plane.attributes.position);
@@ -14578,7 +14580,7 @@ function fieldAtmosphere(parent) {
   mesh.renderOrder = -6; // Let gameplay markings and warning overlays draw over the air.
   geometry.instanceCount = 0;
   group.add(mesh);
-  return { group, geometry, limit, origin, form, tint, grain, count: 0, at: -1,
+  return { group, geometry, limit, origin, form, tint, grain, count: 0, at: -1, seed: 0,
     sources: fieldAtmosphereLayout(), reduced: matchMedia('(prefers-reduced-motion: reduce)') };
 }
 
@@ -14596,67 +14598,54 @@ function atmosphereSegmentDistance2(x, z, ax, az, bx, bz) {
 }
 
 function fieldAtmosphereLayout() {
-  const flats = [], narrows = [], ice = [], freight = [], scrapyard = [];
-  // Keep a clear band around the complete circuit, including its entry spur.
-  // Test a disc containing the full path of the widest sheet, not just its origin.
-  const corner = { x: flatsMast.x, z: 0 };
-  const roads = [...flatsRoutes, [{ x: -3, z: 0 }, corner], [corner, flatsMast]];
-  for (let j = -4; j <= 4; j++) for (let i = -6; i <= 6; i++) {
-    const x = i * 8.8 + (j & 1) * 2.6, z = 1.5 + j * 8.4, yaw = -.25;
-    const cx = x + 2.8 * Math.cos(yaw), cz = z + 2.8 * Math.sin(yaw);
-    if (roads.some(([a, b]) => atmosphereSegmentDistance2(cx, cz, a.x, a.z, b.x, b.z) < 5.8 ** 2) ||
-        combatSites.flats.pads.some(([px, pz]) => (px - cx) ** 2 + (pz - cz) ** 2 < 6.9 ** 2) ||
-        flatsLandmarks.some(stop => (stop.x - cx) ** 2 + (stop.z - cz) ** 2 < 9.4 ** 2)) continue;
-    atmosphereSource(flats, 'salt', x, .13, z, yaw);
-  }
-  for (const [i, { x1, x2, z1, z2 }] of narrowsWalls.entries()) {
-    const east = x2 - x1 > z2 - z1, yaw = east ? 0 : Math.PI / 2;
-    for (const side of [-1, 1]) for (const slot of [.24, .65]) {
-      const x = east ? x1 + slot * (x2 - x1) : side < 0 ? x1 - .88 : x2 + .88;
-      const z = east ? side < 0 ? z1 - .88 : z2 + .88 : z1 + slot * (z2 - z1);
-      atmosphereSource(narrows, 'ochre', x, .16, z, i % 2 ? yaw + Math.PI : yaw);
-    }
-  }
+  const ice = [];
   for (let j = -6; j <= 6; j++) for (let i = -8; i <= 8; i++) {
     const x = 7.1 * i + 2.4 * Math.sin(j * 3.29 + i * 4.1);
     const z = 6.1 * j + 1.7 * Math.sin(i * 2.21 + j * 1.28);
     atmosphereSource(ice, 'flake', x, 1.5, z, .48);
   }
-  // Low powder peels away from the permanent blue faces, not from a crack.
-  for (const route of icePackedRoutes) for (const [x, z] of route.slice(1)) {
-    if (!x && !z) continue;
-    atmosphereSource(ice, 'powder', x - 1.4, .24, z - .4, .38);
-  }
-  for (let x = -48; x <= 48; x += 12) for (const z of [-13.6, 3.7, 13.4]) {
-    if (freightWalls.some(([x1, z1, x2, z2]) => x + 5 > x1 && x - 1 < x2 && z + 1 > z1 && z - 1 < z2)) continue;
-    atmosphereSource(freight, 'grit', x, .13, z, -.10);
-  }
-  for (let j = -5; j <= 5; j++) for (let i = -6; i <= 6; i++) {
-    const x = i * 8.4 + (j & 1) * 2.0 - 2.8, z = j * 7.6;
-    if (Math.abs(x) < 7 && Math.abs(z - 5.1) < 2.9) continue; // Sorting apron lettering.
-    if (scrapyardRows.some(([px, pz, w, d]) =>
-      x + 4 > px - 1.25 && x - 1.1 < px + w + 1.25 &&
-      z + 2.2 > pz - 1.25 && z - 1.1 < pz + d + 1.25)) continue;
-    atmosphereSource(scrapyard, 'offcut', x, .19, z, .30);
-  }
-  return { range: [], flats, narrows, ice, freight, scrapyard };
+  return { range: [], ice };
 }
 
 const fieldAirProfiles = Object.fromEntries(Object.entries({
   // Sprite, Dark / Latte ink, particles per period, period and lifetime,
   // travel [along, rise, crosswind], start/end span, girth ratio, opacity.
-  vent:   [0, '#d5eff5', '#577484', 3, 3.6, 1.42, [1.19, .52, .35], [.83, 2.22], .65, .54],
-  salt:   [0, '#fff1ca', '#887961', 2, 5.2, 3.8, [5.45, .17, .18], [2.55, 5.3], .21, .42],
-  ochre:  [0, '#dfb486', '#f0c99a', 2, 4.8, 2.15, [2.35, .20, .16], [1.12, 2.70], .32, _light ? .62 : .46],
+  vent:   [0, '#d5eff5', '#577484', 3, 3.6, 1.65, [1.65, .66, .76], [.83, 2.55], .65, .60],
   flake:  [1, '#e8f7ff', '#f8fcff', 2, 3.9, 2.65, [3.0, -1.07, .25], [.18, .30], .76, .65],
-  powder: [0, '#e9f7ff', '#eaf4fc', 2, 4.9, 2.4, [2.75, .25, .17], [1.05, 3.05], .38, .47],
-  grit:   [0, '#c0b6a3', '#d6d0bf', 2, 4.7, 2.6, [3.7, .13, .08], [1.2, 3.5], .25, _light ? .64 : .40],
-  soot:   [4, '#30333c', '#343b43', 5, .60, .57, [10.6, 2.35, .26], [.70, 3.15], .65, .79],
-  offcut: [2, '#c6c0af', '#504d48', 3, 4.5, 2.42, [2.75, .17, .31], [.70, .91], .72, .79],
-  steam:  [4, '#f0f3ec', '#4e6877', 4, 4.4, 2.08, [1.24, 1.85, .28], [.96, 3.12], .78, .74],
-  cinder: [3, '#dcaa89', '#683d2f', 3, 4.3, 2.35, [.89, 1.62, .20], [.48, .24], .82, .81],
+  soot:   [4, '#30333c', '#343b43', 5, .60, .57, [10.6, 2.35, .68], [.70, 3.15], .65, .79],
+  steam:  [4, '#f0f3ec', '#4e6877', 4, 4.4, 2.28, [1.78, 2.19, .73], [.96, 3.38], .78, .74],
+  cinder: [3, '#dcaa89', '#683d2f', 3, 4.3, 2.62, [1.91, 1.74, .68], [.48, .24], .82, .81],
 }).map(([kind, [sprite, dark, light, count, period, life, travel, span, girth, opacity]]) =>
   [kind, { sprite, color: new THREE.Color(_light ? light : dark), count, period, life, travel, span, girth, opacity }]));
+
+const FIELD_GRIT_LANES = [-32.5, -14.5, 3.4, 14.5, 31.5];
+const fieldWindProfiles = Object.fromEntries(Object.entries({
+  // Sprite, ink, number of wisps in a train, period, travel time and span,
+  // card length, girth, altitude, opacity and prevailing direction.
+  flats:    [0, '#fff0cd', '#786a54', 4, 8.5, 4.45, 36, 12.0, .19, .22, .57, -.28],
+  narrows:  [4, '#efbe8b', '#f6d4a4', 4, 8.0, 4.25, 30, 8.2, .43, .65, .60, .24],
+  ice:      [0, '#ddf5ff', '#e7f5ff', 4, 8.2, 3.75, 35, 10.2, .22, .27, .62, .34],
+  freight:  [0, '#c4baaa', '#e0d9c7', 3, 7.2, 4.05, 30, 5.0, .23, .19, .53, 0],
+  scrapyard:[2, '#c6c1b2', '#514e48', 4, 7.7, 4.30, 24, 1.36, .74, .13, .86, .17],
+}).map(([kind, [sprite, dark, light, count, period, life, travel, width, girth, height, opacity, yaw]]) =>
+  [kind, { sprite, color: new THREE.Color(_light ? light : dark), count, period, life, travel, width, girth, height, opacity, yaw }]));
+
+// Stateless visual noise: a world cell and emission number own the path,
+// whether the draw clock reaches it in one step or many. Never use the run RNG.
+function atmosphereRoll(key, lane) {
+  let bits = key ^ Math.imul(lane + 1, 0x9e3779b9);
+  bits = Math.imul(bits ^ bits >>> 16, 0x7feb352d);
+  bits = Math.imul(bits ^ bits >>> 15, 0x846ca68b);
+  return ((bits ^ bits >>> 16) >>> 0) / 4294967296;
+}
+
+function atmosphereCard(air, sprite, color, alpha, x, y, z, width, girth, angle, tilt, age, grain) {
+  const i = air.count++;
+  air.origin.setXYZ(i, x, y, z);
+  air.form.setXYZW(i, width, width * girth, angle, tilt);
+  air.tint.setXYZW(i, color.r, color.g, color.b, alpha);
+  air.grain.setXYZ(i, sprite, age, grain);
+}
 
 function atmosphereFoundryBox(x, z, box, pad) {
   return Math.abs(x - box.x) < box.w / 2 + pad && Math.abs(z - box.z) < box.d / 2 + pad;
@@ -14718,35 +14707,44 @@ function atmosphereEmit(air, kind, ox, oy, oz, yaw, beat, time, strength = 1) {
   const dx = ox - p.x, dz = oz - p.z;
   // A stack can be farther away than the visible portion of its wake.
   if (kind !== 'soot' && dx * dx + dz * dz > 45 ** 2) return;
+  const snow = kind === 'flake', soot = kind === 'soot';
+  const valve = kind === 'vent' || kind === 'steam';
+  const limit = snow ? FIELD_SNOW_LIMIT : air.limit;
+  // The moving stacks are keyed by track/stack, never by their current X.
+  const source = air.seed ^ Math.imul(Math.round(oz * 100), 0x1b873593) ^
+    Math.imul(soot ? Math.round(beat * 100) : Math.round(ox * 100), 0x5bd1e995);
   const { sprite, color, count, period, life, travel, span, girth, opacity } = fieldAirProfiles[kind];
   const [along, rise, cross] = travel, c = Math.cos(yaw), s = Math.sin(yaw);
-  for (let j = 0; j < count && air.count < air.limit; j++) {
-    const beatTime = time / period + beat + j / count, cycle = Math.floor(beatTime);
-    const age = (beatTime - cycle) * period / life;
-    if (age >= 1) continue;
-    const variation = Math.sin((beat + j) * 72.11 + cycle * 2.39);
+  for (let j = 0; j < count && air.count < limit; j++) {
+    const beatTime = time / period + beat + (valve ? 0 : j / count), cycle = Math.floor(beatTime);
+    const key = source ^ Math.imul(cycle, 0x27d4eb2d) ^ Math.imul(j + 1, 0x85ebca6b);
+    const lifetime = snow ? life : life * (.80 + atmosphereRoll(key, 1) * (soot ? .20 : .35));
+    // Keep a delayed exhaust puff's full lifetime inside its slot cycle.
+    const delayWindow = soot ? Math.min(.10, period - lifetime) : .55;
+    const late = snow ? 0 : (valve ? j * .23 : 0) + atmosphereRoll(key, 0) * delayWindow;
+    const age = ((beatTime - cycle) * period - late) / lifetime;
+    if (age < 0 || age >= 1) continue;
+    const variation = snow ? Math.sin((beat + j) * 72.11 + cycle * 2.39) : 2 * atmosphereRoll(key, 2) - 1;
     const phase = age * Math.PI, flutter = Math.sin(phase * 2.6 + variation * 4.7);
-    const side = cross * (variation * .7 + flutter * .3 * age);
-    const x = ox + c * along * age - s * side;
-    const z = oz + s * along * age + c * side;
+    const drift = cross * (snow ? variation * .7 + flutter * .3 * age :
+      age * (variation + (flutter - Math.sin(variation * 4.7)) * .47));
+    const side = soot ? .58 * Math.tanh(drift / .58) : drift;
+    const run = along * (snow ? 1 : .80 + atmosphereRoll(key, 3) * (soot ? .20 : .40));
+    const x = ox + c * run * age - s * side;
+    const z = oz + s * run * age + c * side;
     const fade = rangeClamp((40 ** 2 - (x - p.x) ** 2 - (z - p.z) ** 2) / (40 ** 2 - 29 ** 2));
     if (fade === 0) continue;
-    const y = oy + rise * (sprite === 4 ? age ** .72 : age) + (sprite === 2 ? .25 + .19 * flutter : 0);
+    const y = oy + rise * (sprite === 4 ? age ** .72 : age);
     const width = (span[0] + (span[1] - span[0]) * age) * (.88 + variation * .12 + .12);
-    if (sim.ice && (!atmosphereIceClear(x, z) ||
-      kind === 'powder' && (!atmosphereIceClear(x + c * width * .43, z + s * width * .43) ||
-                            !atmosphereIceClear(x - c * width * .43, z - s * width * .43)))) continue;
-    const alpha = opacity * Math.sin(phase) * strength *
-      atmosphereQuiet(x, z + y * .18, .32 + width * .47) * fade;
+    if (snow && !atmosphereIceClear(x, z)) continue;
+    const pulse = snow ? 1 : .67 + .42 * atmosphereRoll(key, 4);
+    const quiet = soot ? 1 : atmosphereQuiet(x, z + y * .18, .32 + width * .47);
+    const alpha = opacity * Math.sin(phase) * strength * quiet * fade * pulse;
     if (alpha < .018) continue;
-    const i = air.count++, sheet = sprite === 0 || sprite === 4;
-    const angle = yaw + (sprite === 2 ? variation * 2.4 + age * 3 : sheet ? .12 * flutter : variation * .34);
-    const tilt = sprite === 2 ? 1.12 * flutter : sprite === 1 ? .47 :
-      sprite === 4 ? .42 + .17 * variation : sheet ? .25 + .14 * variation : .24;
-    air.origin.setXYZ(i, x, y, z);
-    air.form.setXYZW(i, width, width * girth, angle, tilt);
-    air.tint.setXYZW(i, color.r, color.g, color.b, alpha);
-    air.grain.setXYZ(i, sprite, age, (variation + 1) * .5);
+    const sheet = sprite === 0 || sprite === 4;
+    const angle = yaw + (sheet ? .12 * flutter : variation * .34);
+    const tilt = snow ? .47 : sprite === 4 ? .42 + .17 * variation : sheet ? .25 + .14 * variation : .24;
+    atmosphereCard(air, sprite, color, alpha, x, y, z, width, girth, angle, tilt, age, (variation + 1) * .5);
   }
 }
 
@@ -14763,6 +14761,71 @@ function atmosphereFreightGrit(view, x, z) {
     strength = Math.min(strength, .36 + .64 * THREE.MathUtils.smoothstep(distance, 5, 23));
   }
   return strength;
+}
+
+function drawAtmosphereWind(air, kind, freight) {
+  const { sprite, color, count, period, life, travel, width, girth, height, opacity, yaw } = fieldWindProfiles[kind];
+  const { p, site } = sim, flakes = kind === 'ice', scrap = kind === 'scrapyard';
+  const limit = Math.min(air.limit, air.count + FIELD_WIND_LIMIT);
+  const stepX = 22, stepZ = 14, rows = Math.ceil(site.halfZ / stepZ);
+  const smooth = THREE.MathUtils.smoothstep;
+  for (let j = -rows; j <= rows; j++) {
+    if (freight && Math.abs(j) > 2) continue;
+    const rowZ = freight ? FIELD_GRIT_LANES[j + 2] : j * stepZ;
+    for (let i = -Math.ceil(site.halfX / stepX); i <= Math.ceil(site.halfX / stepX); i++) {
+      const rowX = i * stepX;
+      const cell = air.seed ^ Math.imul(i + 112, 0x85ebca6b) ^ Math.imul(j + 76, 0xc2b2ae35);
+      // Stagger adjacent cells so one front can cross a basin while its
+      // neighbours are still. Every release draws a fresh path in the cell.
+      const clock = air.at / period + i * .29 + j * .43 + .29 * atmosphereRoll(cell, 0);
+      const cycle = Math.floor(clock), key = cell ^ Math.imul(cycle, 0x27d4eb2d);
+      const elapsed = (clock - cycle) * period - .72 * atmosphereRoll(key, 1);
+      const duration = life * (.81 + .30 * atmosphereRoll(key, 2));
+      const stagger = .17 + .18 * atmosphereRoll(key, 3);
+      if (elapsed < 0 || elapsed > duration + (count - 1) * stagger) continue;
+      const centerX = rowX + (atmosphereRoll(key, 4) - .5) * stepX * .90;
+      const centerZ = rowZ + (atmosphereRoll(key, 5) - .5) * (freight ? 1.26 : stepZ * 1.35);
+      const angle = yaw + (atmosphereRoll(key, 6) - .5) * (freight ? .043 : scrap ? 1.42 : 1.12);
+      const c = Math.cos(angle), s = Math.sin(angle);
+      const span = travel * (.78 + .43 * atmosphereRoll(key, 7));
+      const bend = (2 * atmosphereRoll(key, 8) - 1) * (freight ? .40 : scrap ? 4.8 : 6.5);
+      const gust = .64 + .48 * atmosphereRoll(key, 9);
+      const spacing = freight ? .30 : flakes ? 1.19 : scrap ? 1.38 : 1.62;
+      for (let k = 0; k < count; k++) {
+        if (air.count === limit) return;
+        const age = (elapsed - k * stagger) / duration;
+        if (age <= 0 || age >= 1) continue;
+        const shape = atmosphereRoll(key, 10 + k * 3);
+        const lane = atmosphereRoll(key, 11 + k * 3);
+        const slip = atmosphereRoll(key, 12 + k * 3);
+        const beat = age * (3 + Math.floor(shape * 3)) + lane;
+        const hop = scrap ? Math.sin(Math.PI * (beat - Math.floor(beat))) ** 2 : 0;
+        const push = scrap ? age - .024 * Math.sin(beat * RANGE_TAU) : age;
+        const along = span * (push - .5) + (slip - .5) * (scrap ? 4.1 : 3.2);
+        const side = (k - (count - 1) / 2 + lane - .5) * spacing + bend * (4 * age * (1 - age) - .37) +
+          Math.sin(age * RANGE_TAU + shape * 4) * (freight ? .18 : 1.1);
+        const x = centerX + c * along - s * side, z = centerZ + s * along + c * side;
+        // Fade at the card's current position, not its cell of origin.
+        const distance2 = (x - p.x) ** 2 + (z - p.z) ** 2;
+        const local = rangeClamp((48 ** 2 - distance2) / (48 ** 2 - 36 ** 2));
+        const rim = Math.max(Math.abs(x) - site.halfX, Math.abs(z) - site.halfZ);
+        const lifeFade = smooth(age, 0, .20) * (1 - smooth(age, .71, 1));
+        const fade = local * (1 - smooth(rim, -1.5, 5)) * lifeFade;
+        if (fade === 0) continue;
+        const strength = freight ? atmosphereFreightGrit(freight, x, z) : 1;
+        // Travel does not duck around actors, paint or weapon FX. Depth-tested
+        // cards stay below the explicit warning strokes in the render order.
+        const alpha = Math.min(.82, opacity * fade * strength * gust * (.81 + .30 * shape));
+        if (alpha < .026) continue;
+        const length = width * (.68 + .45 * shape + (scrap ? .22 : .34) * age);
+        const curl = Math.atan2(4 * bend * (1 - 2 * age), span);
+        const heading = angle + curl + (scrap ? (lane - .5) * 2.8 + beat * .99 : .23 * (slip - .5));
+        const tilt = scrap ? Math.sin(beat * RANGE_TAU + shape * 2.4) * (.33 + .96 * hop) : .10 + .16 * slip;
+        const lift = scrap ? hop * (.41 + .62 * shape) : Math.sin(age * Math.PI) * (flakes || freight ? .16 : .84 * shape);
+        atmosphereCard(air, sprite, color, alpha, x, height + lift, z, length, girth, heading, tilt, age, shape);
+      }
+    }
+  }
 }
 
 function drawFieldAtmosphere(a) {
@@ -14786,12 +14849,14 @@ function drawFieldAtmosphere(a) {
       atmosphereEmit(air, 'soot', ox, 3.06, line.z + .43, yaw, .15, sim.freight.time, .79);
     }
   }
-  const sources = a.inFoundry ? a.foundry.air : a.inFreight ? air.sources.freight : a.inIce ? air.sources.ice :
-    a.inNarrows ? air.sources.narrows : a.inScrapyard ? air.sources.scrapyard : a.inFlats ? air.sources.flats : air.sources.range;
-  for (const { kind, x, y, z, yaw, beat } of sources) {
-    const strength = a.inFreight ? atmosphereFreightGrit(a.freight, x, z) : 1;
-    atmosphereEmit(air, kind, x, y, z, yaw, beat, air.at, strength);
-  }
+  const sources = a.inFoundry ? a.foundry.air : a.inIce ? air.sources.ice : !a.scrolling ? air.sources.range : null;
+  if (sources) for (const { kind, x, y, z, yaw, beat } of sources)
+    atmosphereEmit(air, kind, x, y, z, yaw, beat, air.at);
+  // Keep the original snowfall order and capacity; powder gets its own
+  // space in the same draw, even when all of the snow slots are occupied.
+  const wind = a.inIce ? 'ice' : a.inFreight ? 'freight' : a.inNarrows ? 'narrows' :
+    a.inScrapyard ? 'scrapyard' : a.inFlats ? 'flats' : null;
+  if (wind) drawAtmosphereWind(air, wind, a.inFreight ? a.freight : null);
   air.geometry.instanceCount = air.count;
   if (air.count) air.origin.needsUpdate = air.form.needsUpdate = air.tint.needsUpdate = air.grain.needsUpdate = true;
 }
@@ -23135,7 +23200,11 @@ function reset() {
   activeProtocol = FIXED_SEED ? 'none' : equippedProtocol;
   resetCombat(labSitePicker.value);
   rangeArt.follow = null;
-  if (rangeArt.atmosphere) rangeArt.atmosphere.at = -1;
+  const air = rangeArt.atmosphere;
+  if (air) {
+    air.at = -1;
+    air.seed = FIXED_SEED ? Number(launchParam('seed')) >>> 0 : crypto.getRandomValues(new Uint32Array(1))[0];
+  }
   // Flush the previous field even when retrying before another draw.
   for (const effect of rangeArt.effects) effect.mesh.visible = false;
   rangeArt.aimLeft = 0;

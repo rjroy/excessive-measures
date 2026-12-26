@@ -156,7 +156,7 @@ function installAtmosphereProbe() {
   _clock.getDelta = () => 1 / 30;
 
   let pinnedCamera;
-  function framebuffer({ hidden = false, isolated = false, view = isolated ? pinnedCamera : camera } = {}) {
+  function framebuffer({ hidden = false, isolated = false, view = isolated ? pinnedCamera : camera, target } = {}) {
     const group = layer(), changed = [];
     const hide = node => {
       if (!node.visible) return;
@@ -174,15 +174,23 @@ function installAtmosphereProbe() {
     }
     if (hidden) hide(group);
     const autoUpdate = renderer.shadowMap.autoUpdate;
+    const previousTarget = renderer.getRenderTarget();
     renderer.shadowMap.autoUpdate = false;
     try {
+      if (target) renderer.setRenderTarget(target);
       renderer.render(scene, view);
+      if (target) {
+        const { width, height } = target, pixels = new Uint8Array(width * height * 4);
+        renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
+        return { pixels, width, height };
+      }
       const gl = renderer.getContext();
       const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
       const pixels = new Uint8Array(width * height * 4);
       gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
       return { pixels, width, height };
     } finally {
+      if (target) renderer.setRenderTarget(previousTarget);
       renderer.shadowMap.autoUpdate = autoUpdate;
       for (const node of changed) node.visible = true;
     }
@@ -211,6 +219,98 @@ function installAtmosphereProbe() {
     return contrast;
   }
 
+  function visiblePatches({ pixels, width, height }, background, pixelsPerUnit) {
+    // Use visible connected silhouettes rather than the layer's particles,
+    // sprite catalogue or attributes. A small overlap can form one patch.
+    const mask = new Uint8Array(width * height);
+    for (let i = 0; i < mask.length; i++) {
+      const p = i * 4;
+      const contrast = Math.abs(pixels[p] - background[p]) +
+        Math.abs(pixels[p + 1] - background[p + 1]) + Math.abs(pixels[p + 2] - background[p + 2]);
+      mask[i] = contrast >= 5;
+    }
+    const patches = [];
+    for (let i = 0; i < mask.length; i++) {
+      if (!mask[i]) continue;
+      mask[i] = 0;
+      const pending = [i];
+      let left = width, right = 0, bottom = height, top = 0, sumX = 0, sumY = 0;
+      for (let j = 0; j < pending.length; j++) {
+        const col = pending[j] % width, row = Math.floor(pending[j] / width);
+        left = Math.min(left, col); right = Math.max(right, col);
+        bottom = Math.min(bottom, row); top = Math.max(top, row);
+        sumX += col;
+        sumY += row;
+        for (let y = Math.max(0, row - 1); y <= Math.min(height - 1, row + 1); y++) {
+          for (let x = Math.max(0, col - 1); x <= Math.min(width - 1, col + 1); x++) {
+            const index = y * width + x;
+            if (!mask[index]) continue;
+            mask[index] = 0;
+            pending.push(index);
+          }
+        }
+      }
+      patches.push({
+        x: (sumX / pending.length + .5 - width / 2) / pixelsPerUnit,
+        z: (height / 2 - sumY / pending.length - .5) / pixelsPerUnit,
+        span: (1 + Math.max(right - left, top - bottom)) / pixelsPerUnit,
+        area: pending.length / pixelsPerUnit ** 2,
+      });
+    }
+    return patches;
+  }
+
+  function driftCoverage(site) {
+    labSitePicker.value = site;
+    startRound();
+    draw(0);
+    const view = new THREE.OrthographicCamera(-32, 32, 20, -20, .1, 60);
+    view.position.set(0, 22, 0);
+    view.up.set(0, 0, -1);
+    view.lookAt(0, 0, 0);
+    const target = new THREE.WebGLRenderTarget(512, 320);
+    target.texture.colorSpace = renderer.outputColorSpace;
+    const capture = { view, isolated: true, target };
+    const early = [], late = [], openDust = new Set(), walls = combatCover() ?? [];
+    let iceFlakes = 0;
+    const gap = ({ x, z }, [left, near, right, far]) =>
+      Math.hypot(Math.max(left - x, x - right, 0), Math.max(near - z, z - far, 0));
+    const cell = ({ x, z }, size) => `${Math.floor(x / size)},${Math.floor(z / size)}`;
+    try {
+      const background = framebuffer({ ...capture, hidden: true }).pixels;
+      for (let sample = 0; sample < 36; sample++) {
+        // Advance the real draw clock for several lifetimes without moving the
+        // rig, spawning hostiles or perturbing the terrain beneath the layer.
+        for (let step = 0; step < 4; step++) {
+          sim.time += .1;
+          draw(.1);
+        }
+        for (const patch of visiblePatches(framebuffer(capture), background, 8)) {
+          const radius = Math.hypot(patch.x, patch.z);
+          if (radius < 8 || radius > 29 || Math.abs(patch.z) > 18 ||
+              walls.some(wall => gap(patch, wall) < .6)) continue;
+          // Falling flecks are welcome but must not satisfy the broad powder
+          // check. Measure projected footprint, not sprite IDs or snow timing.
+          if (site === 'ice' && (patch.span < .6 || patch.area < .12)) {
+            iceFlakes++;
+            continue;
+          }
+          (sample < 18 ? early : late).push(patch);
+          if (site === 'narrows' && walls.every(wall => gap(patch, wall) > 4)) {
+            openDust.add(cell(patch, 4));
+          }
+        }
+      }
+    } finally {
+      target.dispose();
+    }
+    // Discount sub-unit flicker and bin repeated observations of a track.
+    const lateCells = new Set(late.map(p => cell(p, 1)));
+    const newCells = new Set(late.filter(p =>
+      early.every(q => (p.x - q.x) ** 2 + (p.z - q.z) ** 2 > 1.25 ** 2)).map(p => cell(p, 1)));
+    return { early: early.length, late: lateCells.size, novel: newCells.size, open: openDust.size, iceFlakes };
+  }
+
   window.atmosphereProbe = {
     start(site) {
       show('title');
@@ -224,6 +324,7 @@ function installAtmosphereProbe() {
     openOffer() { combatOffer(); },
     pinCamera() { pinnedCamera = camera.clone(); },
     image,
+    driftCoverage,
     freightSample(front, { exhaust = false, noPass = false } = {}) {
       // Every sample is the same round age and player position, but the train
       // reaches the requested point through its native schedule and renderer.
@@ -405,5 +506,21 @@ async function checkAtmosphere(page, html) {
   assert.ok(pass.exhaust > empty.exhaust, 'No extra atmosphere drew behind the passing train');
   assert.ok(Math.min(inside.grit, outside.grit) > .75 * Math.max(inside.grit, outside.grit),
     `Freight grit should stay visible without an abrupt opacity jump (${inside.grit} → ${outside.grit})`);
+
+  const driftFailures = [];
+  for (const [site, effect] of [['narrows', 'dust'], ['ice', 'broad powder'], ['scrapyard', 'offcuts']]) {
+    const coverage = await page.evaluate(site => window.atmosphereProbe.driftCoverage(site), site);
+    if (!coverage.early || coverage.novel < Math.max(3, coverage.late * .10)) {
+      driftFailures.push(`${site} ${effect}: ${coverage.novel}/${coverage.late} late cells extend beyond early tracks` +
+        ` (${coverage.early} early observations)`);
+    }
+    if (site === 'narrows' && coverage.open < 3) {
+      driftFailures.push(`narrows dust reached only ${coverage.open} open-ground cells away from walls`);
+    }
+    if (site === 'ice' && !coverage.iceFlakes) {
+      driftFailures.push('ice: no fine snowfall remained visible alongside broad powder');
+    }
+  }
+  assert.deepEqual(driftFailures, [], driftFailures.join('\n'));
   assert.deepEqual(await page.evaluate(() => window.resizeTestErrors), []);
 }
