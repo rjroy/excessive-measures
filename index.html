@@ -516,130 +516,209 @@
   }
   .mod-list li { padding: .22rem .4rem; border-block-start: 1px solid var(--rule); }
   .mod-list b { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  /* A field-issued counterpart to the lab console. Rarity labels live on the offers, not the housing. */
   #field-auth {
-    --field-bed: color-mix(in srgb, var(--background) 95%, var(--foreground));
-    --field-line: color-mix(in srgb, var(--foreground) 34%, var(--panel));
-    --field-fine-ink: color-mix(in srgb, var(--foreground) 94%, var(--panel));
-    --field-signal: color-mix(in srgb, var(--accent) 60%, var(--foreground));
-    --field-spacing: clamp(0.85rem, 3vw, 2.1rem);
+    --field-ink: light-dark(#293441, #e1e9f3);
+    --field-quiet: light-dark(#455465, #bbc9da);
+    --field-signal: light-dark(#214f73, #aed9f4);
+    --field-focus: light-dark(#124b7e, #b0ddff);
+    --field-face: light-dark(#dce1e6, #2b333f);
+    --field-lit: light-dark(#f0f2f4, #3a4553);
+    --field-bed: light-dark(#e6eaf0, #232d39);
+    --field-inset: light-dark(#cbd4de, #1d2834);
+    --field-edge: light-dark(#748190, #778a9f);
+    --field-rule: light-dark(#9aa7b5, #506174);
+    --field-seam: light-dark(#707d89, #101822);
+    --field-lip: light-dark(#ffffffe8, #dceeff38);
+    --field-cast: light-dark(#2533444d, #090e17c4);
+    --field-rim: .5rem;
+    --field-choice-gap: .5rem;
     position: fixed; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr);
-    place-items: center; padding: clamp(0.5rem, 2vw, 1.6rem);
-    background: color-mix(in srgb, var(--background) 77%, transparent); color-scheme: var(--mode);
+    place-items: center; padding: clamp(.5rem, 2vw, 1.5rem);
+    color-scheme: var(--mode, dark); color: var(--field-ink);
+    background: color-mix(in srgb, var(--background) 68%, transparent);
   }
   #field-auth[hidden] { display: none; }
-  #field-auth[data-board-victory="true"] {
-    --field-signal: color-mix(in srgb, var(--yellow) 64%, var(--foreground));
-    --field-executive-ink: color-mix(in srgb, var(--foreground) 88%, var(--yellow));
-  }
-  #field-auth[data-board-victory="true"] :is(#field-heading, .field-wave-stamp strong, .field-action:not(.primary) kbd) {
-    color: var(--field-executive-ink);
-  }
-  #field-auth ::selection { background: var(--field-signal); color: var(--background); }
+  #field-auth[data-board-victory="true"] { --field-signal: light-dark(#753e0d, #ffd18c); }
+  #field-auth ::selection { background: var(--field-focus); color: light-dark(#fff, #142334); }
   .field-sheet {
     display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
-    width: min(100%, 57rem); max-height: 100%; min-height: 0; padding: var(--field-spacing);
-    overflow: hidden;
-    background: var(--panel); border-top: 3px solid var(--field-signal);
-    box-shadow: 0 22px 65px color-mix(in srgb, var(--background) 60%, transparent);
+    width: min(100%, 57rem); max-height: 100%; min-height: 0;
+    padding: .35rem var(--field-rim) .45rem; overflow: hidden;
+    border: 1px solid var(--field-seam); border-radius: 6px;
+    background:
+      linear-gradient(90deg, var(--field-seam), var(--field-edge) 29%, var(--field-lip) 67%, var(--field-seam)) left / var(--field-rim) 100% no-repeat,
+      linear-gradient(270deg, var(--field-seam), var(--field-edge) 29%, var(--field-lip) 67%, var(--field-seam)) right / var(--field-rim) 100% no-repeat,
+      linear-gradient(var(--field-edge), var(--field-seam)) bottom / 100% 4px no-repeat,
+      var(--field-face);
+    box-shadow: inset 0 1px var(--field-lip), 0 10px 34px var(--field-cast);
   }
   @media (prefers-reduced-motion: no-preference) {
-    #field-auth:not([hidden]) .field-sheet { animation: field-issued 220ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-    @keyframes field-issued { from { opacity: 0.85; transform: translateY(7px); } }
+    #field-auth:not([hidden]) .field-sheet { animation: field-issued 190ms cubic-bezier(.16, 1, .3, 1) both; }
+    @keyframes field-issued { from { opacity: .84; transform: translateY(5px); } }
   }
   .field-head {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start;
-    gap: 0.65rem 1rem; padding-bottom: clamp(0.65rem, 2vw, 1.2rem); border-bottom: 1px solid var(--field-line);
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+    gap: .45rem 1rem; padding: .85rem 1rem .7rem;
+    border-block-start: 2px solid var(--field-signal);
+    background: linear-gradient(var(--field-lit), var(--field-face));
   }
   #field-heading {
-    margin: 0; font: 950 clamp(2rem, 5.25vw, 4.15rem)/0.94 var(--display);
-    letter-spacing: -0.035em; text-transform: uppercase; text-wrap: balance;
+    margin: 0; font: 950 clamp(1.55rem, 3.2vw, 2.5rem)/1 var(--display);
+    letter-spacing: -.025em; text-transform: uppercase; overflow-wrap: anywhere;
   }
   #field-heading:focus { outline: none; }
   .field-wave-stamp {
-    display: grid; gap: 0.12rem; min-width: 5rem; padding-left: clamp(0.6rem, 1.8vw, 1.1rem);
-    border-left: 1px solid var(--field-line); font-variant-numeric: tabular-nums;
+    display: flex; gap: .5rem; align-items: center; justify-self: end;
+    padding-inline-start: .65rem; border-inline-start: 1px solid var(--field-rule);
+    font-variant-numeric: tabular-nums;
   }
-  .field-wave-stamp strong { color: var(--field-signal); font: 850 clamp(1.55rem, 4vw, 2.8rem)/1 var(--display); }
-  .field-wave-stamp .label { color: var(--field-fine-ink); font-size: 0.61rem; }
-  #field-instructions {
-    grid-column: 1 / -1; max-width: 67ch; margin: 0;
-    font: 0.95rem/1.45 system-ui, sans-serif;
+  .field-wave-stamp strong { color: var(--field-signal); font: 850 1.65rem/1 var(--display); }
+  .field-wave-stamp .label {
+    color: var(--field-quiet); font: 750 .75rem/1.15 system-ui, sans-serif; letter-spacing: .035em;
   }
+  #field-instructions, .field-status, #field-fineprint {
+    margin: 0; font: .8125rem/1.3 system-ui, sans-serif; overflow-wrap: anywhere;
+  }
+  .field-status {
+    text-align: end; color: var(--field-quiet); font-size: .75rem; font-variant-numeric: tabular-nums;
+  }
+  #field-hull, .field-progress { color: var(--field-ink); font-weight: 800; }
+  .field-test-only { font-weight: 700; }
   #field-choices {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; gap: 0.55rem;
-    min-height: 0; overflow: auto; overscroll-behavior: contain;
-    padding-block: clamp(0.7rem, 2vw, 1.2rem); scroll-padding-block: 0.5rem; scrollbar-gutter: stable;
-    scrollbar-color: color-mix(in srgb, var(--foreground) 62%, var(--panel)) var(--field-bed);
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: max-content;
+    align-content: start; gap: var(--field-choice-gap);
+    min-height: 0; overflow: auto; overscroll-behavior: contain; padding: .65rem;
+    border: 1px solid var(--field-seam); background: var(--field-inset);
+    box-shadow: inset 0 2px 5px var(--field-cast);
+    scrollbar-color: var(--field-signal) var(--field-inset); scroll-padding-block: .3rem;
   }
   #field-choices:empty { display: none; }
   .field-choice {
-    --mod-ink: var(--foreground);
-    display: grid; grid-template-rows: auto auto 1fr; gap: 0.45rem; min-width: 0;
-    padding: clamp(0.65rem, 1.65vw, 1.05rem); text-align: left; overflow-wrap: anywhere;
-    background: var(--field-bed); border-color: var(--field-line); border-block-start: 3px solid var(--mod-ink);
+    --mod-ink: var(--field-quiet);
+    display: grid; grid-template: "key head" auto "effect effect" 1fr "meta meta" auto / auto minmax(0, 1fr);
+    gap: .55rem .65rem; min-width: 0; min-height: 44px; padding: .85rem;
+    color: var(--field-ink); background: var(--field-bed);
+    border: 1px solid var(--field-edge); border-radius: 3px;
+    box-shadow: inset 0 1px var(--field-lip);
+    text-align: left; overflow-wrap: anywhere;
   }
-  .field-choice[data-rarity="uncommon"] { --mod-ink: color-mix(in srgb, #55d998 48%, var(--foreground)); }
-  .field-choice[data-rarity="rare"] { --mod-ink: color-mix(in srgb, #52b8ff 52%, var(--foreground)); }
-  .field-choice[data-rarity="epic"] { --mod-ink: color-mix(in srgb, #c694ff 54%, var(--foreground)); }
-  .field-choice[data-rarity="legendary"] { --mod-ink: color-mix(in srgb, #ffc25a 57%, var(--foreground)); }
-  .field-choice:is(:hover, :focus-visible) {
-    border-color: var(--mod-ink); background: color-mix(in srgb, var(--mod-ink) 9%, var(--field-bed));
+  .field-choice[data-rarity="uncommon"] { --mod-ink: light-dark(#25604f, #9bd8c0); }
+  .field-choice[data-rarity="rare"] { --mod-ink: light-dark(#235e8c, #a3d4fc); }
+  .field-choice[data-rarity="epic"] { --mod-ink: light-dark(#65468a, #d8bbf3); }
+  .field-choice[data-rarity="legendary"] { --mod-ink: light-dark(#79490b, #f5ce8d); }
+  .field-choice:is(:hover, :focus-visible), .field-action:not(.primary):hover {
+    border-color: var(--field-focus); background: var(--field-lit);
   }
-  .field-choice:focus-visible { outline-offset: -4px; }
+  .field-choice:active, .field-action:active { box-shadow: inset 0 2px 4px var(--field-cast); }
+  #field-auth button:focus-visible { outline: 2px solid var(--field-focus); outline-offset: -3px; }
+  #field-auth .field-action.primary:focus-visible { outline-color: #472707; outline-offset: -5px; }
   .field-option-key {
-    display: grid; place-items: center; width: 1.75rem; height: 1.75rem;
-    color: var(--field-fine-ink); border: 1px solid var(--mod-ink); font-weight: 850; font-variant-numeric: tabular-nums;
+    grid-area: key; align-self: start; display: grid; place-items: center; inline-size: 1.65rem; block-size: 1.65rem;
+    color: var(--field-signal); background: var(--field-inset); border: 1px solid var(--field-edge); border-radius: 2px;
+    font: 850 .875rem/1 ui-monospace, monospace; font-variant-numeric: tabular-nums;
   }
-  .field-choice strong {
-    font: 850 clamp(1.15rem, 2.35vw, 1.7rem)/1.02 var(--display); letter-spacing: -0.015em;
+  .field-option-head { grid-area: head; font: .875rem/1.25 system-ui, sans-serif; }
+  .field-name {
+    display: block; font: 850 1.35rem/1.08 var(--display); letter-spacing: -.015em;
   }
-  .field-option-head { display: flex; gap: .4rem; align-items: center; }
-  .field-meta { display: grid; gap: .08rem; font: .72rem/1.15 system-ui, sans-serif; }
-  .field-rarity { color: var(--foreground); font-weight: 780; text-transform: uppercase; letter-spacing: .05em; }
-  .field-progress { color: var(--field-fine-ink); font-variant-numeric: tabular-nums; }
-  .field-effect { font: 0.89rem/1.42 system-ui, sans-serif; }
+  .field-rarity { color: var(--mod-ink); font-size: .75rem; font-weight: 800; letter-spacing: .025em; }
+  .field-effect { grid-area: effect; font: .875rem/1.35 system-ui, sans-serif; }
+  .field-meta {
+    grid-area: meta; padding-block-start: .45rem; border-block-start: 1px solid var(--field-rule);
+    color: var(--field-quiet); font: 650 .75rem/1.25 system-ui, sans-serif; font-variant-numeric: tabular-nums;
+  }
+  .field-progress, .field-slot { white-space: nowrap; }
   .field-foot {
-    grid-row: 3; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
-    gap: 0.65rem 1rem; padding-top: clamp(0.65rem, 2vw, 1.2rem);
+    grid-row: 3; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: .35rem 1rem; padding: .65rem .8rem .35rem;
   }
-  #field-choices:not(:empty) + .field-foot { border-top: 1px solid var(--field-line); }
-  #field-fineprint { flex: 1 1 15rem; max-width: 39ch; margin: 0; color: var(--field-fine-ink); font-size: 0.72rem; line-height: 1.45; }
-  #field-actions { margin-inline-start: auto; }
+  #field-fineprint { flex: 1 1 15rem; color: var(--field-quiet); font-size: .75rem; }
+  #field-actions { margin-inline-start: auto; gap: .35rem; }
   .field-action {
-    display: inline-flex; align-items: center; justify-content: center; gap: 0.55rem; min-height: 44px;
-    background: var(--field-bed); border-color: var(--field-line);
+    display: flex; align-items: center; justify-content: space-between; gap: .4rem;
+    min-width: 0; min-height: 44px; padding: .25rem .6rem; text-align: start; overflow-wrap: anywhere;
+    color: var(--field-ink); background: linear-gradient(var(--field-lit), var(--field-face));
+    border: 1px solid var(--field-edge); border-radius: 3px;
+    box-shadow: inset 0 1px var(--field-lip), inset 0 -2px var(--field-cast);
+    font: 600 .75rem/1.2 system-ui, sans-serif;
   }
-  .field-action kbd { color: var(--field-signal); }
-  .field-action.primary { background: var(--field-signal); color: var(--background); border-color: var(--field-signal); }
+  .field-action-label { font-weight: 850; }
+  .field-action kbd { flex: none; color: var(--field-signal); font: 800 .75rem/1 ui-monospace, monospace; }
+  .field-action.primary {
+    background: linear-gradient(#ffd38d, #eda648); color: #30200d; border-color: #935c25;
+  }
+  .field-action.primary:hover { background: #ffd38d; }
   .field-action.primary kbd { color: inherit; }
-  .field-action.primary:hover { background: color-mix(in srgb, var(--field-signal) 84%, var(--foreground)); }
-  #field-auth[data-board-victory="true"] .field-action.primary { background: var(--field-executive-ink); }
-  #field-auth[data-board-victory="true"] .field-action.primary:hover {
-    background: color-mix(in srgb, var(--field-executive-ink) 92%, var(--background));
+  @media (max-width: 43rem) {
+    #field-choices { grid-template-columns: minmax(0, 1fr); }
+    .field-choice {
+      grid-template: "key head meta" auto "key effect effect" auto / auto minmax(0, 1fr) auto;
+      gap: .18rem .55rem; padding: .38rem .5rem;
+    }
+    .field-name { display: inline; font-size: 1.1rem; }
+    .field-rarity { white-space: nowrap; }
+    .field-meta { align-self: baseline; padding: 0; border: 0; }
+    .field-head { padding: .55rem .6rem; }
+    .field-foot { display: grid; grid-template-columns: minmax(0, 1fr); padding-inline: .45rem; }
+    #field-actions:has(.primary) {
+      display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: stretch; margin: 0;
+    }
   }
-  @media (max-width: 39rem) {
-    #field-choices { grid-template-columns: 1fr; gap: 0.45rem; }
-    .field-choice { grid-template: auto auto / minmax(0, 1fr) auto; gap: .24rem .65rem; align-items: center; }
-    .field-option-head { grid-column: 2; grid-row: 1; }
-    .field-choice strong { grid-column: 1; grid-row: 1; }
-    .field-effect { grid-column: 1 / -1; }
-    .field-choice strong { line-height: 1.2; }
-    #field-actions { margin-inline-start: 0; }
+  @media (max-width: 29rem) {
+    .field-head { grid-template-columns: minmax(0, 1fr) minmax(0, 5rem); }
+    #field-heading { font-size: 1.375rem; }
+    .field-wave-stamp {
+      display: grid; grid-template-columns: minmax(0, 1fr); gap: .125rem;
+      justify-self: stretch; padding-inline-start: .5rem;
+    }
+    .field-wave-stamp strong { font-size: 1.35rem; }
+    #field-instructions, .field-status { grid-column: 1 / -1; text-align: start; }
+    .field-choice {
+      grid-template: "key head" auto "key effect" auto "key meta" auto / auto minmax(0, 1fr);
+      gap: .22rem .55rem;
+    }
+    .field-meta { padding-top: .1rem; }
   }
-  @media (max-height: 31rem) {
-    #field-auth { --field-spacing: .625rem; padding: .5rem; }
-    .field-head { gap: .3rem .65rem; padding-bottom: .4rem; }
-    #field-heading { font-size: clamp(1.65rem, 4.9vw, 3rem); }
-    #field-instructions { font-size: .875rem; line-height: 1.3; }
-    #field-choices { gap: .35rem; padding-block: .4rem; }
-    .field-choice { padding: .4rem .6rem; }
-    .field-effect { line-height: 1.3; }
-    .field-foot { gap: .35rem .65rem; padding-top: .4rem; }
-    #field-fineprint { flex-basis: 10rem; }
+  @media (max-height: 30rem) {
+    #field-auth { --field-rim: .375rem; --field-choice-gap: .25rem; padding: .375rem; }
+    .field-sheet { padding-block: .25rem .375rem; }
+    .field-head { gap: .2rem .55rem; padding: .2rem .4rem .28rem; }
+    #field-heading { font-size: 1.5rem; }
+    .field-wave-stamp strong { font-size: 1.35rem; }
+    #field-choices { padding: .25rem .3rem; }
+    .field-choice { padding: .25rem .4rem; }
+    .field-effect { font-size: .8125rem; line-height: 1.23; }
+    .field-foot { gap: .2rem .6rem; padding: .25rem .3rem 0; }
   }
-  @media (max-width: 26rem) {
-    #field-actions:has(.primary) { flex: 1 0 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .field-action { padding-inline: 0.55rem; overflow-wrap: anywhere; }
+  @media (min-width: 29.001rem) and (max-width: 43rem) and (max-height: 30rem) {
+    /* Share only the middle track, so the status cannot narrow the title. */
+    .field-head {
+      grid-template: "heading heading wave" auto "instruction status status" auto / minmax(0, 1fr) 4.25rem max-content;
+    }
+    #field-heading { grid-area: heading; font-size: 1.25rem; }
+    .field-wave-stamp { grid-area: wave; }
+    #field-instructions { grid-area: instruction; }
+    .field-status { grid-area: status; }
+    #field-choices { padding-block: .1875rem; }
+    .field-choice { column-gap: .45rem; }
+  }
+  @media (min-width: 32rem) and (max-width: 43rem) and (max-height: 30rem) {
+    /* Keep the longer Board reward notice alongside the actions in short landscape. */
+    #field-auth[data-board-victory="true"] .field-foot {
+      grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); align-items: center;
+    }
+    #field-auth[data-board-victory="true"] .field-choice { row-gap: .1rem; padding-block: .125rem; }
+  }
+  /* At extreme zoom/heights give the whole console a scrollport rather than squeezing the offers to zero. */
+  @media (max-height: 15rem),
+    (max-width: 29rem) and (max-height: 18rem),
+    (max-width: 24rem) and (max-height: 22rem) {
+    .field-sheet {
+      grid-template-rows: auto auto auto; overflow: auto; overscroll-behavior: contain;
+      scrollbar-color: var(--field-signal) var(--field-inset);
+    }
+    #field-choices { overflow: visible; }
   }
   /* The service bench shares the deployment console's metal housing, not its game view. */
   #engineering-bench {
@@ -2221,12 +2300,13 @@
   </footer>
 </div></div>
 
-<div id="field-auth" role="dialog" aria-modal="true" aria-labelledby="field-heading" aria-describedby="field-instructions" hidden>
+<div id="field-auth" role="dialog" aria-modal="true" aria-labelledby="field-heading" aria-describedby="field-instructions field-status field-fineprint" hidden>
   <div class="field-sheet">
     <header class="field-head">
       <h2 id="field-heading" tabindex="-1"></h2>
       <div class="field-wave-stamp"><span class="label">Wave complete</span><strong id="field-completed-wave"></strong></div>
       <p id="field-instructions"></p>
+      <p class="field-status" id="field-status"><span id="field-hull"></span> · <span id="field-slots"></span> · <span class="field-test-only">This test only</span></p>
     </header>
     <div id="field-choices" role="group" aria-label="Field modification choices"></div>
     <footer class="field-foot">
@@ -14326,131 +14406,169 @@ const fieldNumber = value => String(Number(value.toFixed(2)));
 const fieldRarityWeight = { common: 12, uncommon: 8, rare: 5, epic: 3, legendary: 1.6 };
 
 function fieldExperiment(id, name, rarity, profile, describe) {
-  return { id, name, rarity, profile, describe, detail: describe(profile(1)) };
+  const preview = (rank, stats, hull) => {
+    const previous = rank > 1 ? profile(rank - 1) : null;
+    const value = (key, format = fieldNumber) => {
+      const next = format(stats[key]);
+      if (!previous) return next;
+      const before = format(previous[key]);
+      return before === next ? next : `${before}→${next}`;
+    };
+    return describe(stats, value, previous, hull);
+  };
+  return { id, name, rarity, profile, preview };
 }
 
 const fieldExperiments = [
   fieldExperiment('satellite', 'Independent Oversight', 'epic',
     r => ({ period: 3.1 - .13 * r, damage: 1.05 + .36 * r, contacts: 1 + fieldStage(r) }),
-    s => `Satellite hits ${s.contacts} target(s) within 12 for ${fieldNumber(s.damage)} each, every ${fieldNumber(s.period)}s.`),
+    (s, d) => `Satellite: up to ${d('contacts')} foes, ${d('damage')} damage each every ${d('period')}s`),
   fieldExperiment('repair', 'Emergency Rations', 'rare',
     r => ({ heal: 1 + fieldStage(r), kills: 70 - 5 * r, triage: fieldStage(r) }),
-    s => `Restore ${s.heal} hull now, then 1 per ${s.kills} defeats while damaged${s.triage ? ` (${s.triage === 2 ? 'marks or chargers' : 'marked foes'} count double)` : ''}.`),
+    (s, d, old, hull) => {
+      const heal = Math.min(s.heal, fieldHull - hull);
+      const triage = s.triage > (old?.triage ?? 0)
+        ? s.triage === 2 ? ' · Chargers also count double' : ' · Marked foes count double'
+        : '';
+      return `${heal > 0 ? `+${heal} hull now` : 'Hull full'} · +1 per ${d('kills')} defeats while damaged${triage}`;
+    }),
   fieldExperiment('barrier', 'Single-Use Warranty', 'legendary',
     r => ({ period: 49 - 3 * r, push: fieldStage(r) }),
-    s => `Blocks one hit, then recharges in ${s.period}s.${s.push ? ` When it blocks a hit, it ${s.push === 2 ? 'shoves and shocks' : 'shoves'} nearby foes.` : ''}`),
+    (s, d, old) => `Blocks one hit · ${d('period')}s recharge${s.push > (old?.push ?? 0)
+      ? s.push === 2 ? ' · Blocks now also damage nearby foes' : ' · Blocks now shove nearby foes' : ''}`),
   fieldExperiment('afterburn', 'Burnout Clause', 'uncommon',
     r => ({ cooldown: 3 - .15 * r, glide: fieldStage(r) ? .30 + .09 * r : 0, speed: r >= 10 ? 1.8 : 1.45, inv: r >= 10 ? .4 : 0 }),
-    s => `Dash recharges in ${fieldNumber(s.cooldown)}s${s.glide ? `; exit at ×${s.speed} speed for ${fieldNumber(s.glide)}s` : ''}${s.inv ? ' with .4s immunity' : ''}.`),
+    (s, d, old) => `Dash recharge ${d('cooldown')}s${s.glide ? ` · Exit at ×${old?.glide ? d('speed') : s.speed} speed for ${d('glide')}s` : ''
+      }${s.inv ? ` · ${d('inv')}s exit immunity` : ''}`),
   fieldExperiment('ram', 'Collision Allowance', 'rare',
     r => ({ damage: .85 + .31 * r, stagger: fieldStage(r) ? .3 + .05 * r : 0, radius: r >= 10 ? 1.65 : 1.15, interrupt: r >= 10 }),
-    s => `Dash hits foes within ${s.radius} for ${fieldNumber(s.damage)} each${s.stagger ? `, halting them for ${fieldNumber(s.stagger)}s` : ''}${s.interrupt ? ' and canceling charges' : ''}.`),
+    (s, d) => `Dash hits: ${d('damage')} damage within ${d('radius')}${s.stagger ? ` · ${d('stagger')}s snare` : ''
+      }${s.interrupt ? ' · Interrupts charges' : ''}`),
   fieldExperiment('anchor', 'Portable Sinkhole', 'epic',
     r => ({ radius: 2.3 + .19 * r, life: .75 + .10 * r, pulse: fieldStage(r), pull: r >= 10 }),
-    s => `Dash leaves a ${fieldNumber(s.radius)}-radius well for ${fieldNumber(s.life)}s${s.pulse ? `; collapse ${s.pull ? 'pulls, ' : ''}marks and deals ${fieldNumber(s.pulse * 1.15)}` : ''}.`),
+    (s, d, old) => `Dash well: ${d('radius')} radius, ${d('life')}s${s.pulse !== old?.pulse && s.pulse
+      ? s.pull ? ' · Collapse pulls and hits harder' : ' · Collapse damages and marks' : ''}`),
   fieldExperiment('overclock', 'Accelerated Delivery', 'epic',
     r => ({ interval: 1 - .041 * r, refund: fieldStage(r) * .55, duringDash: r >= 10 }),
-    s => `Delivery cooldown ×${fieldNumber(s.interval)}${s.refund ? `; dash exit cuts ${fieldNumber(s.refund)}s` : ''}${s.duringDash ? ', and it ticks twice as fast mid-dash' : ''}.`),
+    (s, d) => `Delivery cooldown ×${d('interval')}${s.refund ? ` · Dash exit cuts ${d('refund')}s` : ''
+      }${s.duringDash ? ' · Recharges twice as fast mid-dash' : ''}`),
   fieldExperiment('guillotine', 'Final Disposition', 'rare',
     r => ({ threshold: .23 + .11 * r, chargers: r >= 5, marked: r >= 10 ? 2 : 1 }),
-    s => `Direct hits execute ${s.chargers ? 'any foe' : 'non-chargers'} below ${fieldNumber(s.threshold)} hull${s.marked > 1 ? ' (double if marked)' : ''}.`),
+    (s, d, old) => `Hits finish ${s.chargers ? 'foes' : 'non-chargers'} at ≤${d('threshold')} hull left${
+      s.chargers && !old?.chargers ? ' · Now includes chargers' : ''}${s.marked > 1 ? ` · ×${s.marked} threshold if marked` : ''}`),
   fieldExperiment('relay', 'Public Address Relay', 'uncommon',
-    r => ({ range: 3.1 + .32 * r, damage: .35 + .16 * r, contacts: 1 + fieldStage(r) }),
-    s => `A marked defeat sparks to ${s.contacts} foe(s) within ${fieldNumber(s.range)} for ${fieldNumber(s.damage)} damage and a mark, every 1.4s.`),
+    r => ({ range: 3.1 + .32 * r, damage: .35 + .16 * r, contacts: 1 + fieldStage(r), period: 1.4 }),
+    (s, d) => `Marked defeats shock and mark up to ${d('contacts')} within ${d('range')} · ${d('damage')} damage · ${d('period')}s cooldown`),
   fieldExperiment('jammer', 'Cease Signal', 'rare',
     r => ({ range: 4.4 + .35 * r, period: 5.5 - .27 * r, pause: .5 + .06 * r, contacts: 1 + fieldStage(r) }),
-    s => `Interrupt ${s.contacts} charging or winding-up foe(s) within ${fieldNumber(s.range)} for ${fieldNumber(s.pause)}s. ${fieldNumber(s.period)}s recharge.`),
+    (s, d) => `Interrupts up to ${d('contacts')} charges within ${d('range')} for ${d('pause')}s · ${d('period')}s recharge`),
   fieldExperiment('tripwire', 'Unmarked Cable', 'uncommon',
     r => ({ life: 1.65 + .17 * r, damage: .75 + .24 * r, width: r >= 10 ? .9 : .54, snag: r >= 5 ? .65 : 0 }),
-    s => `Dash route becomes a wire (${s.width} reach) for ${fieldNumber(s.life)}s. Crossing deals ${fieldNumber(s.damage)} once${s.snag ? ' and stops movement for .65s' : ''}.`),
+    (s, d, old) => `Dash wire: ${d('life')}s, ${d('damage')} damage per foe${s.snag && !old?.snag ? ` · ${d('snag')}s snare` : ''
+      }${old && s.width !== old.width ? ` · ${d('width')} reach` : ''}`),
   fieldExperiment('intercooler', 'Incident Window', 'uncommon',
     r => ({ inv: 1.18 + .11 * r, dash: fieldStage(r) ? .9 : 0, ready: r >= 10 }),
-    s => `Hull hits grant ${fieldNumber(s.inv)}s immunity${s.dash ? ', cutting dash cooldown to at most .9s' : ''}${s.ready ? ' and readying delivery' : ''}.`),
+    (s, d, old) => `On hull hit: ${d('inv')}s immunity${s.dash && !old?.dash ? ` · Dash ready in ≤${fieldNumber(s.dash)}s` : ''
+      }${s.ready ? ' · Readies delivery' : ''}`),
   fieldExperiment('harpoon', 'Recovery Winch', 'rare',
-    r => ({ pull: 1.6 + .22 * r, range: 9 + .35 * r, mark: r >= 5 ? 1.75 : 0, damage: r >= 10 ? 2.1 : 0 }),
-    s => `Every 4s, pull the strongest foe 6–${fieldNumber(s.range)} away inward by ${fieldNumber(s.pull)}${s.mark ? ', marking it' : ''}${s.damage ? ' and dealing 2.1 damage' : ''}.`),
+    r => ({ pull: 1.6 + .22 * r, minRange: 6, range: 9 + .35 * r, period: 4, mark: r >= 5 ? 1.75 : 0, damage: r >= 10 ? 2.1 : 0 }),
+    (s, d, old) => `Pulls toughest foe by ${d('pull')} every ${d('period')}s · ${d('minRange')}–${d('range')} range${s.mark && !old?.mark ? ' · Marks target' : ''
+      }${s.damage ? ` · ${fieldNumber(s.damage)} damage` : ''}`),
   fieldExperiment('decoy', 'Substitute Employee', 'legendary',
     r => ({ life: .65 + .09 * r, range: 6.5 + .35 * r, bend: r >= 5, blast: r >= 10 ? 2 : 0 }),
-    s => `Dash leaves a decoy for ${fieldNumber(s.life)}s; diverts pursuers within ${fieldNumber(s.range)}${s.bend ? ' and redirects windups' : ''}${s.blast ? '; bursts for 2 damage on expiry' : ''}.`),
+    (s, d, old) => `Dash decoy lures foes within ${d('range')} for ${d('life')}s${s.bend && !old?.bend ? ' · Redirects windups' : ''
+      }${s.blast ? ` · Bursts for ${fieldNumber(s.blast)} damage on expiry` : ''}`),
   fieldExperiment('outriggers', 'Running Start', 'common',
     r => ({ bonus: .045 + .024 * r, ramp: .95 - .055 * r, coast: fieldStage(r) * .23, dashKeep: r >= 10 }),
-    s => `Run straight for ${fieldNumber(s.ramp)}s to build +${fieldNumber(s.bonus * 100)}% speed${s.coast ? `; coast through ${fieldNumber(s.coast)}s of stops or turns` : ''}${s.dashKeep ? ' and preserve speed through dashes' : ''}.`),
+    (s, d) => `Straight run: +${d('bonus', n => fieldNumber(n * 100))}% speed after ${d('ramp')}s${
+      s.coast ? ` · ${d('coast')}s grace on turns/stops` : ''}${s.dashKeep ? ' · Keeps momentum on dash' : ''}`),
   fieldExperiment('scatter-cache', 'Loose Inventory', 'common',
     r => ({ distance: 19 - .8 * r, radius: 1.55 + .075 * r, shards: fieldStage(r) * 2 }),
-    s => `Drop a mine every ${fieldNumber(s.distance)} units traveled. Blast radius ${fieldNumber(s.radius)}${s.shards ? `; also throws ${s.shards} shards` : ''}.`),
+    (s, d, old) => `Drop a mine every ${d('distance')} units · ${d('radius')} blast radius${
+      s.shards && s.shards !== old?.shards ? ` · ${d('shards')} shards` : ''}`),
   fieldExperiment('marker', 'Redline Stamp', 'common',
     r => ({ damage: .45 + .22 * r, window: 1.25 + .12 * r, contacts: 1 + fieldStage(r) }),
-    s => `Delivery locks tag ${s.contacts} foe(s) for ${fieldNumber(s.window)}s. Their next impact hit gains ${fieldNumber(s.damage)} damage.`),
+    (s, d) => `Delivery tags up to ${d('contacts')} foes for ${d('window')}s · Next impact +${d('damage')} damage`),
   fieldExperiment('bunker', 'Right to Remain Still', 'uncommon',
     r => ({ period: 2.5 - .12 * r, radius: 2.45 + .17 * r, shove: .85 + .11 * r, mark: r >= 5, damage: r >= 10 ? 1.6 : 0 }),
-    s => `While stationary, push foes within ${fieldNumber(s.radius)} back ${fieldNumber(s.shove)} every ${fieldNumber(s.period)}s${s.mark ? ', marking them' : ''}${s.damage ? ' and dealing 1.6 damage' : ''}.`),
+    (s, d, old) => `While still: shoves ${d('shove')} within ${d('radius')} every ${d('period')}s${s.mark && !old?.mark ? ' · Marks foes' : ''
+      }${s.damage ? ` · ${fieldNumber(s.damage)} damage` : ''}`),
 ];
 
 const fieldModCatalog = {
   universal: [
     fieldExperiment('dash-arc', 'Live Egress', 'uncommon',
       r => ({ range: 5 + .24 * (r - 1), damage: 1.1 + .17 * (r - 1), contacts: 2 + fieldStage(r) }),
-      s => `Dash shocks and marks up to ${s.contacts} foes within ${fieldNumber(s.range)} for ${fieldNumber(s.damage)} each.`),
+      (s, d) => `Dash shocks and marks up to ${d('contacts')} within ${d('range')} for ${d('damage')} damage`),
     fieldExperiment('salvage', 'Hostile Acquisition', 'rare',
       r => ({ radius: 2.65 + .17 * (r - 1), life: 1.35 + .06 * (r - 1), cooldown: 2 - .05 * (r - 1), pulse: fieldStage(r), pull: r >= 10 }),
-      s => `Charger defeats leave a ${fieldNumber(s.radius)}-radius well for ${fieldNumber(s.life)}s, every ${fieldNumber(s.cooldown)}s${s.pulse ? `; collapse ${s.pull ? 'pulls, ' : ''}marks and deals ${s.pulse}` : ''}.`),
+      (s, d, old) => `Charger defeat well: ${d('radius')} radius, ${d('life')}s · ${d('cooldown')}s cooldown${
+        s.pulse && s.pulse !== old?.pulse ? ` · Collapse ${s.pull ? 'pulls' : 'marks'}, ${d('pulse')} damage` : ''}`),
     ...fieldExperiments,
   ],
   gravity: fieldExperiment('drift', 'Rolling Blackout', 'common',
     r => ({ speed: 2.1 + .2 * (r - 1), radius: 5.8 + .1 * (r - 1), pulse: r >= 5 ? 1.3 : 0, turn: r >= 10 }),
-    s => `Wells drift sideways at ${fieldNumber(s.speed)}, radius ${fieldNumber(s.radius)}${s.pulse ? '; collapse deals 1.3 damage and marks' : ''}${s.turn ? '; second half drifts away from you' : ''}.`),
+    (s, d, old) => `Delivery well drifts sideways at ${d('speed')} · ${d('radius')} radius${
+      s.pulse && !old?.pulse ? ` · Collapse marks, ${fieldNumber(s.pulse)} damage` : ''}${s.turn ? ' · Turns away midlife' : ''}`),
   rail: fieldExperiment('reverse-rail', 'Double Entry', 'common',
     r => ({ length: 12 + .85 * (r - 1), damage: .9 + .13 * (r - 1), width: 1 + fieldStage(r) * .35, mark: r >= 10 }),
-    s => `Rail fires a rear beam: ${fieldNumber(s.length)} reach, ${fieldNumber(s.damage)} damage${s.width > 1 ? `, ×${fieldNumber(s.width)} width` : ''}${s.mark ? ', and marks foes' : ''}.`),
+    (s, d, old) => `Rear rail beam: ${d('length')} reach, ${d('damage')} damage${
+      old && s.width !== old.width ? ` · ×${d('width')} width` : ''}${s.mark ? ' · Marks foes' : ''}`),
   bank: fieldExperiment('bank-shot', 'Additional Contact', 'common',
     r => ({ contacts: 4 + fieldStage(r), range: 4.8 + .27 * (r - 1) }),
-    s => `Bank Shot can hit ${s.contacts} foes, jumping up to ${fieldNumber(s.range)} per bounce.`),
+    (s, d) => `Bank Shot hits up to ${d('contacts')} foes · ${d('range')} bounce reach`),
   mortar: fieldExperiment('split-shell', 'Split Shipment', 'uncommon',
     r => ({ radius: 1.85 + .11 * (r - 1), damage: 1.3 + .16 * (r - 1), extra: fieldStage(r) }),
-    s => `Mortar adds ${2 + s.extra * 2} patterned follow-up shells (${fieldNumber(s.radius)} radius, ${fieldNumber(s.damage)} damage each).`),
+    (s, d, old) => `Mortar follow-ups: ${d('radius')} radius, ${d('damage')} damage each${
+      old && s.extra !== old.extra ? ' · Adds another pair of shells' : ''}`),
   orbital: fieldExperiment('crossfire', 'Crossed Coordinates', 'uncommon',
     r => ({ radius: 1.8 + .1 * (r - 1), damage: 1.2 + .15 * (r - 1), extra: fieldStage(r) }),
-    s => `Orbital adds ${2 + s.extra * 2} crossing strikes (${fieldNumber(s.radius)} radius, ${fieldNumber(s.damage)} damage each).`),
+    (s, d, old) => `Crossing orbital strikes: ${d('radius')} radius, ${d('damage')} damage each${
+      old && s.extra !== old.extra ? ' · Adds another pair of strikes' : ''}`),
   drones: fieldExperiment('escort', 'Escort Clause', 'rare',
     r => ({ count: 3 + Number(r >= 5), damage: 1.16 + .13 * (r - 1), wing: r >= 10 }),
-    s => `${s.count} orbiting drones fire for ${fieldNumber(s.damage)} each${s.wing ? '; shots also hit a second target for half damage' : ''}.`),
+    (s, d, old) => `${d('count')} drones · ${d('damage')} damage per shot${s.count !== old?.count ? ' · Faster fire' : ''
+      }${s.wing ? ' · Can hit a second foe for half damage' : ''}`),
   trail: fieldExperiment('flare-trail', 'Forklift Flare', 'common',
     r => ({ radius: 1.3 + .09 * (r - 1), life: 2 + .11 * (r - 1), every: 3 - fieldStage(r) }),
-    s => `Every ${s.every === 1 ? 'trail patch' : `${s.every === 2 ? 'second' : 'third'} trail patch`} adds a ${fieldNumber(s.radius)}-radius side flare for ${fieldNumber(s.life)}s.`),
+    (s, d) => `Side flare every ${d('every')} trail patches · ${d('radius')} radius, ${d('life')}s`),
   pool: fieldExperiment('splash', 'Secondary Ignition', 'rare',
     r => ({ range: 5 + .23 * (r - 1), radius: 1.5 + .08 * (r - 1), life: 1.55 + .07 * (r - 1), count: 1 + fieldStage(r) }),
-    s => `Projector adds up to ${s.count} fire branches within ${fieldNumber(s.range)} of impact (${fieldNumber(s.radius)} radius, ${fieldNumber(s.life)}s).`),
+    (s, d) => `Projector: up to ${d('count')} fire branches within ${d('range')} of impact · ${d('radius')} radius, ${d('life')}s`),
   cryo: fieldExperiment('cold-front', 'Rear Vent Clearance', 'common',
     r => ({ length: 7.5 + .38 * (r - 1), damage: .62 + .11 * (r - 1), cone: .58 + fieldStage(r) * .14 }),
-    s => `Cryo adds a rear fan: ${fieldNumber(s.length)} reach, ${fieldNumber(s.damage)} damage, ${Math.round(s.cone * 360 / Math.PI)}° spread.`),
+    (s, d) => `Rear cryo fan: ${d('length')} reach, ${d('damage')} damage, ${d('cone', n => Math.round(n * 360 / Math.PI))}° spread`),
   acid: fieldExperiment('etch', 'Solvent Runoff', 'uncommon',
     r => ({ range: 3.4 + .22 * (r - 1), life: 2.1 + .1 * (r - 1), count: 1 + fieldStage(r) }),
-    s => `Acid coats up to ${s.count} extra foes within ${fieldNumber(s.range)} of impact for ${fieldNumber(s.life)}s.`),
+    (s, d) => `Acid coats up to ${d('count')} extra foes within ${d('range')} of impact for ${d('life')}s`),
   charge: fieldExperiment('return-current', 'Return Current', 'uncommon',
     r => ({ damage: .84 + .14 * (r - 1), contacts: 3 + fieldStage(r) }),
-    s => `Charge hits up to ${s.contacts} foes. If it jumps, it returns to the first target for ${fieldNumber(s.damage)} damage.`),
+    (s, d) => `Charge chains to up to ${d('contacts')} total foes · Can return to first for ${d('damage')} damage`),
   unstable: fieldExperiment('aftershock', 'Double Fuse', 'uncommon',
     r => ({ radius: 1.95 + .12 * (r - 1), damage: 1.03 + .15 * (r - 1), pull: r >= 5, second: r >= 10 }),
-    s => `Fuse leaves ${s.second ? 'two echoes' : 'an echo'} with ${fieldNumber(s.radius)} radius and ${fieldNumber(s.damage)} damage${s.pull ? '; echoes pull targets inward' : ''}.`),
+    (s, d, old) => `Fuse echo: ${d('radius')} radius, ${d('damage')} damage${s.pull && !old?.pull ? ' · Pulls foes in' : ''
+      }${s.second ? ' · Echoes twice' : ''}`),
   arc: fieldExperiment('third-arc', 'Overtime Circuit', 'uncommon',
     r => ({ range: 5 + .26 * (r - 1), damage: 1.1 + .14 * (r - 1), contacts: 3 + fieldStage(r) }),
-    s => `A marked charger’s defeat shocks up to ${s.contacts} foes within ${fieldNumber(s.range)} for ${fieldNumber(s.damage)} each.`),
+    (s, d) => `Marked charger defeat arc: up to ${d('contacts')} foes within ${d('range')}, ${d('damage')} damage each`),
   blast: fieldExperiment('wide-pulse', 'Blast Radius Waiver', 'uncommon',
     r => ({ radius: 3.35 + .18 * (r - 1), damage: .83 + .10 * (r - 1), mark: 1.35 + fieldStage(r) * .5,
       shove: fieldStage(r) * .65, snare: r >= 10 ? .35 : 0 }),
-    s => `Marked charger defeats deal ${fieldNumber(s.damage)} within ${fieldNumber(s.radius)}, mark for ${fieldNumber(s.mark)}s${s.shove ? `, shove ${fieldNumber(s.shove)} outward` : ''}${s.snare ? ' and halt foes for .35s' : ''}.`),
+    (s, d, old) => `Marked charger blast: ${d('radius')} radius, ${d('damage')} damage · ${d('mark')}s mark${
+      s.shove && s.shove !== old?.shove ? ` · Shoves ${d('shove')}` : ''}${s.snare ? ` · ${fieldNumber(s.snare)}s snare` : ''}`),
   shards: fieldExperiment('splinter', 'Loose Parts Allowance', 'uncommon',
     r => ({ count: 5 + fieldStage(r) * 2, length: 7 + .39 * (r - 1), damage: 1.1 + .12 * (r - 1) }),
-    s => `Marked defeats send ${s.count} piercing shards with ${fieldNumber(s.length)} reach and ${fieldNumber(s.damage)} damage.`),
+    (s, d) => `Marked defeats: ${d('count')} piercing shards · ${d('length')} reach, ${d('damage')} damage`),
   mines: fieldExperiment('mine-shards', 'Flying Debris Permit', 'uncommon',
     r => ({ count: 3 + fieldStage(r) * 2, length: 7 + .32 * (r - 1), damage: 1.1 + .13 * (r - 1) }),
-    s => `Triggered reaction mines send ${s.count} shards with ${fieldNumber(s.length)} reach and ${fieldNumber(s.damage)} damage.`),
+    (s, d) => `Reaction mines throw ${d('count')} shards · ${d('length')} reach, ${d('damage')} damage`),
   implosion: fieldExperiment('rebound', 'Pressure Reversal', 'uncommon',
     r => ({ radius: 2.1 + .13 * (r - 1), damage: 1.05 + .13 * (r - 1), pull: r >= 5, second: r >= 10 }),
-    s => `Implosions leave ${s.second ? 'two echoes' : 'an echo'} with ${fieldNumber(s.radius)} radius and ${fieldNumber(s.damage)} damage${s.pull ? '; echoes pull targets inward' : ''}.`),
+    (s, d, old) => `Implosion echo: ${d('radius')} radius, ${d('damage')} damage${s.pull && !old?.pull ? ' · Pulls foes in' : ''
+      }${s.second ? ' · Echoes twice' : ''}`),
   infection: fieldExperiment('twin-culture', 'Duplicate Samples', 'uncommon',
     r => ({ count: 2 + fieldStage(r), range: 3.7 + .19 * (r - 1), life: 2.6 + .11 * (r - 1) }),
-    s => `Marked defeats infect up to ${s.count} foes within ${fieldNumber(s.range)} for ${fieldNumber(s.life)}s.`),
+    (s, d) => `Marked defeats infect up to ${d('count')} foes within ${d('range')} for ${d('life')}s`),
 };
 const fieldMods = [];
 let fieldOffer = null;
@@ -16031,7 +16149,7 @@ function combatOffer() {
     const [mod] = pool.splice(index, 1);
     const rank = combatModRank(mod.id) + 1;
     const stats = mod.profile(rank);
-    choices.push({ ...mod, rank, stats, detail: mod.describe(stats) });
+    choices.push({ ...mod, rank, stats, detail: mod.preview(rank, stats, sim.p.hp) });
   }
   for (let i = choices.length - 1; i > 0; i--) {
     const j = Math.floor(draw() * (i + 1));
@@ -17900,9 +18018,9 @@ function combatHarpoon() {
   for (const e of sim.enemies) {
     if (e.hp <= (target?.hp ?? 0)) continue;
     const d2 = combatDist2(p.x, p.z, e.x, e.z);
-    if (d2 >= 6 ** 2 && d2 <= winch.range ** 2 && combatHasShot(p.x, p.z, e.x, e.z)) target = e;
+    if (d2 >= winch.minRange ** 2 && d2 <= winch.range ** 2 && combatHasShot(p.x, p.z, e.x, e.z)) target = e;
   }
-  experiments.harpoon = sim.time + (target ? 4 : .2);
+  experiments.harpoon = sim.time + (target ? winch.period : .2);
   if (!target) return;
   fx('shard', p.x, p.z, .29, target.x, target.z);
   combatPull(target, p.x, p.z, winch.pull);
@@ -19783,7 +19901,7 @@ function combatStepOrdnance(dt = 1 / 120) {
 function combatRelay(source, relay) {
   if (sim.time < experiments.relay) return;
   const targets = combatContacts(source.x, source.z, relay.range, relay.contacts, null, false, true);
-  experiments.relay = sim.time + (targets.length ? 1.4 : .15);
+  experiments.relay = sim.time + (targets.length ? relay.period : .15);
   for (const { e } of targets) {
     fx('arc', source.x, source.z, .26, e.x, e.z);
     combatMark(e, usesCryo(), 1.35);
@@ -22384,48 +22502,54 @@ function fieldText(tag, text, className = '') {
 
 function paintFieldOffer(offer) {
   const hasMods = offer.choices.length > 0;
+  const nextWave = offer.wave + 1;
   fieldDialog.dataset.boardVictory = String(offer.boardVictory);
   $('field-heading').textContent = offer.boardVictory ? 'EXECUTIVE BOARD DISSOLVED'
     : !offer.canExtract ? 'Field authorization'
     : hasMods ? 'Extraction authorized' : 'Overtime review';
   $('field-completed-wave').textContent = String(offer.wave).padStart(2, '0');
-  $('field-instructions').textContent = offer.boardVictory
-    ? `Congratulations on your promotion. Extract now or ${hasMods
-      ? 'continue into Wave 61 with an experiment or unchanged.'
-      : 'continue into Wave 61 unchanged. All installed experiments are maxed.'}`
-    : !hasMods
-    ? 'All installed experiments are maxed. Continue unchanged or extract.'
-    : offer.canExtract
-      ? 'Authorize one experiment, continue unchanged, or extract now.'
-      : 'Authorize one experiment or continue unchanged.';
-  $('field-fineprint').textContent = offer.boardVictory
+  const instruction = hasMods ? `Pick one to start Wave ${nextWave}.` : 'All installed experiments are maxed.';
+  $('field-instructions').textContent = offer.boardVictory ? `Congratulations on your promotion. ${instruction}` : instruction;
+  $('field-hull').textContent = `Hull ${sim.p.hp}/${fieldHull}`;
+  $('field-slots').textContent = `${fieldMods.length}/${fieldSlotLimit} slots used`;
+  const note = $('field-fineprint');
+  note.textContent = offer.boardVictory
     ? FIXED_SEED ? `+${combat.boardBonus} sandbox credits at debrief. Career rewards disabled in seeded tests.`
       : `At debrief: +${combat.boardBonus} credits, Executive Privilege and Executive Plating. Rewards are kept even if you continue and lose.`
-    : `${fieldMods.length} / ${fieldSlotLimit} installed · This test only`;
+    : !offer.canExtract ? ''
+    : FIXED_SEED ? 'Earned sandbox credits survive hull failure.'
+      : 'Earned credits and Research observations survive hull failure.';
+  note.hidden = !note.textContent;
   $('field-choices').replaceChildren(...offer.choices.map((mod, index) => {
     const key = String(index + 1);
     const button = fieldButton(offer, index, key, 'field-choice');
     button.dataset.rarity = mod.rarity;
+    const installing = mod.rank === 1;
     const badge = fieldText('kbd', key, 'field-option-key');
     badge.setAttribute('aria-hidden', 'true');
-    const meta = fieldText('span', '', 'field-meta');
-    const evolution = mod.rank === 5 ? ' · Evolves' : mod.rank === fieldRankLimit ? ' · Final form' : '';
-    meta.append(fieldText('span', mod.rarity, 'field-rarity'),
-      fieldText('span', mod.rank === 1 ? 'New · Rank 1' : `Rank ${mod.rank - 1} → ${mod.rank}${evolution}`, 'field-progress'));
     const header = fieldText('span', '', 'field-option-head');
-    header.append(badge, meta);
-    button.append(header, fieldText('strong', mod.name), fieldText('span', mod.detail, 'field-effect'));
+    header.append(fieldText('strong', mod.name, 'field-name'), ' ',
+      fieldText('span', mod.rarity, 'field-rarity'));
+    const meta = fieldText('span', '', 'field-meta');
+    meta.append(fieldText('span', installing ? 'Rank 1' : `Rank ${mod.rank - 1}→${mod.rank}`, 'field-progress'), ' · ',
+      fieldText('span', installing ? '+1 slot' : 'Same slot', 'field-slot'));
+    button.append(badge, header, ' ', fieldText('span', mod.detail, 'field-effect'), ' ', meta);
     return button;
   }));
 
-  const skip = fieldButton(offer, 'skip', 'C', 'field-action');
-  skip.append('Continue unchanged', fieldText('kbd', '[C]'));
+  const action = (choice, key, label, detail, primary = false) => {
+    const button = fieldButton(offer, choice, key, primary ? 'field-action primary' : 'field-action');
+    const copy = fieldText('span', '', 'field-action-copy');
+    copy.append(fieldText('span', label, 'field-action-label'), ' · ', fieldText('span', detail, 'field-action-detail'));
+    button.append(copy, fieldText('kbd', `[${key}]`));
+    return button;
+  };
   const actions = $('field-actions');
-  actions.replaceChildren(skip);
+  actions.replaceChildren(action('skip', 'C', 'Continue unchanged', `Wave ${nextWave}`));
   if (offer.canExtract) {
-    const extract = fieldButton(offer, 'extract', 'X', 'field-action primary');
-    extract.append('Extract now', fieldText('kbd', '[X]'));
-    actions.append(extract);
+    const bonus = `+${PART_ECONOMY.extraction} ${FIXED_SEED ? 'sandbox ' : ''}credits`;
+    const requirement = !FIXED_SEED && !disciplineProgress.extracted ? ' · Counts toward Research crossovers' : '';
+    actions.append(action('extract', 'X', 'Extract now', bonus + requirement, true));
   }
 }
 
@@ -22443,7 +22567,10 @@ function drawFieldOffer() {
   }
   if (fieldDialog.hidden || changed) {
     fieldDialog.hidden = false;
-    if (changed) $('field-choices').scrollTop = 0;
+    if (changed) {
+      fieldDialog.querySelector('.field-sheet').scrollTop = 0;
+      $('field-choices').scrollTop = 0;
+    }
     const focus = !changed && pauseFieldFocus?.isConnected ? pauseFieldFocus : $('field-heading');
     focus.focus({ preventScroll: true });
     pauseFieldFocus = null;

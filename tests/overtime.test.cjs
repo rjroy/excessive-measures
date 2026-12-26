@@ -310,6 +310,58 @@ function addEnemy(game, x, z, properties = {}) {
   return enemy;
 }
 
+function selectSerializedOffer(game, id, rank) {
+  const { index } = seek(game, id);
+  const offered = game.value(`fieldOffer.choices[${index}]`);
+  assert.equal(offered.rank, rank);
+  assert.ok(game.resolve(index));
+  return offered.detail;
+}
+
+function assertPreviewSeconds(detail, actual, message) {
+  const shown = [...detail.matchAll(/\b(\d+(?:\.\d+)?)\s*(?:seconds?|secs?|s)\b/gi)]
+    .map(match => Number(match[1]));
+  assert.ok(shown.includes(Number(actual.toFixed(2))), `${message}: expected ${actual}s in "${detail}"`);
+}
+
+test('Public Address Relay offers show the cooldown after a successful relay', () => {
+  const game = harness(stock);
+  for (const rank of [1, 2]) {
+    const detail = selectSerializedOffer(game, 'relay', rank);
+    const target = addEnemy(game, 2, 0);
+    const cooldown = game.run(`(() => {
+      experiments.relay = sim.time;
+      combatRelay({ x: 0, z: 0 }, combatModStats('relay'));
+      return experiments.relay - sim.time;
+    })()`);
+    assert.ok(target.burn > 0, 'Measure a successful relay, not the no-target retry');
+    assertPreviewSeconds(detail, cooldown, `Relay rank ${rank}`);
+  }
+});
+
+test('Recovery Winch offers show the successful pull interval and lower range bound', () => {
+  const game = harness(stock);
+  function attempt(distance) {
+    game.run('sim.enemies.length = 0; experiments.harpoon = sim.time;');
+    const target = addEnemy(game, distance, 0);
+    game.run('combatHarpoon()');
+    return { pulled: target.x < distance, interval: game.run('experiments.harpoon - sim.time') };
+  }
+  for (const rank of [1, 2]) {
+    const detail = selectSerializedOffer(game, 'harpoon', rank);
+    // Accept either a distance range or an explicitly labeled minimum.
+    const lowerBound = detail.match(/(?:\b(?:min(?:imum)?(?:\s+(?:range|distance))?|at least)\s*:?\s*|≥\s*)(\d+(?:\.\d+)?)/i)
+      ?? detail.match(/\b(\d+(?:\.\d+)?)\s*(?:(?:[-–—]|\bto\b)\s*\d|(?:units?\s+)?min(?:imum)?\b)/i);
+    assert.ok(lowerBound, `Winch rank ${rank} needs a minimum distance in "${detail}"`);
+    const minimum = Number(lowerBound[1]);
+    // Probe live targeting rather than duplicating the distance or timer literals.
+    assert.equal(attempt(minimum - 0.001).pulled, false, 'The winch cannot pull just inside its minimum distance');
+    const atMinimum = attempt(minimum);
+    assert.ok(atMinimum.pulled, 'The winch can pull at the displayed minimum distance');
+    assertPreviewSeconds(detail, atMinimum.interval, `Winch rank ${rank}`);
+  }
+});
+
 test('satellite changes real autonomous damage at ranks 1, 2, 5, and 10 without changing rarity', () => {
   const game = harness(stock);
   function damage() {

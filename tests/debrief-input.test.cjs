@@ -125,6 +125,30 @@ test('debrief input and Field preference in Chromium', {
         },
         lose() { sim.p.hp = 0; frame(); },
         offer() { combatOffer(); frame(); },
+        stageFieldChoice({ hull = 3, includeRations = false } = {}) {
+          // Stage the clear and control the draw; don't replace authorization,
+          // the effect catalog, input, or the next-wave/extraction transitions.
+          sim.p.hp = hull;
+          sim.enemies.length = 0;
+          for (let i = 0; i < 64; i++) {
+            combat.offerEntropy = Math.imul(i, 0x9e3779b9);
+            combatOffer();
+            if (!includeRations || fieldOffer.choices.some(mod => mod.id === 'repair')) {
+              frame();
+              return;
+            }
+          }
+          throw new Error('Could not draw Emergency Rations for the fixture');
+        },
+        fieldChoiceState() {
+          return { wave: combat.wave + 1, hull: sim.p.hp, time: sim.time,
+            mods: fieldMods.map(({ id, rank }) => [id, rank]) };
+        },
+        fieldExtractionSave() {
+          const record = JSON.parse(localStorage.getItem(researchSaveKey('disciplines')));
+          return { credits: readProcurement()?.credits, extracted: record?.extracted,
+            fusion: protocolUnlocked('fusion', readDisciplines(record).progress) };
+        },
         stageHudHostiles(count) {
           combat.spawn = combat.fire = combat.special = Infinity;
           sim.enemies.length = 0;
@@ -1074,6 +1098,131 @@ test('debrief input and Field preference in Chromium', {
       assert.deepEqual(await choices(), before, 'The pending choices and their order are unchanged');
     });
 
+    const compactAuthorization = { width: 560, height: 360 };
+    const stageFieldChoice = (page, fixture = {}) =>
+      page.evaluate(fixture => window.debriefTest.stageFieldChoice(fixture), fixture);
+    const fieldChoiceState = page => page.evaluate(() => window.debriefTest.fieldChoiceState());
+    const authorization = page => page.locator('#field-auth');
+    const fieldAction = (offer, key) => offer.locator(`button[aria-keyshortcuts="${key}"]`);
+    async function assertNextWave(offer, wave) {
+      assert.match(await fieldAction(offer, 'C').innerText(), new RegExp(`\\bwave\\s+0?${wave}\\b`, 'i'),
+        'Continue names the next wave');
+    }
+
+    async function assertInitialEffects(offer) {
+      const effects = offer.locator('#field-choices .field-effect');
+      assert.equal(await effects.count(), 3, 'The fixture presents three effects');
+      const clipped = await effects.evaluateAll(elements => {
+        const outside = (a, b, x = true, y = true) =>
+          (x && (a.left < b.left - 0.5 || a.right > b.right + 0.5)) ||
+          (y && (a.top < b.top - 0.5 || a.bottom > b.bottom + 0.5));
+        return elements.filter(element => {
+          const range = document.createRange();
+          range.selectNodeContents(element);
+          const lines = [...range.getClientRects()].filter(rect => rect.width && rect.height);
+          return !element.checkVisibility() || !lines.length || lines.some(line => {
+            if (outside(line, { top: 0, left: 0, right: innerWidth, bottom: innerHeight })) return true;
+            for (let node = element; node; node = node.parentElement) {
+              const { overflowX, overflowY } = getComputedStyle(node);
+              if (overflowX === 'visible' && overflowY === 'visible') continue;
+              const box = node.getBoundingClientRect();
+              const left = box.left + node.clientLeft, top = box.top + node.clientTop;
+              if (outside(line, { left, top, right: left + node.clientWidth, bottom: top + node.clientHeight },
+                overflowX !== 'visible', overflowY !== 'visible')) return true;
+            }
+            return false;
+          });
+        }).map(element => element.textContent);
+      });
+      assert.deepEqual(clipped, [], 'All three full effects fit on entry without focusing a card or scrolling');
+    }
+
+    await check('compact authorization compares all three effects, hull, and new versus upgraded run slots',
+      async ({ page, deploy, press, tick, lose }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await deploy();
+        const offer = authorization(page);
+        const rations = offer.locator('#field-choices').getByRole('button', { name: /Emergency Rations/i });
+        const newSlot = /\+\s*1\s+slot\b|\b(?:new slot|(?:uses?|fills?|takes?|occupies?|adds?) (?:a|one|1) slot)\b/i;
+        const sameSlot = /\+\s*0\s+slot\b|\b(?:(?:same|existing) slot|no (?:new |extra |additional )?slot|slots? unchanged)\b/i;
+        const runOnly = /\b(?:this (?:test|run|deployment) only|run[- ]only|only (?:for |in )?this (?:test|run|deployment))\b/i;
+        const showRations = async (wave, hull) => {
+          await stageFieldChoice(page, { includeRations: true, hull });
+          assert.equal(Number(await offer.locator('#field-completed-wave').innerText()), wave);
+          await assertInitialEffects(offer); // Before any interaction can scroll the offer.
+          const text = await offer.innerText();
+          assert.match(text, new RegExp(`\\b${hull}\\s*(?:/|of)\\s*6\\b`), 'Shows current and maximum hull');
+          assert.match(text, /\bhull\b/i);
+          assert.match(text, runOnly, 'Slots are for this run only');
+          await assertNextWave(offer, wave + 1);
+        };
+
+        await showRations(1, 2);
+        assert.match(await rations.innerText(), newSlot, 'Installing adds a slot');
+        const before = await fieldChoiceState(page);
+        await press('x');
+        assert.ok(await offer.isVisible(), 'Extraction is unavailable before Wave 3');
+        assert.deepEqual(await fieldChoiceState(page), before, 'Inspecting the offer does not heal or advance combat');
+        const key = await rations.getAttribute('aria-keyshortcuts');
+        assert.match(key ?? '', /^[1-3]$/, 'The offered repair keeps a numbered shortcut');
+        await press(key);
+        assert.equal(await offer.isVisible(), false);
+        assert.deepEqual(await fieldChoiceState(page), { ...before, wave: 2, hull: 3, mods: [['repair', 1]] },
+          'A numbered choice installs once, heals immediately, and starts the next wave');
+
+        await stageFieldChoice(page);
+        await press('c');
+        assert.deepEqual(await fieldChoiceState(page), { ...before, wave: 3, hull: 3, mods: [['repair', 1]] },
+          'C advances without using a slot or changing a rank');
+        await showRations(3, 4);
+        assert.ok(await fieldAction(offer, 'X').isVisible(), 'The second compact sample is the extraction offer');
+        assert.match(await rations.innerText(), sameSlot, 'Ranking up keeps the same slot');
+        assert.match(await rations.locator('.field-effect').innerText(), /\b65\b[^\d]+\b60\b/,
+          'The rank-up effect compares the old and new defeats required for a repair');
+        await rations.click();
+        await tick();
+        assert.equal(await offer.isVisible(), false);
+        assert.deepEqual(await fieldChoiceState(page), { ...before, wave: 4, hull: 5, mods: [['repair', 2]] },
+          'Selecting a rank-up at extraction still heals and immediately starts Wave 4 without adding a slot');
+        await lose();
+        assert.match(await page.locator('#parts-breakdown').innerText(), /\bextraction\s+\+\s*0\b/i);
+        await page.locator('#retry').click();
+        await tick();
+        assert.deepEqual((await fieldChoiceState(page)).mods, [], 'Retry cannot carry forward a run-only experiment');
+      }, '#seed=1', compactAuthorization);
+
+    await check('tiny authorization keeps its scroll through Pause and opens the next offer at its heading',
+      async ({ page, deploy, press }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await deploy();
+        const offer = authorization(page);
+        const sheet = offer.locator('.field-sheet');
+        const heading = offer.locator('#field-heading');
+        const scrollTop = () => sheet.evaluate(element => element.scrollTop);
+        await stageFieldChoice(page);
+
+        // Keyboard navigation to the footer must scroll the actual sheet.
+        await press('Shift+Tab');
+        const down = await scrollTop();
+        assert.ok(down > 1, 'The tiny offer scrolls to reach its actions');
+        await press('p');
+        assert.ok(await page.locator('#paused.show').isVisible());
+        await press('p');
+        assert.ok(await offer.isVisible());
+        assert.ok(Math.abs(await scrollTop() - down) <= 1, 'Resuming the pending offer preserves the scroll position');
+
+        await press('c');
+        assert.equal(await offer.isVisible(), false, 'Continue dismisses the original offer');
+        await stageFieldChoice(page);
+        assert.equal(Number(await offer.locator('#field-completed-wave').innerText()), 2);
+        assert.ok(await heading.evaluate(element => element === document.activeElement), 'The new heading receives focus');
+        assert.ok(await heading.evaluate(element => {
+          const sheet = element.closest('.field-sheet').getBoundingClientRect();
+          const heading = element.getBoundingClientRect();
+          return heading.top >= sheet.top && heading.bottom <= sheet.bottom;
+        }), 'The focused heading is back inside the scrollport without further input');
+      }, '#seed=1', { width: 320, height: 180 });
+
     for (const tab of ['build', 'catalog']) for (const exit of ['Close', 'Escape']) {
       await check(`dirty Bench ${tab} on ${exit} offers Keep editing or Discard`, async ({ page, press, tick }) => {
         const bench = page.locator('#engineering-bench');
@@ -1623,7 +1772,7 @@ test('debrief input and Field preference in Chromium', {
       assert.ok(await page.locator('#title.show').isVisible(), 'L must return to the lab');
     });
 
-    async function withResearchSave(page, fixture, behavior) {
+    async function withResearchSave(page, fixture, behavior, launch = '') {
       // Start on the seeded page, then use a normal run to exercise real saving
       // and report filing. Restore the game's keys in the shared browser profile.
       const prefix = 'omarchy-game:excessive-measures:';
@@ -1631,7 +1780,7 @@ test('debrief input and Field preference in Chromium', {
         .filter(key => key.startsWith(prefix)).map(key => [key, localStorage.getItem(key)]), prefix);
       try {
         await page.evaluate(fixture => window.debriefTest.primeResearchSave(fixture), fixture);
-        await page.goto(`${gameUrl}?test=research`);
+        await page.goto(`${gameUrl}?test=research${launch}`);
         await page.getByLabel('Field', { exact: true }).selectOption('range');
         await behavior();
       } finally {
@@ -1642,6 +1791,62 @@ test('debrief input and Field preference in Chromium', {
           for (const [key, value] of before) localStorage.setItem(key, value);
         }, { prefix, before });
       }
+    }
+
+    for (const mode of ['career', 'seeded']) {
+      await check(`Wave 3 extraction offers and pays only ${mode} benefits`, async ({ page, deploy, press, debrief }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await withResearchSave(page, { unlocked: ['gravity', 'electrical'], equipped: 'none' }, async () => {
+          const readSave = () => page.evaluate(() => window.debriefTest.fieldExtractionSave());
+          const before = await readSave();
+          assert.equal(before.extracted, false);
+          assert.equal(before.fusion, false, 'The career fixture has both base files but still needs an extraction');
+          await deploy();
+          const offer = authorization(page);
+          for (const wave of [1, 2]) {
+            await stageFieldChoice(page);
+            assert.equal(Number(await offer.locator('#field-completed-wave').innerText()), wave);
+            assert.equal(await fieldAction(offer, 'X').count(), 0, 'No extraction action before Wave 3');
+            await press('c');
+          }
+          await stageFieldChoice(page);
+          assert.equal(Number(await offer.locator('#field-completed-wave').innerText()), 3);
+          await assertInitialEffects(offer);
+          await assertNextWave(offer, 4);
+          assert.match(await fieldAction(offer, 'X').innerText(), /\bextract\b/i);
+          const terms = await offer.innerText();
+          assert.match(terms, /\+\s*20\s+(?:(?:sandbox|parts)\s+)*credits\b/i, 'Extract names the 20-credit bonus up front');
+          const career = /\b(?:career|research|crossover)\b/i;
+          if (mode === 'career') {
+            assert.match(terms, career, 'The extraction offer explains the career requirement');
+            assert.match(terms, /\b(?:requirement|progress|counts?|files?|records?|unlocks?|qualif\w*|credit)\b/i);
+            assert.doesNotMatch(terms, /\bsandbox\b/i);
+          } else {
+            assert.match(terms, /\bsandbox\b/i, 'Seeded credits are identified as sandbox credits');
+            const positiveTerms = terms.split(/[.!;\n·]/).filter(line =>
+              !/\b(?:no|not|disabled|unavailable|doesn['’]t|reference only)\b/i.test(line)).join('\n');
+            assert.doesNotMatch(positiveTerms, career, 'A seeded run does not promise career filing');
+          }
+          assert.deepEqual(await readSave(), before, 'Opening an offer does not award credits or file extraction');
+
+          await press('x');
+          await debrief('X extracts directly from the pending offer');
+          assert.equal(await offer.isVisible(), false, 'Extraction closes authorization');
+          assert.match(await page.locator('#over-title').innerText(), /\bextraction\b/i);
+          assert.equal(Number(await page.locator('#result-wave').innerText()), 3, 'Extraction does not start Wave 4');
+          assert.match(await page.locator('#parts-breakdown').innerText(), /\bextraction\s+\+\s*20\b/i);
+          const earned = Number((await page.locator('#parts-earned').innerText()).replace(/[^\d]/g, ''));
+          assert.ok(earned >= 20);
+          if (mode === 'career') {
+            await page.waitForFunction(credits => window.debriefTest.fieldExtractionSave().credits === credits,
+              before.credits + earned, { timeout: 10_000 });
+            assert.deepEqual(await readSave(), { credits: before.credits + earned, extracted: true, fusion: true });
+          } else {
+            assert.match(await page.locator('#parts-receipt-status').innerText(), /\bsandbox\b/i);
+            assert.deepEqual(await readSave(), before, 'Seeded extraction saves neither credits nor the career requirement');
+          }
+        }, mode === 'seeded' ? '#seed=1' : '');
+      }, '#seed=1', compactAuthorization);
     }
 
     function researchControls(page, press) {
