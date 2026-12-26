@@ -42,6 +42,7 @@ test('Garage preview, input, and career finishes in Chromium', {
       _clock.getDelta = () => STEP;
       window.garageTest = {
         frame,
+        screen() { return state; },
         lose() { sim.p.hp = 0; frame(); },
         award(id) { trialAward(id, 1); return trialFlush(); },
         flushTrials() { return trialFlush(); },
@@ -49,6 +50,12 @@ test('Garage preview, input, and career finishes in Chromium', {
         loadout() { return { ...trialLoadout }; },
         deployedSite() { return Object.keys(combatSites).find(site => combatSites[site] === sim.site); },
         previewLoadout() { return { ...garagePreviewLoadout }; },
+        previewAngle() { return garageSpin; },
+        previewPose() {
+          if (!rangeGarage?.screen) throw new Error('Garage preview did not initialize');
+          const { carousel, rig } = rangeGarage;
+          return { yaw: carousel.rotation.y, pitch: rig.core.rotation.x, height: rig.core.position.y };
+        },
         seedCareer(record) { localStorage.setItem(trialSaveKey, JSON.stringify(record)); },
         previewDifference() {
           const canvas = $('garage-preview');
@@ -576,6 +583,47 @@ test('Garage preview, input, and career finishes in Chromium', {
       await closeGarage();
     });
 
+    const rotationButton = name => garage.getByRole('button', { name, exact: true });
+    const checkReducedMotionPreview = async () => {
+      assert.equal(await page.getByRole('dialog', { name: /\bGarage\b/i }).and(garage).count(), 1,
+        'The dialog must be announced as Garage');
+      const selectedTab = garage.getByRole('tab', { selected: true });
+      for (const name of ['Field Trials', 'Fitting Bay']) {
+        const tab = garage.getByRole('tab', { name, exact: true });
+        await tab.click();
+        assert.equal(await selectedTab.count(), 1, 'Only the active tab may be announced as selected');
+        assert.equal(await selectedTab.and(tab).count(), 1,
+          `${name} must be announced as the current tab`);
+      }
+
+      const angle = () => page.evaluate(() => window.garageTest.previewAngle());
+      assert.equal(await rotationButton('Auto-rotate preview').getAttribute('aria-pressed'), 'false',
+        'Auto-rotation must start off with reduced motion');
+      const still = await angle();
+      // Compare signed shortest turns even when the angle wraps at a full turn.
+      const turn = (from, to) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+      await rotationButton('Rotate left').focus();
+      await press('Enter');
+      const turned = await angle();
+      assert.ok(turn(still, turned) < 0, 'Enter on Rotate left must turn the rig left');
+      await rotationButton('Rotate right').click();
+      await tick();
+      assert.ok(turn(turned, await angle()) > 0, 'Clicking Rotate right must turn the rig right');
+
+      await clickFinishFilter();
+      const namedPreview = rank => garage.getByRole('img', {
+        name: new RegExp(`^(?=.*\\bPolished titanium\\b)(?=.*\\b${rank}\\b)`, 'i'),
+      }).and(preview);
+      await clickBronze();
+      assert.equal(await bronze.getAttribute('aria-pressed'), 'true', 'Bronze must be selected before pressing Enter on Gold');
+      assert.equal(await namedPreview('Bronze').count(), 1, 'The preview must announce the selected Bronze finish');
+      await selectGoldByKeyboard();
+      assert.equal(await namedPreview('Gold').count(), 1, 'The preview name must follow keyboard selection to Gold');
+      await assertGarageOpen();
+      assert.equal(await page.evaluate(() => window.garageTest.screen()), 'title',
+        'Preview interactions must not deploy a round while the Garage covers the title');
+    };
+
     const checkCompactRig = async viewport => {
       await openReturningGarage({
         viewport,
@@ -599,7 +647,7 @@ test('Garage preview, input, and career finishes in Chromium', {
       assert.ok(stage.centerAndEdgesVisible, 'The compact canvas must not be clipped or covered');
       assert.ok(!stage.coversCenter, 'The preview badge must leave the center of the rig visible');
       for (const name of ['Rotate left', 'Rotate right', 'Auto-rotate preview']) {
-        const button = garage.getByRole('button', { name, exact: true });
+        const button = rotationButton(name);
         const { width, height, hit } = await button.evaluate(element => {
           const { left, top, width, height } = element.getBoundingClientRect();
           return {
@@ -610,11 +658,107 @@ test('Garage preview, input, and career finishes in Chromium', {
         assert.ok(width >= 24 && height >= 24, `${name} measures ${width}×${height} CSS px`);
         assert.ok(hit, `${name} is not clipped or covered`);
       }
+      if (viewport.width === 560 && viewport.height === 360) await checkReducedMotionPreview();
       await closeGarage();
     };
     for (const [width, height] of [[560, 360], [667, 375]]) {
       await t.test(`${width}×${height} compact rig view stays usable alongside unobstructed 24×24 CSS-pixel rotate controls`,
         () => checkCompactRig({ width, height }));
+    }
+
+    await t.test('the stock Garage rig stays still across frames with reduced motion', async () => {
+      await openReturningGarage({ career: {} });
+      // An empty career can still preview a locked reward. The Unlocked filter leaves only stock.
+      await unlockedFilter.click();
+      await tick();
+      assert.equal(await rotationButton('Auto-rotate preview').getAttribute('aria-pressed'), 'false');
+      const { loadout, poses } = await page.evaluate(() => {
+        const { frame, previewLoadout, previewPose } = window.garageTest;
+        const poses = [previewPose()];
+        for (let i = 0; i < 12; i++) {
+          frame();
+          poses.push(previewPose());
+        }
+        return { loadout: previewLoadout(), poses };
+      });
+      assert.ok(Object.values(loadout).every(id => id === null), 'The preview must use the stock loadout');
+      for (const pose of poses.slice(1)) {
+        assert.deepEqual(pose, poses[0], 'The rendered stock rig must not turn or bob without input');
+      }
+      await closeGarage();
+    });
+
+    await t.test('enabling reduced motion while the Garage is open stops auto-rotation but allows manual turns', async () => {
+      try {
+        await page.emulateMedia({ reducedMotion: 'no-preference' });
+        await openReturningGarage({ career: {} });
+        const auto = rotationButton('Auto-rotate preview');
+        const yaw = () => page.evaluate(() => window.garageTest.previewPose().yaw);
+        assert.equal(await auto.getAttribute('aria-pressed'), 'true', 'Auto-rotation must start on without a motion preference');
+        const initial = await yaw();
+        await tick();
+        assert.notEqual(await yaw(), initial, 'The open Garage must be auto-rotating before the preference changes');
+
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        // Let the browser deliver the media-query change without reloading or reopening the Garage.
+        await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+        await tick();
+        assert.equal(await auto.getAttribute('aria-pressed'), 'false', 'The toggle must reflect the live change');
+        const stopped = await yaw();
+        for (let i = 0; i < 6; i++) await tick();
+        assert.equal(await yaw(), stopped, 'Idle yaw must stop when reduced motion is enabled');
+
+        await rotationButton('Rotate right').focus();
+        await press('Enter');
+        assert.notEqual(await yaw(), stopped, 'A manual turn must still change the rendered yaw');
+        await closeGarage();
+      } finally {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+      }
+    });
+
+    for (const [width, height, site] of [[560, 360, 'scrapyard'], [360, 640, 'ice']]) {
+      await t.test(`${width}×${height} keyboard focus reveals the entire ${site} field chip`, async () => {
+        await openReturningGarage({ viewport: { width, height }, field: 'narrows', career: {} });
+        const field = site => `#garage-sites button[data-site="${site}"]`;
+        const tabTo = async (selector, key = 'Tab') => {
+          for (let i = 0; i < 16; i++) {
+            await press(key);
+            if (await page.evaluate(selector => document.activeElement.matches(selector), selector)) return;
+          }
+          assert.fail(`${selector} did not receive focus via ${key}`);
+        };
+        await tabTo('#garage-fitting-tab');
+        await press('ArrowRight');
+        await tabTo(field('narrows'));
+        await press('Enter');
+        assert.equal(await garage.locator(field('narrows')).getAttribute('aria-pressed'), 'true');
+
+        const assertFocusedChipVisible = async key => {
+          // Read geometry without focusing, clicking, or scrolling the chip via Playwright.
+          const visible = await garage.locator(field(site)).evaluate(async chip => {
+            await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            const { left, right, top, bottom } = chip.getBoundingClientRect();
+            for (let parent = chip.parentElement; parent; parent = parent.parentElement) {
+              const box = parent.getBoundingClientRect();
+              const x = box.left + parent.clientLeft, y = box.top + parent.clientTop;
+              const { overflowX, overflowY } = getComputedStyle(parent);
+              if (overflowX !== 'visible' && (left < x - 1 || right > x + parent.clientWidth + 1)) return false;
+              if (overflowY !== 'visible' && (top < y - 1 || bottom > y + parent.clientHeight + 1)) return false;
+            }
+            return chip === document.activeElement && chip.matches(':focus-visible')
+              && left >= 0 && right <= innerWidth && top >= 0 && bottom <= innerHeight
+              && chip.contains(document.elementFromPoint((left + right) / 2, (top + bottom) / 2));
+          });
+          assert.ok(visible, `${site} must be fully visible after ${key} moves focus to it`);
+        };
+        await tabTo(field(site));
+        await assertFocusedChipVisible('Tab');
+        await tabTo(field('foundry'));
+        await tabTo(field(site), 'Shift+Tab');
+        await assertFocusedChipVisible('Shift+Tab');
+        await closeGarage();
+      });
     }
 
     const checkCascadePreview = async viewport => {

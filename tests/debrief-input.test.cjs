@@ -1078,7 +1078,14 @@ test('debrief input and Field preference in Chromium', {
         await press('p');
         assert.equal(await leftOnP, false, 'P must not navigate back');
         assert.ok(await page.locator(screen === 'title' ? '#title.show' : '#over.show').isVisible());
-        await Promise.all([page.waitForURL(launcher), press('Escape')]);
+        // Run the manual frame after the game's keydown listener on the old page.
+        // A separate tick after pressing Escape can race with history navigation.
+        await page.evaluate(() => {
+          window.addEventListener('keydown', event => {
+            if (event.code === 'Escape') window.debriefTest.frame();
+          }, { once: true });
+        });
+        await Promise.all([page.waitForURL(launcher), page.keyboard.press('Escape')]);
       });
     }
 
@@ -1094,45 +1101,56 @@ test('debrief input and Field preference in Chromium', {
       const before = await choices();
       assert.ok(before.length > 1);
       const choice = offer.locator('#field-choices button').first();
-      await choice.focus();
-      await press('p');
       const pause = page.locator('#paused.show');
       const details = pause.locator('#paused-details');
       const resume = pause.getByRole('button', { name: /^Resume\b/i });
       const controls = pause.getByRole('button', { name: /^Controls\b/i });
-      for (const button of [resume, controls]) {
-        const box = await button.boundingBox();
-        assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 560 && box.y + box.height <= 360,
-          'Pause actions are reachable without scrolling at compact height');
-      }
-      const pauseScroll = await details.evaluate(element => {
-        element.scrollTop = element.scrollHeight;
-        return element.scrollTop;
-      });
-      assert.ok(pauseScroll > 0, 'The active Field has enough Pause details to scroll');
-      await controls.click();
-      await tick();
       const help = page.locator('#help.show');
-      const move = await assertVisibleMatch(help, /\bWASD\b/i, 'Movement keys');
-      const dash = await assertVisibleMatch(help, /\bdash\b/i, 'Dash guidance');
-      await assertVisibleMatch(help, /\bspace\b/i, 'Dash key');
-      await assertVisibleMatch(help, /\bThe Narrows\b/i, 'The active Field');
-      const advice = await assertVisibleMatch(help,
-        /(?=.*\b(?:rock|ridges?|sandstone|cover)\b)(?=.*\b(?:direct fire|line of sight|mortars?|artillery|orbitals?)\b)/i,
-        'Actionable Narrows cover and firing guidance');
-      const [moveBox, dashBox, adviceBox] = await Promise.all([move, dash, advice].map(locator => locator.boundingBox()));
-      assert.ok(adviceBox.y >= Math.max(moveBox.y, dashBox.y), 'Local guidance follows basic movement and dash controls');
-      await help.getByRole('button', { name: /^Back\b/i }).click();
-      await tick();
-      assert.ok(await pause.isVisible(), 'Help Back returns to Pause');
-      assert.ok(await controls.evaluate(element => element === document.activeElement), 'Back restores focus to Controls');
-      assert.ok(Math.abs(await details.evaluate(element => element.scrollTop) - pauseScroll) <= 1,
-        'Back preserves the paused details scroll position');
-      await resume.click();
-      await tick();
-      assert.ok(await offer.isVisible(), 'Resume returns to the pending choice');
-      assert.deepEqual(await choices(), before, 'The pending choices and their order are unchanged');
-      assert.ok(await choice.evaluate(element => element === document.activeElement), 'Resume restores the original choice focus');
+      for (const viewport of [{ width: 560, height: 360 }, { width: 400, height: 320 }]) {
+        const size = `${viewport.width}×${viewport.height}`;
+        await page.setViewportSize(viewport);
+        await choice.focus();
+        await press('p');
+        if (viewport.width === 560) {
+          for (const button of [resume, controls]) {
+            const box = await button.boundingBox();
+            assert.ok(box && box.x >= 0 && box.y >= 0 &&
+              box.x + box.width <= viewport.width && box.y + box.height <= viewport.height,
+              'Pause actions are reachable without scrolling at compact height');
+          }
+        }
+        const pauseScroll = await details.evaluate(element => {
+          element.scrollTop = element.scrollHeight;
+          return element.scrollTop;
+        });
+        assert.ok(pauseScroll > 0, 'The active Field has enough Pause details to scroll');
+        await controls.click();
+        await tick();
+
+        // Check the actual active tip on entry, not a mention in the general reference.
+        const site = help.locator('#help-site');
+        const advice = help.locator('#help-site-advice');
+        assert.match(await site.innerText(), /\bThe Narrows\b/i);
+        assert.match(await advice.innerText(),
+          /(?=.*\b(?:rock|ridges?|sandstone|cover)\b)(?=.*\b(?:direct fire|line of sight|mortars?|artillery|orbitals?)\b)/i);
+        await assertTextInView(site, `Active field heading on Help entry at ${size}`);
+        await assertTextInView(advice, `Every line of Narrows advice on Help entry at ${size}`);
+        await assertVisibleMatch(help, /\bWASD\b/i, `Movement keys at ${size}`);
+        await assertVisibleMatch(help, /\bdash\b/i, `Dash guidance at ${size}`);
+        await assertVisibleMatch(help, /\bspace\b/i, `Dash key at ${size}`);
+
+        await help.getByRole('button', { name: /^Back\b/i }).click();
+        await tick();
+        assert.ok(await pause.isVisible(), 'Help Back returns to Pause');
+        assert.ok(await controls.evaluate(element => element === document.activeElement), 'Back restores focus to Controls');
+        assert.ok(Math.abs(await details.evaluate(element => element.scrollTop) - pauseScroll) <= 1,
+          'Back preserves the paused details scroll position');
+        await resume.click();
+        await tick();
+        assert.ok(await offer.isVisible(), 'Resume returns to the pending choice');
+        assert.deepEqual(await choices(), before, 'The pending choices and their order are unchanged');
+        assert.ok(await choice.evaluate(element => element === document.activeElement), 'Resume restores the original choice focus');
+      }
     });
 
     const compactAuthorization = { width: 560, height: 360 };
@@ -1814,9 +1832,7 @@ test('debrief input and Field preference in Chromium', {
     async function assertVisibleMatch(scope, pattern, label) {
       const matches = await scope.getByText(pattern).all();
       const visible = await Promise.all(matches.map(match => match.evaluate(fitsTextInView)));
-      const firstVisible = visible.indexOf(true);
-      assert.ok(firstVisible >= 0, `${label} is readable without scrolling`);
-      return matches[firstVisible];
+      assert.ok(visible.some(Boolean), `${label} is readable without scrolling`);
     }
 
     const compactDebrief = { width: 560, height: 360 };

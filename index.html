@@ -736,6 +736,11 @@
     font-size: .75rem; line-height: 1.25;
   }
   #paused-trial-zones [data-visited="true"] { border-color: var(--accent); color: var(--foreground); }
+  #help-panel:has(> #help-field-tip:not([hidden])) {
+    /* Use the full grid track instead of the generic .screen > div inset. */
+    width: auto; max-height: none;
+  }
+  #help-field-tip { margin-block-end: .62rem; }
   .help-basics {
     display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: baseline;
     gap: .28rem .65rem; padding: 0 0 .54rem;
@@ -765,6 +770,11 @@
     :is(#paused, #help).show { --field-console-rim: .375rem; }
     .help-basics { grid-template-columns: minmax(0, 1fr); }
     #help td:first-child { width: 29%; }
+  }
+  @media (min-width: 24rem) and (max-width: 27rem) and (max-height: 30rem) {
+    #help-field-tip:not([hidden]) + .help-basics {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
   .screen .mod-record { color: var(--quiet); font-size: 0.76rem; overflow-wrap: anywhere; }
   .mod-record strong { color: var(--foreground); }
@@ -2660,16 +2670,16 @@
 <div id="help" class="screen" role="dialog" aria-modal="true" aria-labelledby="help-heading">
   <header><h2 id="help-heading">Controls</h2></header>
   <div id="help-panel" class="reference-details" tabindex="0" role="region" aria-label="Operator reference">
+  <section class="help-field-tip" id="help-field-tip" aria-labelledby="help-site" hidden>
+    <h3 id="help-site"></h3>
+    <p id="help-site-advice"></p>
+  </section>
   <section class="help-basics" aria-labelledby="help-basics-heading">
     <h3 id="help-basics-heading">In the field</h3>
     <p><kbd>WASD / Arrows</kbd> · Move</p>
     <p><kbd>Space</kbd> · Dash (3s cooldown)</p>
     <p><kbd>Esc / P</kbd> · Pause or resume</p>
     <p>Attacks aim automatically.</p>
-  </section>
-  <section class="help-field-tip" id="help-field-tip" aria-labelledby="help-site" hidden>
-    <h3 id="help-site"></h3>
-    <p id="help-site-advice"></p>
   </section>
   <h3>Commands and shortcuts</h3>
   <table>
@@ -7946,7 +7956,8 @@ function drawGaragePreview(canvas, loadout, dt, spin) {
   rangeTrialDress(rig, equippedProtocol, loadout, library, view.time);
   const push = rangeTrialShowcase(view, rig, carousel, delta, h, true);
   rig.root.position.z = push;
-  rig.core.rotation.x = push * .16 + Math.sin(view.time * 1.66) * .009;
+  const idlePitch = garageReducedMotion.matches ? 0 : Math.sin(view.time * 1.66) * .009;
+  rig.core.rotation.x = push * .16 + idlePitch;
   rig.gun.rotation.x = -.075 + push * .075;
   rangeDriveRig(rig, push, view.time);
   screen.render(studio, lens);
@@ -20846,7 +20857,8 @@ let garageShowStock = false;
 let garageTrialReturn = null;
 let garagePreviewLoadout = null;
 let garageSpin = 0;
-let garageAutoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const garageReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let garageAutoRotate = !garageReducedMotion.matches;
 let trialNoticeRun, trialNotice = '', trialNoticeLeft = 0;
 let benchSource = null;
 let benchOriginal = null;
@@ -21887,6 +21899,19 @@ function bindGarage() {
     scrollToGarageItem();
   });
   $('garage-filters').append(unlocked);
+  const sites = $('garage-sites');
+  sites.addEventListener('focusin', ({ target: button }) => {
+    if (!button.matches('button[data-site]:focus-visible')) return;
+    // Let native focus scrolling finish, then correct clipping only in the chip strip.
+    requestAnimationFrame(() => {
+      if (document.activeElement !== button) return;
+      const { left, right } = button.getBoundingClientRect();
+      const start = sites.getBoundingClientRect().left + sites.clientLeft;
+      const end = start + sites.clientWidth;
+      if (left < start) sites.scrollLeft += Math.floor(left - start);
+      else if (right > end) sites.scrollLeft += Math.ceil(right - end);
+    });
+  });
   for (const [site, field] of Object.entries(combatSites)) {
     const button = garageControl(field.name);
     if (!garageFieldTrials(site).length) {
@@ -21896,7 +21921,7 @@ function bindGarage() {
     }
     button.dataset.site = site;
     button.addEventListener('click', () => selectGarageField(site));
-    $('garage-sites').append(button);
+    sites.append(button);
   }
   for (const [tab, other] of [['fitting', 'trials'], ['trials', 'fitting']]) {
     const button = $(`garage-${tab}-tab`);
@@ -21933,9 +21958,13 @@ function bindGarage() {
     $(id).addEventListener('click', () => { garageSpin += sign * Math.PI / 8; });
   }
   const auto = $('garage-auto-rotate');
-  auto.addEventListener('click', () => {
-    garageAutoRotate = !garageAutoRotate;
-    auto.setAttribute('aria-pressed', String(garageAutoRotate));
+  const setAutoRotate = enabled => {
+    garageAutoRotate = enabled;
+    auto.setAttribute('aria-pressed', String(enabled));
+  };
+  auto.addEventListener('click', () => setAutoRotate(!garageAutoRotate));
+  garageReducedMotion.addEventListener('change', event => {
+    if (event.matches) setAutoRotate(false);
   });
 }
 
