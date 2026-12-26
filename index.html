@@ -413,10 +413,9 @@
     background: var(--lab-inset); border-radius: 3px;
     box-shadow: 0 0 0 2px var(--lab-inset), 0 1px 0 2px var(--lab-lip);
   }
-  :is(.debrief-work, .research-ledger, .research-readout):focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
-  .debrief-kit-caption { display: flex; align-items: center; justify-content: space-between; gap: 0.4rem; }
+  :is(.research-ledger, .research-readout):focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
   .scroll-cue { color: var(--quiet); font-size: 0.71rem; line-height: 1.3; }
-  :is(#engineering-bench, #over) .scroll-cue { color: var(--foreground); }
+  #engineering-bench .scroll-cue { color: var(--foreground); }
   .kit-picker {
     display: grid; grid-template-columns: 2.45rem minmax(0, 1fr) 2.45rem; align-items: stretch;
     margin: 1rem 0; border-block: 1px solid var(--rule); background: color-mix(in srgb, var(--panel) 72%, transparent);
@@ -437,28 +436,160 @@
   #engineer kbd { color: var(--accent); }
   .screen .research { font-size: 0.76rem; color: var(--quiet); }
   .research strong { color: var(--accent); }
-  #over > .debrief {
-    --debrief-gutter: clamp(0.85rem, 3vw, 2rem);
-    display: grid; grid-template-rows: minmax(0, 1fr) auto;
-    max-height: calc(100dvh - 1.5rem); overflow: hidden; padding: 0;
+  /* Shared finish for the debrief and the in-field reference plates. */
+  #over, :is(#paused, #help).show {
+    --foreground: light-dark(#293441, #e1e9f3);
+    --quiet: light-dark(#455465, #bbc9da);
+    --accent: light-dark(#214f73, #aed9f4);
+    --panel: light-dark(#e6eaf0, #232d39);
+    --rule: light-dark(#a3adb9, #506174);
+    --field-console-gold: light-dark(#704717, #ffd18c);
+    --field-console-focus: light-dark(#124b7e, #b0ddff);
+    --field-console-face: light-dark(#dce1e6, #2b333f);
+    --field-console-lit: light-dark(#f0f2f4, #3a4553);
+    --field-console-inset: light-dark(#cbd4de, #1d2834);
+    --field-console-edge: light-dark(#748190, #778a9f);
+    --field-console-seam: light-dark(#707d89, #101822);
+    --field-console-lip: light-dark(#ffffffe8, #dceeff38);
+    --field-console-cast: light-dark(#2533444d, #090e17c4);
+    --field-console-rim: .5rem;
+    color-scheme: var(--mode, dark); color: var(--foreground);
+    text-align: start; background: color-mix(in srgb, var(--background) 68%, transparent);
   }
-  .debrief-work { padding: clamp(0.7rem, 2vw, 1.45rem) var(--debrief-gutter) 0; }
-  .debrief-footer { padding: 0.55rem var(--debrief-gutter) clamp(0.7rem, 2vw, 1.45rem); border-top: 1px solid var(--rule); }
-  .debrief-kit-caption { flex-wrap: wrap; }
-  .debrief-kit-caption .scroll-cue { margin-inline-start: auto; }
-  #parts-earned-summary { color: var(--foreground); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
-  .debrief-footer .kit-picker { margin-block: 0.25rem 0.6rem; }
-  #over .debrief-footer .controls { margin: 0.4rem 0 0; font-size: 0.73rem; }
-  #over .debrief-footer .protocol-news { margin: 0 0 0.55rem; }
-  #over .actions { justify-content: center; }
+  #over > .debrief, :is(#paused, #help).show::before {
+    border: 1px solid var(--field-console-seam); border-radius: 6px;
+    background:
+      linear-gradient(90deg, var(--field-console-seam), var(--field-console-edge) 29%, var(--field-console-lip) 67%, var(--field-console-seam))
+        left / var(--field-console-rim) 100% no-repeat,
+      linear-gradient(270deg, var(--field-console-seam), var(--field-console-edge) 29%, var(--field-console-lip) 67%, var(--field-console-seam))
+        right / var(--field-console-rim) 100% no-repeat,
+      linear-gradient(var(--field-console-edge), var(--field-console-seam)) bottom / 100% 4px no-repeat,
+      var(--field-console-face);
+    box-shadow: inset 0 1px var(--field-console-lip), 0 10px 34px var(--field-console-cast);
+  }
+  #over {
+    --gold-text: var(--field-console-gold);
+    --debrief-margin: clamp(.4rem, 1.5vmin, .85rem);
+    --debrief-pad: clamp(.65rem, 2vw, 1.1rem);
+    --debrief-report-min: 4.5rem;
+  }
+  #over > .debrief {
+    display: grid; grid-template-rows: auto minmax(var(--debrief-report-min), 1fr) auto;
+    width: min(43rem, calc(100% - 2 * var(--debrief-margin)));
+    max-height: calc(100dvh - 2 * var(--debrief-margin)); min-height: 0;
+    padding: .35rem var(--field-console-rim) .45rem; overflow: auto; overscroll-behavior: contain;
+    scrollbar-color: var(--accent) var(--field-console-inset);
+    overflow-wrap: anywhere;
+  }
+  #over ::selection { background: var(--accent); color: light-dark(#fff, #142334); }
+  .debrief-summary {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end;
+    gap: .46rem .75rem; padding: .72rem var(--debrief-pad) .62rem;
+    border-block-start: 2px solid var(--accent);
+    background: linear-gradient(var(--field-console-lit), var(--field-console-face));
+  }
+  #over-title {
+    grid-area: 1 / 1;
+    margin: 0; font-size: clamp(1.65rem, 5.1vw, 3.25rem); line-height: 1; letter-spacing: -.025em;
+  }
+  .debrief-summary .eyebrow {
+    grid-area: 1 / 2; max-inline-size: 14ch;
+    font-size: .66rem; line-height: 1.25; letter-spacing: .11em; text-align: end;
+  }
+  .debrief-summary .results {
+    grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+    margin: 0; border: 1px solid var(--rule); text-align: center;
+    background: var(--field-console-inset); box-shadow: inset 0 2px 4px var(--field-console-cast);
+  }
+  .debrief-summary .results > div { min-width: 0; padding: .32rem .24rem; }
+  .debrief-summary .results > div + div { border-inline-start: 1px solid var(--rule); }
+  .debrief-summary .results dt { line-height: 1.2; letter-spacing: .07em; }
+  .debrief-summary .results dd {
+    margin: .12rem 0 0; font: 800 clamp(1.04rem, 3vw, 1.35rem)/1.15 ui-monospace, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+  #result-wave { color: var(--accent); }
+  .debrief-gains {
+    grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; gap: .16rem .82rem;
+  }
+  #over .debrief-gains p { margin: 0; font: 650 .8125rem/1.3 system-ui, sans-serif; }
+  #over #parts-earned-summary { color: var(--gold-text); font-weight: 750; font-variant-numeric: tabular-nums; }
+  #over .debrief-gains #research-unlocks { flex-basis: 100%; }
+  #over .debrief-gains .protocol-news { color: var(--accent); }
+  #debrief-work {
+    min-width: 0; border: 1px solid var(--field-console-edge);
+    background: var(--panel); box-shadow: inset 0 2px 5px var(--field-console-cast);
+    font-family: system-ui, sans-serif;
+    scrollbar-color: var(--accent) var(--panel); scrollbar-gutter: stable;
+  }
+  #debrief-work > div { padding: .6rem var(--debrief-pad) .8rem; }
+  #debrief-work:focus-visible, :is(#paused, #help) .reference-details:focus-visible {
+    /* Follow the panel seam rather than laying the ring over scrolling text. */
+    border-color: var(--field-console-focus);
+    outline: 2px solid var(--field-console-focus); outline-offset: -1px;
+  }
+  #over :is(#debrief-report-title, #debrief-kit-spec-label) {
+    margin: 0; color: var(--accent); font: 800 .76rem/1.3 ui-monospace, monospace;
+    letter-spacing: .075em; text-transform: uppercase;
+  }
+  #debrief-kit-spec { margin-top: .65rem; padding-top: .55rem; border-block-start: 1px solid var(--rule); }
+  #debrief-kit-spec-label + #kit-spec { display: block; margin-top: .3rem; }
+  .debrief-footer {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.18fr); align-items: stretch;
+    grid-template-areas: "caption keys" "next kit" "actions actions";
+    gap: .42rem .65rem; padding: .62rem var(--debrief-pad) .55rem;
+  }
+  .debrief-kit-caption {
+    grid-area: caption; display: flex; flex-wrap: wrap; align-items: baseline; align-self: center; gap: .15rem .6rem;
+  }
+  #debrief-work-cue { color: var(--accent); }
+  .debrief-next {
+    grid-area: next; display: grid; align-content: center; gap: .14rem; min-width: 0; margin: 0;
+    padding: .24rem .46rem; border: 1px solid var(--rule); background: var(--panel);
+  }
+  .debrief-next > div {
+    display: grid; grid-template-columns: 4rem minmax(0, 1fr); align-items: baseline; gap: .3rem;
+  }
+  .debrief-next dt { letter-spacing: .055em; }
+  .debrief-next dd { margin: 0; font: 750 .8125rem/1.2 system-ui, sans-serif; }
+  #debrief-kit { grid-area: kit; min-width: 0; }
+  #debrief-kit .kit-picker {
+    grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem; min-height: 44px; height: 100%;
+    margin: 0; border: 0; background: var(--field-console-inset);
+    box-shadow: inset 0 0 0 1px var(--rule), inset 0 2px 4px var(--field-console-cast);
+  }
+  #debrief-kit .kit-copy { align-self: center; padding: .22rem .53rem; }
+  #debrief-kit #kit-position { display: block; line-height: 1.15; letter-spacing: .065em; }
+  #debrief-kit #kit-name { margin: .08rem 0 0; font-size: clamp(1rem, 2.55vw, 1.4rem); line-height: 1.13; }
+  #over .debrief-footer .controls {
+    grid-area: keys; align-self: center; margin: 0; color: var(--quiet);
+    font: .75rem/1.25 system-ui, sans-serif; text-align: end;
+  }
+  #over .debrief-footer .actions {
+    grid-area: actions; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-items: stretch; gap: .34rem;
+  }
+  #over .debrief-footer button {
+    min-width: 0; min-height: 44px; padding: .3rem .38rem;
+    border: 1px solid var(--field-console-edge); border-radius: 3px;
+    background: linear-gradient(var(--field-console-lit), var(--field-console-face));
+    box-shadow: inset 0 1px var(--field-console-lip), inset 0 -2px var(--field-console-cast);
+    color: var(--foreground); font: 750 .8125rem/1.2 system-ui, sans-serif;
+  }
+  #over .debrief-footer :is(kbd, .kit-picker button) { color: var(--accent); }
+  #over .debrief-footer kbd { white-space: nowrap; }
+  #over .debrief-footer button:hover { background: var(--field-console-lit); border-color: var(--field-console-focus); }
+  #over .debrief-footer button:active { box-shadow: inset 0 2px 4px var(--field-console-cast); }
+  #over .debrief-footer button:focus-visible { outline: 2px solid var(--field-console-focus); outline-offset: -4px; }
+  #over #retry { color: #30200d; border-color: #935c25; background: linear-gradient(#ffd38d, #eda648); }
+  #over #retry:hover { background: #ffd38d; }
+  #over #retry:focus-visible, #paused #pause-resume:focus-visible {
+    background: #ffd38d; box-shadow: none;
+    outline: 2px solid #472707; outline-offset: -5px;
+  }
   #over-kit { overflow-wrap: anywhere; }
   #over-kit strong { color: var(--foreground); }
   #over-recipe { display: block; font-size: 0.76rem; }
   #over-best:not(:empty) { font-weight: 800; text-transform: uppercase; letter-spacing: 0.12em; }
-  .results { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 0.85rem 0; border-block: 1px solid var(--rule); }
-  .results div { padding: 0.45rem 0.25rem; }
-  .results div + div { border-left: 1px solid var(--rule); }
-  .results dd { margin: 0.18rem 0 0; font-size: clamp(0.8rem, 3vw, 1.35rem); font-weight: 800; }
   .parts-receipt {
     display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0.15rem 0.85rem;
     margin-block: 0.7rem; padding: 0.45rem 0.65rem; border-block: 1px solid var(--rule);
@@ -467,46 +598,174 @@
   .parts-receipt strong { color: var(--gold-text); font-variant-numeric: tabular-nums; }
   .parts-receipt .label { display: block; font-size: 0.7rem; }
   .screen .parts-receipt p { margin: 0; font-size: 0.75rem; }
+  @media (max-height: 30rem) {
+    #over { --field-console-rim: .375rem; --debrief-report-min: 3.25rem; }
+    .debrief-summary { gap: .28rem .65rem; padding-block: .4rem .36rem; }
+    #over-title { font-size: clamp(1.55rem, 5vw, 2rem); }
+    .debrief-summary .results > div { padding-block: .2rem; }
+    #debrief-work > div { padding-block-start: .4rem; }
+    .debrief-footer { gap: .28rem .5rem; padding-block: .36rem .28rem; }
+  }
+  @media (max-width: 27rem) {
+    #over { --field-console-rim: .375rem; }
+    #over-title { grid-column: 1 / -1; }
+    .debrief-summary .eyebrow { grid-area: 2 / 1 / 3 / -1; max-inline-size: none; text-align: start; }
+    .debrief-footer {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: "caption" "next" "kit" "actions" "keys";
+    }
+    #over .debrief-footer .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #over .debrief-footer .controls { text-align: start; }
+  }
+  /* When pinned sections leave too little reading space, scroll the sheet instead. */
+  @media (max-height: 18.75rem), (max-width: 27rem) and (max-height: 23.75rem) {
+    #over > .debrief { grid-template-rows: auto auto auto; }
+    #debrief-work { overflow: visible; scrollbar-gutter: auto; }
+    .debrief-summary::after {
+      content: "Scroll for report and next test";
+      grid-column: 1 / -1; color: var(--accent); font: 700 .75rem/1.25 system-ui, sans-serif;
+    }
+  }
   :is(#paused, #help).show {
-    --reference-gutter: clamp(0.85rem, 3vw, 2rem);
-    --quiet: color-mix(in srgb, var(--foreground) 90%, var(--panel));
-    --reference-key-ink: color-mix(in srgb, var(--accent) 48%, var(--foreground));
-    grid-template-columns: min(38rem, calc(100% - 1.5rem));
-    grid-template-rows: auto minmax(0, max-content) auto;
-    place-items: stretch; place-content: center; padding-block: 0.75rem; pointer-events: auto;
+    --reference-gutter: clamp(.65rem, 2.3vw, 1.2rem);
+    grid-template-columns: min(41rem, 100%); grid-template-rows: auto minmax(0, max-content) auto;
+    place-items: stretch; place-content: center; padding: clamp(.4rem, 1.5vmin, .85rem);
+    pointer-events: auto;
+  }
+  :is(#paused, #help).show::before {
+    content: ""; grid-area: 1 / 1 / -1 / 2; pointer-events: none;
   }
   :is(#paused, #help) > :is(header, footer, .reference-details) {
-    min-width: 0; border: 1px solid var(--rule); background: var(--panel);
+    grid-column: 1; z-index: 1; min-width: 0; margin-inline: var(--field-console-rim);
   }
   :is(#paused, #help) > header {
-    padding: clamp(0.55rem, 2vh, 1.2rem) var(--reference-gutter);
-    border-top: 3px solid var(--accent); border-bottom: 0;
+    grid-row: 1; margin-block-start: .35rem; padding: .62rem var(--reference-gutter) .52rem;
+    border-block-start: 2px solid var(--accent);
+    background: linear-gradient(var(--field-console-lit), var(--field-console-face));
   }
-  :is(#paused, #help) > header h2 { margin: 0; }
+  :is(#paused, #help) > header h2 {
+    margin: 0; font-size: clamp(1.55rem, 5.2vw, 2.6rem); line-height: 1; letter-spacing: -.025em;
+    overflow-wrap: anywhere;
+  }
   :is(#paused, #help) > .reference-details {
-    width: 100%; min-height: 0; max-height: 100%; padding: 0 var(--reference-gutter) 0.6rem;
-    overflow: auto; overscroll-behavior: contain; border-block: 0;
-    scrollbar-width: thin; scrollbar-color: var(--quiet) transparent;
+    grid-row: 2; min-height: 0; padding: .68rem var(--reference-gutter) .85rem;
+    overflow: auto; overscroll-behavior: contain; scroll-padding-block: .5rem;
+    border: 1px solid var(--field-console-edge); background: var(--panel);
+    box-shadow: inset 0 2px 5px var(--field-console-cast);
+    scrollbar-width: thin; scrollbar-color: var(--accent) var(--panel); scrollbar-gutter: stable;
+    font-family: system-ui, sans-serif; overflow-wrap: anywhere;
   }
-  .reference-details:focus-visible { outline: 1px solid var(--accent); outline-offset: -2px; }
   :is(#paused, #help) > footer {
-    display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
-    gap: 0.3rem 0.8rem; padding: 0.55rem var(--reference-gutter);
+    grid-row: 3; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+    gap: .24rem .8rem; padding: .46rem var(--reference-gutter) .55rem;
   }
-  :is(#paused, #help) > footer p { margin: 0; color: var(--quiet); font-size: 0.73rem; }
-  :is(#paused, #help) :is(.key, .research strong) { color: var(--reference-key-ink); }
+  :is(#paused, #help) > footer p {
+    margin: 0; color: var(--quiet); font: .75rem/1.25 system-ui, sans-serif;
+  }
+  :is(#paused, #help) > footer button {
+    min-height: 44px; padding: .38rem .72rem;
+    border: 1px solid var(--field-console-edge); border-radius: 3px;
+    background: linear-gradient(var(--field-console-lit), var(--field-console-face));
+    box-shadow: inset 0 1px var(--field-console-lip), inset 0 -2px var(--field-console-cast);
+    color: var(--foreground); font: 750 .875rem/1.2 system-ui, sans-serif;
+  }
+  :is(#paused, #help) > footer button:hover { background: var(--field-console-lit); border-color: var(--field-console-focus); }
+  :is(#paused, #help) > footer button:active { box-shadow: inset 0 2px 4px var(--field-console-cast); }
+  :is(#paused, #help) footer button:focus-visible {
+    outline: 2px solid var(--field-console-focus); outline-offset: -4px;
+  }
+  #paused #pause-resume { color: #30200d; border-color: #935c25; background: linear-gradient(#ffd38d, #eda648); }
+  #paused #pause-resume:hover { background: #ffd38d; }
+  :is(#paused, #help) ::selection { background: var(--accent); color: light-dark(#fff, #142334); }
   :is(#paused, #help) [data-research-family] {
-    --research-ink: color-mix(in srgb, var(--research-family-color, var(--accent)) 32%, var(--foreground));
+    --research-ink: color-mix(in srgb, var(--research-family-color, var(--accent)) 24%, var(--foreground));
   }
-  #pause-resume {
-    --resume-fill: color-mix(in srgb, var(--accent) 76%, var(--foreground));
-    background: var(--resume-fill); border-color: var(--resume-fill);
+  .pause-field, .help-field-tip {
+    padding: .47rem .66rem .5rem; border-inline-start: 1px solid var(--accent);
+    background: color-mix(in srgb, var(--field-console-inset) 54%, var(--panel));
   }
-  #pause-resume:hover { background: color-mix(in srgb, var(--resume-fill) 84%, var(--foreground)); }
-  #help .reference-details { text-align: start; }
-  #help table { margin: 0 0 0.75rem; border-spacing: 0 0.4rem; font-size: 0.82rem; text-align: start; }
-  #help td { vertical-align: top; }
-  #help td:first-child { width: 27%; padding-inline-end: 0.65rem; }
+  :is(#paused-site, #help-site) { margin: 0; font: 850 1.25rem/1.14 var(--display); }
+  :is(#paused-site-advice, #help-site-advice) { margin: .2rem 0 0; font-size: .875rem; line-height: 1.35; }
+  .pause-trials.garage-run {
+    margin: .62rem 0 0; padding: .56rem 0 .68rem;
+    border-block: 1px solid var(--rule); background: transparent;
+  }
+  #paused-details h3:not(#paused-site), #help-panel h3:not(#help-site) {
+    margin: 0; color: var(--accent); font: 800 .76rem/1.25 system-ui, sans-serif;
+    letter-spacing: .07em; text-transform: uppercase;
+  }
+  #paused-details #paused-trial-status { margin: .22rem 0 0; font-size: .8125rem; line-height: 1.35; }
+  .pause-records { margin-block-start: .66rem; }
+  #paused-details .leave { color: var(--quiet); }
+  #paused-trial-map {
+    position: relative; isolation: isolate; height: clamp(6.25rem, 24dvh, 10rem); margin-block-start: .45rem;
+    /* Preserve the plotted area inside the frame. */
+    border: .95rem solid transparent; border-block-end-width: 1.65rem;
+    outline: 1px solid var(--rule); outline-offset: -1px;
+    background: var(--field-console-inset); box-shadow: inset 0 2px 4px var(--field-console-cast);
+  }
+  #paused-trial-map .trial-stop-marker {
+    z-index: 1;
+    position: absolute; translate: -50% -50%; padding: .09rem .22rem;
+    border: 1px solid var(--field-console-edge); background: var(--panel);
+    font: 750 .72rem/1.1 ui-monospace, monospace;
+  }
+  #paused-trial-map .trial-stop-marker[data-visited="true"] {
+    border-color: var(--accent); color: var(--accent); box-shadow: inset 0 -2px var(--accent);
+  }
+  #paused-trial-map .trial-rig-marker {
+    position: absolute; z-index: 0; translate: -50% -50%;
+    width: 2rem; height: 2rem; overflow: hidden; font-size: 0;
+  }
+  #paused-trial-map .trial-rig-marker, .pause-map-key::before {
+    border: 2px solid var(--field-console-gold); border-radius: 50%;
+  }
+  .pause-trial-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem .65rem; }
+  #paused-details .pause-map-key {
+    display: flex; align-items: center; gap: .37rem; margin: 0;
+    color: var(--foreground); font: 700 .75rem/1.25 system-ui, sans-serif;
+  }
+  .pause-map-key::before { content: ""; flex: none; width: .68rem; height: .68rem; }
+  #paused-details .pause-trials:has(> #paused-trial-map[hidden]) .pause-map-key { display: none; }
+  #paused-trial-zones {
+    display: flex; flex-wrap: wrap; gap: .23rem .38rem; margin: .48rem 0 0; padding: 0; list-style: none;
+  }
+  #paused-trial-zones:empty { display: none; }
+  #paused-trial-zones li {
+    padding: .14rem .34rem; border: 1px solid var(--rule); color: var(--quiet);
+    font-size: .75rem; line-height: 1.25;
+  }
+  #paused-trial-zones [data-visited="true"] { border-color: var(--accent); color: var(--foreground); }
+  .help-basics {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: baseline;
+    gap: .28rem .65rem; padding: 0 0 .54rem;
+  }
+  .help-basics h3 { grid-column: 1 / -1; }
+  #help-panel .help-basics p { margin: 0; font-size: .8125rem; line-height: 1.3; }
+  .help-basics kbd {
+    display: inline-block; padding: .07rem .28rem; border: 1px solid var(--field-console-edge); border-radius: 2px;
+    background: var(--field-console-lit); color: var(--accent); font: 750 .75rem/1.2 ui-monospace, monospace;
+  }
+  #help-panel > h3:not(#help-site) {
+    margin: .88rem 0 .3rem; padding-block-start: .44rem; border-block-start: 1px solid var(--rule);
+  }
+  #help-panel > p { margin: .36rem 0 .6rem; max-width: 74ch; font-size: .85rem; line-height: 1.45; }
+  #help table { width: 100%; margin: 0; border-collapse: collapse; font-size: .8125rem; line-height: 1.35; }
+  #help td { padding-block: .24rem; vertical-align: top; }
+  #help td:first-child { width: 23%; padding-inline-end: .55rem; font-family: ui-monospace, monospace; font-weight: 700; }
+  #help tr + tr td { border-block-start: 1px solid var(--rule); }
+  @media (max-height: 30rem) {
+    :is(#paused, #help).show { --field-console-rim: .375rem; }
+    :is(#paused, #help) > header { padding-block: .38rem; }
+    :is(#paused, #help) > header h2 { font-size: clamp(1.4rem, 4.9vw, 1.95rem); }
+    :is(#paused, #help) > .reference-details { padding-block: .43rem .65rem; }
+    :is(#paused, #help) > footer { padding-block: .32rem .4rem; }
+  }
+  @media (max-width: 27rem) {
+    :is(#paused, #help).show { --field-console-rim: .375rem; }
+    .help-basics { grid-template-columns: minmax(0, 1fr); }
+    #help td:first-child { width: 29%; }
+  }
   .screen .mod-record { color: var(--quiet); font-size: 0.76rem; overflow-wrap: anywhere; }
   .mod-record strong { color: var(--foreground); }
   .mod-list {
@@ -1513,14 +1772,6 @@
   @media (max-width: 345px) and (orientation: portrait) {
     #title h1 { font-size: clamp(1.25rem, 7.1vw, 1.5rem); }
   }
-  @media (max-height: 540px) and (orientation: landscape) {
-    #over :is(h2, .results, .protocol-strip) { margin-block: 0.42rem; }
-    #over .kit-picker { margin-block: 0.25rem 0.4rem; }
-    #over .kit-copy { padding-block: 0.35rem; }
-    #over p { margin-block: 0.28rem; }
-    .debrief-work { padding-top: 0.6rem; }
-    .debrief-footer { padding-block: 0.45rem 0.55rem; }
-  }
   @media (max-width: 480px) {
     .readout { padding-inline: 4px; }
     .readout .label { font-size: 0.56rem; letter-spacing: 0; }
@@ -1834,21 +2085,6 @@
   .garage-run-list li + li { border-top: 1px solid var(--rule); }
   .garage-run-list strong { color: var(--foreground); }
   .garage-run-list span { display: block; color: color-mix(in srgb, var(--foreground) 93%, var(--background)); }
-  #paused-trial-zones { display: flex; flex-wrap: wrap; gap: 0.2rem; margin: 0.4rem 0 0; padding: 0; list-style: none; }
-  #paused-trial-zones li { padding: 0.2rem 0.32rem; border: 1px solid var(--rule); font-size: 0.69rem; }
-  #paused-trial-zones [data-visited="true"] { border-color: var(--accent); color: var(--foreground); }
-  .garage-trial-map {
-    position: relative; height: clamp(5.4rem, 16dvh, 7.65rem); margin-top: 0.45rem;
-    border: 1px solid var(--rule); background: color-mix(in srgb, var(--background) 92%, var(--foreground));
-  }
-  .garage-trial-map span {
-    position: absolute; display: grid; place-items: center; translate: -50% -50%;
-    padding: 0.16rem 0.22rem; border: 1px solid var(--rule); background: var(--background); font-size: 0.66rem;
-  }
-  .garage-trial-map [data-visited="true"] { border-color: var(--accent); }
-  .garage-trial-map .trial-rig-marker {
-    border-color: var(--accent); color: var(--background); background: var(--accent); font-weight: 850;
-  }
   .screen .garage-run p { margin: 0.26rem 0 0; font-size: 0.77rem; }
   #hud-trial-notice {
     position: absolute; inset: calc(100% + 0.35rem) 0.4rem auto auto;
@@ -1857,10 +2093,6 @@
     background: var(--panel); color: var(--foreground); font: 700 0.75rem/1.25 system-ui, sans-serif;
   }
   #hud-trial-notice:empty { clip-path: inset(50%); width: 1px; height: 1px; padding: 0; border: 0; }
-  @media (max-width: 650px) {
-    #over .debrief-footer .actions { column-gap: 0.35rem; }
-    #over .debrief-footer .actions button { padding-inline: 0.42rem; font-size: 0.75rem; }
-  }
   @media (max-width: 780px) {
     .garage-dispatch { grid-template-columns: minmax(0, 1fr); }
     .garage-dispatch > :nth-child(2) {
@@ -2267,9 +2499,11 @@
             <div class="kit-copy" aria-live="polite">
               <span class="label" id="kit-position">Preset · 01 / 02</span>
               <strong id="kit-name" dir="auto">The Compactor</strong>
-              <span id="kit-detail">Gravity well · Fire pools · Death blast</span>
-              <span class="kit-targeting">Targeting · <strong id="kit-targeting">Proximity</strong></span>
-              <span class="prototype-warning" id="prototype-storage-warning" hidden>Session only: browser storage failed. Build changes may be lost on reload.</span>
+              <span id="kit-spec">
+                <span id="kit-detail">Gravity well · Fire pools · Death blast</span>
+                <span class="kit-targeting">Targeting · <strong id="kit-targeting">Proximity</strong></span>
+                <span class="prototype-warning" id="prototype-storage-warning" hidden>Session only: browser storage failed. Build changes may be lost on reload.</span>
+              </span>
             </div>
             <button type="button" data-kit-shift="1" aria-label="Next kit"><svg aria-hidden="true" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>
           </div>
@@ -2319,20 +2553,29 @@
 <div id="paused" class="screen" role="dialog" aria-modal="true" aria-labelledby="paused-heading">
   <header><h2 id="paused-heading">Test suspended</h2></header>
   <div id="paused-details" class="reference-details" tabindex="0" role="region" aria-label="Paused test details">
-  <p class="mod-record">Field site · <strong id="paused-site">Test Range 07</strong></p>
-  <p class="mod-record">Targeting · <strong id="paused-targeting">Proximity</strong></p>
-  <p class="mod-record" id="paused-mods-label">Field experiments</p>
-  <ul class="mod-list" id="paused-mods" aria-labelledby="paused-mods-label"></ul>
-  <section class="garage-run" aria-labelledby="paused-trial-heading">
-    <h3 id="paused-trial-heading">Field Trials</h3>
+  <section class="pause-field" aria-labelledby="paused-site">
+    <h3 id="paused-site">Test Range 07</h3>
+    <p id="paused-site-advice"></p>
+  </section>
+  <section class="garage-run pause-trials" aria-labelledby="paused-trial-heading">
+    <div class="pause-trial-head">
+      <h3 id="paused-trial-heading">Field Trials</h3>
+      <p class="pause-map-key">Your rig</p>
+    </div>
     <p id="paused-trial-status"></p>
     <div class="garage-trial-map" id="paused-trial-map" aria-hidden="true" hidden></div>
     <ul id="paused-trial-zones" aria-label="Stops or regions logged this deployment"></ul>
   </section>
-  <section class="protocol-strip" aria-label="Research Dept">
-    <p class="protocol-equipped">Active protocol · <strong id="paused-protocol">None</strong></p>
-    <div class="protocol-metrics" id="paused-disciplines" aria-label="Research progress"></div>
-    <p class="protocol-note" id="paused-discipline-note">New observations count at debrief.</p>
+  <section class="pause-records" aria-labelledby="paused-records-heading">
+    <h3 id="paused-records-heading">Test records</h3>
+    <p class="mod-record">Targeting · <strong id="paused-targeting">Proximity</strong></p>
+    <p class="mod-record" id="paused-mods-label">Field experiments</p>
+    <ul class="mod-list" id="paused-mods" aria-labelledby="paused-mods-label"></ul>
+    <div class="protocol-strip" aria-label="Research Dept">
+      <p class="protocol-equipped">Active protocol · <strong id="paused-protocol">None</strong></p>
+      <div class="protocol-metrics" id="paused-disciplines" aria-label="Research progress"></div>
+      <p class="protocol-note" id="paused-discipline-note">New observations count at debrief.</p>
+    </div>
   </section>
   <p class="leave"><span class="key">Q</span> returns to Game Vibes.</p>
   </div>
@@ -2344,19 +2587,28 @@
   </footer>
 </div>
 
-<div id="over" class="screen"><div class="debrief">
-  <div class="debrief-work" id="debrief-work" tabindex="0" role="region" aria-labelledby="over-title">
+<div id="over" class="screen"><div class="debrief" id="debrief-sheet">
+  <header class="debrief-summary">
+    <div class="eyebrow">Field Test · Debrief</div>
+    <h2 id="over-title">Test concluded</h2>
+    <dl class="results">
+      <div><dt class="label">Wave</dt><dd id="result-wave">1</dd></div>
+      <div><dt class="label">Kills</dt><dd id="result-kills">0</dd></div>
+      <div><dt class="label">Time</dt><dd id="result-time">0:00</dd></div>
+      <div><dt class="label" title="Kills caused directly by a marked enemy's defeat reaction">Chain kills</dt><dd id="result-chains">0</dd></div>
+    </dl>
+    <div class="debrief-gains">
+      <p id="parts-earned-summary" role="status"></p>
+      <p class="protocol-news" id="debrief-cascade-news" role="status" hidden></p>
+      <p class="protocol-news" id="research-unlocks" role="status" hidden></p>
+    </div>
+  </header>
+  <div class="debrief-work" id="debrief-work" tabindex="0" role="region" aria-labelledby="debrief-report-title">
     <div>
-      <div class="eyebrow">Field Test · Debrief</div>
-      <h2 id="over-title">Test concluded</h2>
-      <p class="mod-record">Field site · <strong id="over-site">Test Range 07</strong></p>
-      <dl class="results">
-        <div><dt class="label">Kills</dt><dd id="result-kills">0</dd></div>
-        <div><dt class="label">Time</dt><dd id="result-time">0:00</dd></div>
-        <div><dt class="label">Wave</dt><dd id="result-wave">1</dd></div>
-        <div><dt class="label" title="Kills caused directly by a marked enemy's defeat reaction">Chain kills</dt><dd id="result-chains">0</dd></div>
-      </dl>
+      <h3 id="debrief-report-title">Test report</h3>
+      <p class="mod-record">Tested field · <strong id="over-site">Test Range 07</strong></p>
       <p id="over-detail"></p>
+      <p id="over-board" hidden>Board of Directors defeated.</p>
       <section class="garage-run" aria-labelledby="over-trial-heading">
         <h3 id="over-trial-heading">Field Trials</h3>
         <p id="over-trial-status"></p>
@@ -2377,23 +2629,26 @@
           <span class="label">Research Dept</span>
           <p class="protocol-equipped">Tested protocol · <strong id="over-protocol">None</strong></p>
         </div>
-        <p class="protocol-note">Equipped for next test · <strong id="over-next-protocol">None</strong></p>
         <div class="protocol-metrics" id="over-disciplines" aria-label="Research progress"></div>
         <p class="protocol-warning" id="over-discipline-warning" role="status" hidden>Session only: research could not be saved. Progress and your equipped protocol may be lost on reload.</p>
+      </section>
+      <section id="debrief-kit-spec" aria-labelledby="debrief-kit-spec-label">
+        <h3 id="debrief-kit-spec-label">Next kit configuration</h3>
       </section>
     </div>
   </div>
   <footer class="debrief-footer">
-    <p class="protocol-news" id="research-unlocks" role="status" hidden></p>
-    <div id="debrief-kit">
-      <div class="debrief-kit-caption">
-        <span class="label">Next test</span>
-        <strong id="parts-earned-summary"></strong>
-        <span class="scroll-cue" id="debrief-work-cue" hidden>Scroll for report</span>
-      </div>
+    <div class="debrief-kit-caption">
+      <span class="label">Next test</span>
+      <span class="scroll-cue" id="debrief-work-cue" hidden>Scroll for report</span>
     </div>
+    <dl class="debrief-next">
+      <div><dt class="label">Field</dt><dd id="over-next-site"></dd></div>
+      <div><dt class="label">Protocol</dt><dd id="over-next-protocol">None</dd></div>
+    </dl>
+    <div id="debrief-kit"></div>
     <div class="actions">
-      <button type="button" class="primary" id="retry" aria-keyshortcuts="Enter">Retry <kbd>[Enter]</kbd></button>
+      <button type="button" class="primary" id="retry">Retry</button>
       <button type="button" id="return-lab">Return to lab <kbd>[L]</kbd></button>
       <button type="button" id="debrief-research-button" aria-haspopup="dialog" aria-controls="research-dept" aria-keyshortcuts="B"><span>Research Dept</span> <kbd>[B]</kbd></button>
       <button type="button" id="debrief-garage-open" aria-haspopup="dialog" aria-controls="garage" aria-keyshortcuts="G">Garage <kbd>[G]</kbd></button>
@@ -2405,46 +2660,63 @@
 <div id="help" class="screen" role="dialog" aria-modal="true" aria-labelledby="help-heading">
   <header><h2 id="help-heading">Controls</h2></header>
   <div id="help-panel" class="reference-details" tabindex="0" role="region" aria-label="Operator reference">
+  <section class="help-basics" aria-labelledby="help-basics-heading">
+    <h3 id="help-basics-heading">In the field</h3>
+    <p><kbd>WASD / Arrows</kbd> · Move</p>
+    <p><kbd>Space</kbd> · Dash (3s cooldown)</p>
+    <p><kbd>Esc / P</kbd> · Pause or resume</p>
+    <p>Attacks aim automatically.</p>
+  </section>
+  <section class="help-field-tip" id="help-field-tip" aria-labelledby="help-site" hidden>
+    <h3 id="help-site"></h3>
+    <p id="help-site-advice"></p>
+  </section>
+  <h3>Commands and shortcuts</h3>
   <table>
-    <tr><td class="key">WASD / Arrows</td><td>Move in the field</td></tr>
     <tr><td class="key">A D / ← →</td><td>Select kit in the lab or debrief</td></tr>
     <tr><td class="key">E</td><td>Open the engineering bench and Parts catalog in the lab</td></tr>
     <tr><td class="key">B</td><td>Open Research Dept in the lab or debrief</td></tr>
     <tr><td class="key">G</td><td>Open the Garage and Field Trials in the lab or debrief</td></tr>
-    <tr><td class="key">Space</td><td>Deploy from the lab if no control has focus, or dash in the field (3s cooldown)</td></tr>
+    <tr><td class="key">Space</td><td>Deploy from the lab if no control has focus</td></tr>
     <tr><td class="key">Enter</td><td>Activate the focused button, or retry from debrief if no button has focus</td></tr>
     <tr><td class="key">1 / 2 / 3</td><td>Authorize a field mod when offered</td></tr>
     <tr><td class="key">C / X</td><td>Continue without a new mod / extract when available</td></tr>
     <tr><td class="key">L</td><td>Return to the lab from the debrief</td></tr>
-    <tr><td class="key">Esc / P</td><td>Pause a field test or resume. Esc backs out of lab windows.</td></tr>
+    <tr><td class="key">Esc</td><td>Back out of lab windows</td></tr>
     <tr><td class="key">Q</td><td>Leave a paused test for Game Vibes</td></tr>
     <tr><td class="key">M</td><td>Sound on or off</td></tr>
     <tr><td class="key">?</td><td>This help</td></tr>
   </table>
+  <h3>Research</h3>
   <section class="protocol-strip" aria-label="Research Dept">
     <p class="protocol-equipped">Equipped protocol · <strong id="help-protocol">None</strong></p>
     <div class="protocol-metrics" id="help-disciplines" aria-label="Research progress"></div>
     <p class="protocol-note">Even failed tests file observations. Each discipline has a first discovery and cumulative mastery. Crossovers need both first discoveries and one extraction. Equip one protocol or None for your next test. Cascade is separate.</p>
   </section>
-  <p>Choose Field in the lab: Test Range 07 is a compact fixed bay, Relay Flats is a scrolling salt yard, The Narrows is a scrolling canyon maze, The Ice Shelf has packed routes and breakable plates, The Freight Terminal has moving trains, The Scrapyard has volatile scrap piles, and The Foundry has working production lines.</p>
+  <h3>Engineering and targeting</h3>
   <p>At the bench, choose delivery, payload, defeat reaction and targeting. Save the build as a named prototype. Tab moves between controls; arrow keys change a focused component.</p>
   <p id="parts-help"></p>
-  <p>Attacks aim automatically. Both presets use Proximity: the nearest enemy by default, but wells seek clusters and fire pools can follow them. Other targeting systems are in the Parts catalog.</p>
-  <p><strong>Enemy field guide:</strong> Chargers wind up in range, then rest and recharge. Artillery tripods lock in a shell target. Step beyond the solid outline before the inner disk closes; friendly strikes have dotted rims. Shepherds follow behind advancing allies and shield them within five units. Matching side plates mark protected allies; the aura does not stack or protect Shepherds. Splitters flank briefly, then rush in. Their two mites fan out after hatching and then converge. Broodmothers sidestep at short range while breeding, then close in. They first hatch after half a second, then every 2.5 seconds while broods remain. Mites grant no kill credit or defeat reaction.</p>
+  <p>Both presets use Proximity: the nearest enemy by default, but wells seek clusters and fire pools can follow them. Other targeting systems are in the Parts catalog.</p>
+  <h3>Field guide</h3>
+  <p>Choose Field in the lab: Test Range 07 is a compact fixed bay, Relay Flats is a scrolling salt yard, The Narrows is a scrolling canyon maze, The Ice Shelf has packed routes and breakable plates, The Freight Terminal has moving trains, The Scrapyard has volatile scrap piles, and The Foundry has working production lines.</p>
   <p><strong>Relay Flats landmarks:</strong> The painted boundary contains your rig, but enemies can cross it. Walk with the chevrons for a brief speed boost; the gold locator confirms it. Reverse travel and dashes do not trigger pads. Stay near the mast to shock enemies or near the chiller to slow them. Dash through either drum rack to blast foes; both racks refill after every fifth wave. Either gantry blocks one hit within five seconds, and both share a 15-second cooldown. Walk through the recharge station to reset a spent dash. To use a gantry or the recharge station again, leave and reenter after its cooldown.</p>
   <p><strong>The Narrows:</strong> Take the winding cuts between sandstone spines and look for another exit when a basin gets crowded. Rock stops movement, and direct fire needs a clear line of sight. Mortars and artillery arc over rock; orbitals strike from above. Move out of marked landing zones even when you’re behind cover. Worn survey markings are for navigation only. There are no pads or field buffs.</p>
   <p><strong>The Ice Shelf:</strong> Steer against a slide to brake. Packed routes are slippery but never break. Your rig and bosses wear down the surrounding plates; dashes and bosses take two passages instead of one. When a plate starts to fail, leave before it collapses. Water slows the rig and damages its hull if you stay in it. Keep steering or dash back onto intact ice. Broken plates refreeze slowly.</p>
   <p><strong>The Freight Terminal:</strong> Check both tracks before crossing. Look for warning lights and listen for bells and a horn from the approaching train. Get off the track and wait for the last car to clear. Trains can destroy rigs and hostiles, even during a dash. Containers and passing trains block direct fire.</p>
   <p><strong>The Scrapyard:</strong> Broken scrap can set off delayed chain explosions that can kill your rig and nearby enemies. Move beyond marked blast zones before the fuse runs out, and watch for new warnings. Metal throws shrapnel, fuel leaves fire, batteries stun enemies, gas cylinders arc outward, and munitions burst in succession. Direct fire targets exposed enemies first, then shoots at cover. Blasts and chargers can break piles too. The gaps stay open for the rest of the deployment.</p>
   <p><strong>The Foundry:</strong> Your rig and enemies can both operate the machinery. Trip switches warn before reversing conveyors. Two pressure plates share each press. Gate switches select a molten channel; holding the valve locks that route for the pour. Some controls work from another bay. Holds and warnings vary by control. The hold cancels only if the pad clears before arming; an enemy still on it can finish the hold. Cross the marked zone before impact, then let pursuers follow into the strike. Activate three different floor controls within five seconds to warn of shared overdrive. Reusing one control refreshes its timer without adding load. Overdrive speeds up the belts before a brief shutdown. Belt directions and channel selections carry into the next wave.</p>
+  <h3>Enemies and encounters</h3>
+  <p><strong>Enemy field guide:</strong> Chargers wind up in range, then rest and recharge. Artillery tripods lock in a shell target. Step beyond the solid outline before the inner disk closes; friendly strikes have dotted rims. Shepherds follow behind advancing allies and shield them within five units. Matching side plates mark protected allies; the aura does not stack or protect Shepherds. Splitters flank briefly, then rush in. Their two mites fan out after hatching and then converge. Broodmothers sidestep at short range while breeding, then close in. They first hatch after half a second, then every 2.5 seconds while broods remain. Mites grant no kill credit or defeat reaction.</p>
   <p><strong>Encounter warnings:</strong> Stampede sends chargers, Encirclement brings enemies from separate approaches, Breeding Season sends more Splitters and Broodmothers, and Barrage sends more batteries. The HUD warns before each event and shows time remaining.</p>
   <p><strong>Elites from Wave 4:</strong> Regular enemies and specialists can carry mutations. From Wave 8, some pair a defensive mutation with an attack mutation. Visors absorb part of each hit, and green ribs heal a quarter of maximum hull per second, even under fire. Ribbed bellies leave a double-ring blast after defeat. Red cracks warn of a one-time vent at 75% hull or lower; finish the enemy during the warning to cancel it. Horns warn of a shock when you come within five units. Split chevrons warn of a blink from up to twelve units away; the ground mark shows where it will arrive.</p>
   <p><strong>Bosses every fifth wave:</strong> Draws do not repeat within a run through Wave 95. Fight Tier 1 on Waves 5–20, Tier 2 on Waves 25–40, Tier 3 on Waves 45–55, and the Board on Wave 60. The remaining bosses appear on Waves 65–95. From Wave 100, each boss wave draws a distinct pair until all pairs have been seen.</p>
   <p>Bosses and early escorts replace the timed event. Evade the warning patterns and defeat every boss to clear the wave. Each regular boss earns 15 bonus credits; the Board earns 100 instead. Each boss has a unique protocol, filed when the run ends even on hull failure. Board victory also awards a permanent designation and optional Executive Plating. Extract after the victory or keep testing.</p>
+  <h3>Payloads and reactions</h3>
   <p>Fire trail leaves fire behind you and makes gravity wells ignite enemies on collapse. Both presets use fire pools and death blasts.</p>
   <p>Payloads mark enemies with fire, frost, acid, electricity or a timed charge. Defeating a marked enemy triggers your fitted reaction. Kills caused directly by defeat reactions count as chain kills.</p>
   <p>Cryo Fan replaces ignition with chill, including from Cascade and Contact Combustion. Chilled enemies move slower. Chill alone does not count for Thermal research. Residual Voltage can discharge lightning when an enemy thaws.</p>
   <p class="research" id="help-research" hidden><strong>Cascade:</strong> Earn <span id="help-research-goal"></span> total kills across finished tests, even failed ones. On later runs, your dash starts with a pulse that damages and ignites nearby enemies, or chills them with Cryo Fan.</p>
+  <h3>Wave clearance and extraction</h3>
   <p id="field-help"></p>
   </div>
   <footer>
@@ -3010,7 +3282,7 @@ function noise(seconds = 0.15, volume = 0.2, tone = 2000) {
 
 const $ = id => document.getElementById(id);
 let state = 'title', score = 0, best = saved.get('best', null), shake = 0;
-let _helpFrom = 'title', helpReturnFocus = null, pauseFieldFocus = null;
+let _helpFrom = 'title', helpReturnFocus = null, helpPauseScroll = 0, pauseFieldFocus = null;
 
 // =============================================================================
 // THE GAME
@@ -14578,6 +14850,9 @@ const sim = {
   site: combatSites.range, pad: null, boostPad: null, boost: 0, landmarks: null, freight: null, scrapyard: null, foundry: null,
   enemies: [], zones: [], strikes: [], mines: [], eliteBursts: [], time: 0, chains: 0, lock: null,
 };
+function activeSiteId() {
+  return Object.keys(combatSites).find(id => combatSites[id] === sim.site);
+}
 const observations = { gravity: 0, thermal: 0, electrical: 0, cryo: 0, chemical: 0,
   kinetic: 0, demolition: 0, mobility: 0 };
 const combat = { spawn: 0, fire: 0, special: 0, dash: 0, dashAngle: 0, wave: 0, done: false,
@@ -21169,7 +21444,10 @@ function closeLabDialog() {
   openLabModal = null;
   // Retry is the next action in a debrief; restoring focus there keeps Enter
   // from reopening the Garage. On the title, return to the original trigger.
-  (dialog === garage && isDebrief() ? $('retry') : trigger).focus({ preventScroll: true });
+  const debrief = isDebrief();
+  const focusTarget = dialog === garage && debrief ? $('retry') : trigger;
+  focusTarget.focus({ preventScroll: true });
+  if (debrief) focusTarget.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 }
 
 function paintBench() {
@@ -21574,8 +21852,7 @@ function showGarageTab(key) {
 
 function paintGarage(from) {
   restoreGarageTrialFilters();
-  garageLocalSite = from === 'title' ? labSitePicker.value
-    : Object.keys(combatSites).find(site => combatSites[site] === sim.site) ?? 'range';
+  garageLocalSite = from === 'title' ? labSitePicker.value : activeSiteId() ?? 'range';
   garageSite = garageViewedSite ?? garageLocalSite;
   garageShowStock = false;
   if (from !== 'title') garageItem = null;
@@ -21697,16 +21974,17 @@ function paintPausedTrialMap(stops, visited) {
     mark.style.top = `${5 + 90 * (z + sim.site.halfZ) / (2 * sim.site.halfZ)}%`;
     return mark;
   };
+  // Paint stop numbers above the rig when it is parked on a stop.
+  if (stops.length) marks.push(marker('Rig', sim.p.x, sim.p.z, 'trial-rig-marker'));
   for (const [index, stop] of stops.entries()) {
     const logged = visited.has(index), name = stop.name;
-    const mark = marker(name.split(' ')[0], stop.x, stop.z);
+    const mark = marker(name.split(' ')[0], stop.x, stop.z, 'trial-stop-marker');
     mark.dataset.visited = String(logged);
     marks.push(mark);
     const entry = fieldText('li', `${name} · ${logged ? 'logged' : trialBearing(stop.x, stop.z)}`);
     entry.dataset.visited = String(logged);
     names.push(entry);
   }
-  if (marks.length) marks.push(marker('Rig', sim.p.x, sim.p.z, 'trial-rig-marker'));
   map.replaceChildren(...marks);
   list.replaceChildren(...names);
 }
@@ -21732,16 +22010,13 @@ function paintPausedTrials() {
     copy = `Stand Your Ground: ${where} the HOLD circle. Stay inside for a full wave. Flawless boss streak this deployment: ${trialRun.streak}.`;
   } else {
     copy = 'No Field Trials at this field.';
-    if (site === combatSites.foundry) {
-      copy += ' Trip switches reverse conveyors. Gate switches select molten channels. Hold a plate or valve until the warning starts, then move to draw enemies into the marked zone. Warning times vary by control.';
-    }
   }
   readout('paused-trial-status', copy);
   paintPausedTrialMap(stops, visited);
 }
 
 function paintDebriefTrials() {
-  const site = Object.keys(combatSites).find(key => sim.site === combatSites[key]);
+  const site = activeSiteId();
   const entries = garageFieldTrials(site);
   const list = $('over-trial-list');
   if (!entries.length) {
@@ -22366,9 +22641,29 @@ function paintResearch(unlockedNow = false) {
     ? 'Unlocked. Dash starts with a pulse that ignites, or chills with Cryo Fan.'
     : `${research} / ${CASCADE_KILL_GOAL} total kills to unlock a dash pulse.`;
   $('lab-research-status').textContent = status;
-  $('over-research-status').textContent = unlockedNow
+  const report = unlockedNow
     ? 'New unlock. Your dash gains a pulse next run: ignition, or chill with Cryo Fan.'
     : status;
+  $('over-research-status').textContent = report + (pendingCascadeKills ? ' Session only: Cascade progress could not be saved.' : '');
+  const news = $('debrief-cascade-news');
+  news.hidden = !unlockedNow;
+  news.textContent = unlockedNow ? `New Cascade dash pulse${pendingCascadeKills ? ' · session only' : ''}` : '';
+}
+
+const siteBriefs = {
+  range: ['Proving ground', 'Compact test bay · fixed view', 'Keep moving when the bay fills up. There’s nowhere else to go.'],
+  flats: ['Mast circuit', 'Open salt yard · scrolling view · directional speed pads', 'Follow the chevrons for a boost, or duck under a gantry to block a hit.'],
+  narrows: ['Sandstone cuts', 'Winding corridors between ridges', 'Rock blocks direct fire. Move into a clear firing lane or use mortars or orbitals to hit over cover.'],
+  ice: ['Packed routes', 'Slippery packed routes · breakable ice plates', 'Stay on packed ice, or break a crossing behind you to slow pursuers.'],
+  freight: ['Tracks 1 / 2', 'Two active tracks · moving freight trains', 'Wait for the last car to clear. Trains block direct fire, not artillery.'],
+  scrapyard: ['Salvage lots', 'Volatile scrap · delayed chain explosions', 'Lure enemies toward a pile, then get outside the marked blast zone.'],
+  foundry: ['Production lines', 'Reversible conveyors, hydraulic presses and molten channels', 'Either side can trigger machinery. Leave the marked zone before impact.'],
+};
+
+function paintActiveFieldTip(surface) {
+  const site = activeSiteId();
+  readout(`${surface}-site`, sim.site.name);
+  readout(`${surface}-site-advice`, siteBriefs[site][2]);
 }
 
 function build() {
@@ -22391,18 +22686,10 @@ function build() {
   const lastField = FIXED_SEED ? 'range' : saved.get('field', 'range');
   labSitePicker.value = typeof lastField === 'string' && Object.hasOwn(combatSites, lastField) ? lastField : 'range';
   const survey = $('lab-survey'), plates = survey.querySelectorAll('[data-survey]');
-  const siteBriefs = {
-    range: ['Proving ground', 'Compact test bay · fixed view', 'Keep moving when the bay fills up. There’s nowhere else to go.'],
-    flats: ['Mast circuit', 'Open salt yard · scrolling view · directional speed pads', 'Follow the chevrons for a boost, or duck under a gantry to block a hit.'],
-    narrows: ['Sandstone cuts', 'Winding corridors between ridges', 'Rock blocks movement and direct fire. Mortars and orbitals can hit over it.'],
-    ice: ['Packed routes', 'Slippery packed routes · breakable ice plates', 'Stay on packed ice, or break a crossing behind you to slow pursuers.'],
-    freight: ['Tracks 1 / 2', 'Two active tracks · moving freight trains', 'Wait for the last car to clear. Trains block direct fire, not artillery.'],
-    scrapyard: ['Salvage lots', 'Volatile scrap · delayed chain explosions', 'Lure enemies toward a pile, then get outside the marked blast zone.'],
-    foundry: ['Production lines', 'Reversible conveyors, hydraulic presses and molten channels', 'Either side can trigger machinery. Leave the marked zone before impact.'],
-  };
   const paintSiteDetail = () => {
     const site = labSitePicker.value;
     const [caption, detail, advice] = siteBriefs[site];
+    readout('over-next-site', combatSites[site].name);
     survey.dataset.site = site;
     for (const plate of plates) plate.toggleAttribute('hidden', plate.dataset.survey !== site);
     readout('lab-survey-index', caption);
@@ -22919,6 +23206,9 @@ function draw(dt) {
   if (state === 'title' || debrief) {
     const host = $(debrief ? 'debrief-kit' : 'lab-kit');
     if (labKitPicker.parentElement !== host) host.append(labKitPicker);
+    const spec = $('kit-spec');
+    const specHost = debrief ? $('debrief-kit-spec') : $('kit-name').parentElement;
+    if (spec.parentElement !== specHost) specHost.append(spec);
   }
   const hudVisible = state === 'playing' || state === 'paused';
   $('hud').hidden = !hudVisible;
@@ -22933,8 +23223,9 @@ function draw(dt) {
     if (garageAutoRotate) garageSpin = (garageSpin + dt * 0.58) % (2 * Math.PI);
     drawGaragePreview($('garage-preview'), garagePreviewLoadout, dt, garageSpin);
   }
-  if (state === 'paused' && previousDrawState !== 'paused') {
-    readout('paused-site', sim.site.name);
+  if (state === 'paused' && previousDrawState !== 'paused' &&
+      !(previousDrawState === 'help' && _helpFrom === 'paused')) {
+    paintActiveFieldTip('paused');
     paintPausedTrials();
     paintFieldModRecord('paused-mods');
     const pending = FIXED_SEED ? null : researchRunProgress(disciplineProgress, researchFieldSample(), false);
@@ -22971,12 +23262,12 @@ async function filePartsReceipt(won) {
   });
   if (award === latestPartsReceipt) {
     if (outcome === 'ok') {
-      summary.textContent = `+${creditText(total)}${FIXED_SEED ? ' · sandbox' : ''}`;
+      summary.textContent = `+${creditText(total)}${FIXED_SEED ? ' · sandbox only' : ''} · Spend in Engineer [E] from the lab.`;
       status.textContent = FIXED_SEED
         ? `Sandbox balance: ${creditText(wallet.credits)}. Not saved.`
         : `Balance: ${creditText(wallet.credits)}. Return to the lab to spend in Engineer [E].`;
     } else {
-      summary.textContent = 'Credits not saved';
+      summary.textContent = `${creditText(total)} earned · Not added`;
       $('parts-earned').textContent = 'Not credited';
       status.textContent = `${creditText(total)} earned but not added.`;
     }
@@ -23003,6 +23294,7 @@ function finish(won) {
   const tested = buildAt(selectedBuild);
   $('over-kit-name').textContent = tested.name;
   $('over-site').textContent = sim.site.name;
+  $('over-board').hidden = !combat.boardVictory;
   paintDebriefTrials();
   $('over-recipe').textContent = recipeText(tested);
   paintFieldModRecord('over-mods');
@@ -23013,7 +23305,7 @@ function finish(won) {
   endRound(won, won
     ? { title: 'Extraction complete', detail: `Extracted after Wave ${fieldWave()}. Risk assessment remains inconclusive.` }
     : { title: 'Hull failure', detail: `The hull gave out in Wave ${fieldWave()}. Please itemize the missing parts.` });
-  $('debrief-work').scrollTop = 0;
+  $('debrief-sheet').scrollTop = $('debrief-work').scrollTop = 0;
 }
 
 // =============================================================================
@@ -23048,6 +23340,12 @@ function show(next) {
 function openHelp(trigger = document.activeElement) {
   _helpFrom = state;
   helpReturnFocus = trigger?.closest('.screen.show') ? trigger : null;
+  const fromPause = _helpFrom === 'paused';
+  $('help-field-tip').hidden = !fromPause;
+  if (fromPause) {
+    helpPauseScroll = $('paused-details').scrollTop;
+    paintActiveFieldTip('help');
+  }
   $('help-back').textContent = `Back to ${state === 'paused' ? 'pause' : state === 'title' ? 'lab' : 'results'}`;
   show('help');
   const panel = $('help-panel');
@@ -23057,6 +23355,7 @@ function openHelp(trigger = document.activeElement) {
 
 function returnFromHelp() {
   show(_helpFrom);
+  if (_helpFrom === 'paused') $('paused-details').scrollTop = helpPauseScroll;
   (helpReturnFocus ?? (_helpFrom === 'paused' ? $('pause-controls') : null))?.focus({ preventScroll: true });
   helpReturnFocus = null;
 }

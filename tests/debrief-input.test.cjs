@@ -111,7 +111,7 @@ test('debrief input and Field preference in Chromium', {
       window.debriefTest = {
         frame,
         catalogPrices: () => partIds.map(id => ({ id, name: PARTS[id].name, price: PARTS[id].price })),
-        primeResearchSave({ unlocked, oneAway = [], equipped, extracted = false }) {
+        primeResearchSave({ unlocked, oneAway = [], equipped, extracted = false, cascadeOneAway = false }) {
           const progress = Object.fromEntries([
             ...unlocked.map(id => [id, DISCIPLINE_GOALS[id]]),
             ...oneAway.map(id => [id, DISCIPLINE_GOALS[id] - 1]),
@@ -119,9 +119,17 @@ test('debrief input and Field preference in Chromium', {
           localStorage.setItem(researchSaveKey('disciplines'), JSON.stringify({
             version: RESEARCH_SAVE_VERSION, ...progress, equipped, extracted,
           }));
+          if (cascadeOneAway) localStorage.setItem(researchSaveKey('research'), JSON.stringify({
+            version: RESEARCH_SAVE_VERSION, kills: CASCADE_KILL_GOAL - 1,
+          }));
         },
         stageResearchObservations(ids) {
           for (const id of ids) observations[id] = 1;
+        },
+        stageDebriefStats({ kills, seconds, chains }) {
+          score = kills;
+          sim.time = seconds;
+          sim.chains = chains;
         },
         lose() { sim.p.hp = 0; frame(); },
         offer() { combatOffer(); frame(); },
@@ -909,6 +917,39 @@ test('debrief input and Field preference in Chromium', {
       });
     }
 
+    // isVisible() alone counts text fully clipped by a scrollport as visible.
+    // Inspect line boxes and clipping ancestors without moving focus or scrolling.
+    function fitsTextInView(element) {
+      if (!element.checkVisibility()) return false;
+      const inside = (rect, bounds, x = true, y = true) =>
+        (!x || (rect.left >= bounds.left - 0.5 && rect.right <= bounds.right + 0.5)) &&
+        (!y || (rect.top >= bounds.top - 0.5 && rect.bottom <= bounds.bottom + 0.5));
+      const withinClips = (rect, node) => {
+        if (!inside(rect, { left: 0, top: 0, right: innerWidth, bottom: innerHeight })) return false;
+        for (; node; node = node.parentElement) {
+          const { overflowX, overflowY } = getComputedStyle(node);
+          if (overflowX === 'visible' && overflowY === 'visible') continue;
+          const box = node.getBoundingClientRect();
+          const left = box.left + node.clientLeft, top = box.top + node.clientTop;
+          if (!inside(rect, { left, top, right: left + node.clientWidth, bottom: top + node.clientHeight },
+            overflowX !== 'visible', overflowY !== 'visible')) return false;
+        }
+        return true;
+      };
+      if (element.matches('button, select') &&
+          !withinClips(element.getBoundingClientRect(), element.parentElement)) return false;
+      if (element.matches('select')) return true; // The native control paints its value, not the option DOM.
+      const range = document.createRange();
+      range.selectNodeContents(element);
+      const lines = [...range.getClientRects()].filter(rect => rect.width && rect.height);
+      return lines.length > 0 && lines.every(rect => withinClips(rect, element));
+    }
+
+    async function assertTextInView(locator, label) {
+      assert.ok(await locator.isVisible(), `${label} is rendered`);
+      assert.ok(await locator.evaluate(fitsTextInView), `${label} fits without viewport or ancestor clipping`);
+    }
+
     await check('Space on the focused Garage button opens Garage instead of deploying', async ({ page, press }) => {
       await page.locator('#title #garage-open').focus();
       await press('Space');
@@ -947,41 +988,13 @@ test('debrief input and Field preference in Chromium', {
           const nextKit = title.getByRole('button', { name: 'Next kit' });
           const deployButton = title.locator('#deploy');
           const text = async locator => (await locator.innerText()).trim();
-          const fitsInitialView = async (locator, label) => {
-            assert.ok(await locator.isVisible(), `${label} is rendered on the initial lab view`);
-            const fits = await locator.evaluate(element => {
-              const inside = (rect, bounds, x = true, y = true) =>
-                (!x || (rect.left >= bounds.left - 0.5 && rect.right <= bounds.right + 0.5)) &&
-                (!y || (rect.top >= bounds.top - 0.5 && rect.bottom <= bounds.bottom + 0.5));
-              const withinClips = (rect, node) => {
-                if (!inside(rect, { left: 0, top: 0, right: innerWidth, bottom: innerHeight })) return false;
-                for (; node; node = node.parentElement) {
-                  const { overflowX, overflowY } = getComputedStyle(node);
-                  if (overflowX === 'visible' && overflowY === 'visible') continue;
-                  const box = node.getBoundingClientRect();
-                  const left = box.left + node.clientLeft, top = box.top + node.clientTop;
-                  if (!inside(rect, { left, top, right: left + node.clientWidth, bottom: top + node.clientHeight },
-                    overflowX !== 'visible', overflowY !== 'visible')) return false;
-                }
-                return true;
-              };
-              if (element.matches('button, select') &&
-                  !withinClips(element.getBoundingClientRect(), element.parentElement)) return false;
-              if (element.matches('select')) return true; // The native control paints its value, not the option DOM.
-              const range = document.createRange();
-              range.selectNodeContents(element);
-              const lines = [...range.getClientRects()].filter(rect => rect.width && rect.height);
-              return lines.length > 0 && lines.every(rect => withinClips(rect, element));
-            });
-            assert.ok(fits, `${label} fits without viewport or ancestor clipping on the initial lab view`);
-          };
           // Read geometry before any interaction can scroll a control into view.
           for (const [locator, label] of [
             [objective, 'Wave 3 objective'], [picker, 'Field selector'], [guidance, 'Field guidance'],
             [kit, 'Selected kit'], [targeting, 'Targeting'], [protocol, 'Protocol'],
             [deployButton, 'Deploy'], [title.locator('#engineer'), 'Engineer'],
             [title.locator('#garage-open'), 'Garage'], [title.locator('#research-button'), 'Research'],
-          ]) await fitsInitialView(locator, label);
+          ]) await assertTextInView(locator, label);
           const objectiveText = await text(objective);
           assert.match(objectiveText, /\bwave\s+3\b/i);
           assert.match(objectiveText, /\bextract(?:ion)?\b/i);
@@ -1069,17 +1082,22 @@ test('debrief input and Field preference in Chromium', {
       });
     }
 
-    await check('compact Pause controls and Back preserve an open field choice', async ({ page, deploy, press, tick }) => {
+    await check('compact Pause shows active Narrows guidance in Help and Back preserves the pending choice', async ({ page, deploy, press, tick }) => {
       await page.setViewportSize({ width: 560, height: 360 });
+      await page.getByLabel('Field', { exact: true }).selectOption('narrows');
       await deploy();
+      assert.equal(await page.evaluate(() => window.debriefTest.siteName()), 'The Narrows');
       await page.evaluate(() => window.debriefTest.offer());
       const offer = page.locator('#field-auth');
       assert.ok(await offer.isVisible());
       const choices = () => offer.getByRole('button').allTextContents();
       const before = await choices();
       assert.ok(before.length > 1);
+      const choice = offer.locator('#field-choices button').first();
+      await choice.focus();
       await press('p');
       const pause = page.locator('#paused.show');
+      const details = pause.locator('#paused-details');
       const resume = pause.getByRole('button', { name: /^Resume\b/i });
       const controls = pause.getByRole('button', { name: /^Controls\b/i });
       for (const button of [resume, controls]) {
@@ -1087,15 +1105,34 @@ test('debrief input and Field preference in Chromium', {
         assert.ok(box && box.x >= 0 && box.y >= 0 && box.x + box.width <= 560 && box.y + box.height <= 360,
           'Pause actions are reachable without scrolling at compact height');
       }
+      const pauseScroll = await details.evaluate(element => {
+        element.scrollTop = element.scrollHeight;
+        return element.scrollTop;
+      });
+      assert.ok(pauseScroll > 0, 'The active Field has enough Pause details to scroll');
       await controls.click();
       await tick();
-      await page.locator('#help.show').getByRole('button', { name: /^Back\b/i }).click();
+      const help = page.locator('#help.show');
+      const move = await assertVisibleMatch(help, /\bWASD\b/i, 'Movement keys');
+      const dash = await assertVisibleMatch(help, /\bdash\b/i, 'Dash guidance');
+      await assertVisibleMatch(help, /\bspace\b/i, 'Dash key');
+      await assertVisibleMatch(help, /\bThe Narrows\b/i, 'The active Field');
+      const advice = await assertVisibleMatch(help,
+        /(?=.*\b(?:rock|ridges?|sandstone|cover)\b)(?=.*\b(?:direct fire|line of sight|mortars?|artillery|orbitals?)\b)/i,
+        'Actionable Narrows cover and firing guidance');
+      const [moveBox, dashBox, adviceBox] = await Promise.all([move, dash, advice].map(locator => locator.boundingBox()));
+      assert.ok(adviceBox.y >= Math.max(moveBox.y, dashBox.y), 'Local guidance follows basic movement and dash controls');
+      await help.getByRole('button', { name: /^Back\b/i }).click();
       await tick();
       assert.ok(await pause.isVisible(), 'Help Back returns to Pause');
+      assert.ok(await controls.evaluate(element => element === document.activeElement), 'Back restores focus to Controls');
+      assert.ok(Math.abs(await details.evaluate(element => element.scrollTop) - pauseScroll) <= 1,
+        'Back preserves the paused details scroll position');
       await resume.click();
       await tick();
       assert.ok(await offer.isVisible(), 'Resume returns to the pending choice');
       assert.deepEqual(await choices(), before, 'The pending choices and their order are unchanged');
+      assert.ok(await choice.evaluate(element => element === document.activeElement), 'Resume restores the original choice focus');
     });
 
     const compactAuthorization = { width: 560, height: 360 };
@@ -1112,29 +1149,10 @@ test('debrief input and Field preference in Chromium', {
     async function assertInitialEffects(offer) {
       const effects = offer.locator('#field-choices .field-effect');
       assert.equal(await effects.count(), 3, 'The fixture presents three effects');
-      const clipped = await effects.evaluateAll(elements => {
-        const outside = (a, b, x = true, y = true) =>
-          (x && (a.left < b.left - 0.5 || a.right > b.right + 0.5)) ||
-          (y && (a.top < b.top - 0.5 || a.bottom > b.bottom + 0.5));
-        return elements.filter(element => {
-          const range = document.createRange();
-          range.selectNodeContents(element);
-          const lines = [...range.getClientRects()].filter(rect => rect.width && rect.height);
-          return !element.checkVisibility() || !lines.length || lines.some(line => {
-            if (outside(line, { top: 0, left: 0, right: innerWidth, bottom: innerHeight })) return true;
-            for (let node = element; node; node = node.parentElement) {
-              const { overflowX, overflowY } = getComputedStyle(node);
-              if (overflowX === 'visible' && overflowY === 'visible') continue;
-              const box = node.getBoundingClientRect();
-              const left = box.left + node.clientLeft, top = box.top + node.clientTop;
-              if (outside(line, { left, top, right: left + node.clientWidth, bottom: top + node.clientHeight },
-                overflowX !== 'visible', overflowY !== 'visible')) return true;
-            }
-            return false;
-          });
-        }).map(element => element.textContent);
-      });
-      assert.deepEqual(clipped, [], 'All three full effects fit on entry without focusing a card or scrolling');
+      const clipped = await Promise.all((await effects.all()).map(async effect =>
+        await effect.evaluate(fitsTextInView) ? null : await effect.textContent()));
+      assert.deepEqual(clipped.filter(text => text !== null), [],
+        'All three full effects fit on entry without focusing a card or scrolling');
     }
 
     await check('compact authorization compares all three effects, hull, and new versus upgraded run slots',
@@ -1316,7 +1334,7 @@ test('debrief input and Field preference in Chromium', {
       }, '', viewport);
     }
 
-    async function withRejectedBenchWrites(page, names, behavior) {
+    async function withRejectedWrites(page, names, behavior) {
       const writeFault = await page.evaluateHandle(names => {
         const blocked = new Set(names.map(name => `omarchy-game:excessive-measures:${name}`));
         const prototype = Storage.prototype;
@@ -1382,7 +1400,7 @@ test('debrief input and Field preference in Chromium', {
       const originalRack = await read('custom-kits');
       await open();
       await bench.getByRole('button', { name: /(?=.*Test Beta)(?=.*Edit saved kit)/i }).click();
-      await withRejectedBenchWrites(page, ['kit'], async rejected => {
+      await withRejectedWrites(page, ['kit'], async rejected => {
         await bench.getByRole('button', { name: /^Select for next test$/i }).click();
         assert.ok(await rejected() > 0, 'The storage fault intercepted selection');
         assert.ok(await bench.isVisible(), 'Failed selection does not close the Bench');
@@ -1416,7 +1434,7 @@ test('debrief input and Field preference in Chromium', {
       await reaction.selectOption('arc');
       await bench.locator('#bench-destination').selectOption('2');
 
-      await withRejectedBenchWrites(page, ['custom-kits', 'kit'], async rejected => {
+      await withRejectedWrites(page, ['custom-kits', 'kit'], async rejected => {
         await save.click();
         assert.ok(await rejected() > 0, 'The save hit the storage fault');
         assert.equal(await read('custom-kits'), originalRack);
@@ -1445,7 +1463,7 @@ test('debrief input and Field preference in Chromium', {
       await bench.locator('select[name="payload"]').selectOption(recipe.payload);
       await bench.locator('#bench-destination').selectOption('2');
 
-      await withRejectedBenchWrites(page, ['kit'], async rejected => {
+      await withRejectedWrites(page, ['kit'], async rejected => {
         await save.click();
         assert.ok(await rejected() > 0, 'Selection encountered the storage fault');
         assert.deepEqual(JSON.parse(await read('custom-kits'))[2], recipe, 'The recipe was saved despite the selection failure');
@@ -1455,7 +1473,7 @@ test('debrief input and Field preference in Chromium', {
       });
 
       const persistedRack = await read('custom-kits');
-      await withRejectedBenchWrites(page, ['custom-kits'], async rejected => {
+      await withRejectedWrites(page, ['custom-kits'], async rejected => {
         await bench.getByRole('button', { name: /^Select for next test$/i }).click();
         assert.equal(await rejected(), 0, 'Retry must not even attempt to rewrite the saved rack');
         assert.equal(await read('custom-kits'), persistedRack);
@@ -1793,6 +1811,125 @@ test('debrief input and Field preference in Chromium', {
       }
     }
 
+    async function assertVisibleMatch(scope, pattern, label) {
+      const matches = await scope.getByText(pattern).all();
+      const visible = await Promise.all(matches.map(match => match.evaluate(fitsTextInView)));
+      const firstVisible = visible.indexOf(true);
+      assert.ok(firstVisible >= 0, `${label} is readable without scrolling`);
+      return matches[firstVisible];
+    }
+
+    const compactDebrief = { width: 560, height: 360 };
+    for (const outcome of ['loss', 'extraction']) {
+      await check(`compact ${outcome} shows result values, earned gains, and recovery actions on entry`,
+        async ({ page, deploy, press, lose, debrief, retry }) => {
+          await page.emulateMedia({ reducedMotion: 'reduce' });
+          const fixture = { unlocked: [], oneAway: ['gravity'], equipped: 'none', cascadeOneAway: true };
+          await withResearchSave(page, fixture, async () => {
+            const balance = await page.evaluate(() => window.debriefTest.fieldExtractionSave().credits);
+            assert.ok(Number.isSafeInteger(balance), 'The test starts with a valid career balance');
+            await deploy();
+            for (let wave = 1; wave <= 3; wave++) {
+              await stageFieldChoice(page);
+              if (wave < 3 || outcome === 'loss') await press('c');
+            }
+            await page.evaluate(() => {
+              window.debriefTest.stageDebriefStats({ kills: 127, seconds: 88, chains: 7 });
+              window.debriefTest.stageResearchObservations(['gravity']);
+            });
+            if (outcome === 'loss') await lose();
+            else await press('x');
+            await debrief('Finishing the staged test opens the report');
+            const report = page.locator('#over.show');
+            const title = report.locator('#over-title');
+            assert.match(await title.innerText(), outcome === 'loss' ? /\b(?:failure|loss)\b/i : /\bextract/i);
+            await assertTextInView(title, 'Outcome');
+            for (const [id, label, value] of [
+              ['wave', 'Wave', outcome === 'loss' ? '4' : '3'],
+              ['kills', 'Kills', '127'], ['time', 'Time', '1:28'], ['chains', 'Chain kills', '7'],
+            ]) {
+              const stat = report.locator(`#result-${id}`);
+              assert.equal((await stat.innerText()).trim(), value, `${label} shows its recorded value`);
+              await assertTextInView(stat, `${label} value`);
+            }
+            await assertTextInView(retry, 'Retry');
+            await assertTextInView(report.locator('#return-lab'), 'Return to lab');
+
+            // Let real filing finish without scrolling or focusing the report.
+            await page.waitForFunction(previous => window.debriefTest.fieldExtractionSave().credits > previous,
+              balance, { timeout: 10_000 });
+            const after = await page.evaluate(() => window.debriefTest.fieldExtractionSave().credits);
+            const gain = after - balance;
+            await assertVisibleMatch(report, new RegExp(`\\b${gain}\\s+(?:parts\\s+)?credits?\\b`, 'i'), 'Earned credits');
+            await assertVisibleMatch(report, /\b(?:engineer|engineering bench)\b/i, 'Where to spend the credits');
+            assert.match(await report.locator('#debrief-research-button').innerText(), /\b(?:new|mail)\b/i,
+              'Research mail arrived on the same report');
+            await assertVisibleMatch(report, /(?=.*\b(?:new|unlock\w*|cascade)\b)(?=.*\bdash\b[^.!;]{0,30}\bpulse\b)/i,
+              'The new Cascade dash pulse, even with lab mail waiting');
+          });
+        }, '#seed=1', compactDebrief);
+    }
+
+    await check('short debrief opens the next result at the top after scrolling the first result to Retry',
+      async ({ page, deploy, press, lose, debrief, playing, retry }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        const readBalance = () => page.evaluate(() => window.debriefTest.fieldExtractionSave().credits);
+        const careerBalance = await readBalance();
+        await deploy();
+        await lose();
+        const report = page.locator('#over.show');
+        const sheet = report.locator('.debrief');
+        const outcome = report.locator('#over-title');
+        await assertTextInView(outcome, 'First result heading');
+        await retry.scrollIntoViewIfNeeded();
+        assert.ok(await sheet.evaluate(element => element.scrollTop > 0), 'Reaching Retry scrolls the outer sheet');
+        assert.equal(await outcome.evaluate(fitsTextInView), false, 'The first result has been scrolled out of view');
+        await retry.focus();
+        await press('Enter');
+        await playing('Retry starts a consecutive test');
+
+        for (let wave = 1; wave <= 3; wave++) {
+          await stageFieldChoice(page);
+          if (wave < 3) await press('c');
+        }
+        await press('x');
+        await debrief('Extraction opens a new report');
+        assert.match(await outcome.innerText(), /\bextract/i);
+        await assertTextInView(outcome, 'The new outcome is readable on entry');
+        const wave = report.locator('#result-wave');
+        assert.equal(Number(await wave.innerText()), 3);
+        await assertTextInView(wave, 'The new wave value is readable on entry');
+        const summary = report.locator('#parts-earned-summary');
+        assert.match(await summary.innerText(), /\b[1-9]\d*\s+(?:parts\s+)?credits\b/i);
+        assert.match(await summary.innerText(), /\bsandbox\b/i, 'The seeded award is labeled as sandbox credits');
+        await assertTextInView(summary, 'Seeded credit destination');
+        assert.equal(await readBalance(), careerBalance, 'Neither seeded result changes the career wallet');
+      }, '#seed=1', { width: 560, height: 280 });
+
+    await check('compact debrief does not present rejected career credits as spendable',
+      async ({ page, deploy, lose }) => {
+        await withResearchSave(page, { unlocked: [], equipped: 'none' }, async () => {
+          const readBalance = () => page.evaluate(() => window.debriefTest.fieldExtractionSave().credits);
+          const balance = await readBalance();
+          await withRejectedWrites(page, ['procurement'], async rejected => {
+            await deploy();
+            await page.evaluate(() => window.debriefTest.stageDebriefStats({ kills: 30, seconds: 16, chains: 2 }));
+            await lose();
+            const report = page.locator('#over.show');
+            const summary = report.locator('#parts-earned-summary');
+            await page.waitForFunction(() => /\bnot credited\b/i.test(document.querySelector('#parts-earned')?.textContent ?? ''),
+              undefined, { timeout: 10_000 });
+            assert.ok(await rejected() > 0, 'The real credit write hit the storage fault');
+            assert.equal(await readBalance(), balance, 'Rejected credits do not change career balance');
+            const text = await summary.innerText();
+            assert.match(text, /\b[1-9]\d*\s+(?:parts\s+)?credits\b/i, 'Shows the amount earned');
+            assert.match(text, /\bnot (?:added|banked|credited|saved)\b/i, 'Shows the award was not credited');
+            assert.doesNotMatch(text, /\bspend\b/i, 'Does not direct the player to spend a rejected award');
+            await assertTextInView(summary, 'Credit filing failure on entry');
+          });
+        });
+      }, '#seed=1', compactDebrief);
+
     for (const mode of ['career', 'seeded']) {
       await check(`Wave 3 extraction offers and pays only ${mode} benefits`, async ({ page, deploy, press, debrief }) => {
         await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -2006,6 +2143,38 @@ test('debrief input and Field preference in Chromium', {
       });
     }, '#seed=1', { width: 560, height: 360 });
 
+    await check('short debrief reveals the restored focus after closing shortcut-opened dialogs',
+      async ({ page, deploy, lose, press, debrief, retry }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        await withResearchSave(page, { unlocked: [], oneAway: ['gravity'], equipped: 'none' }, async () => {
+          await deploy();
+          await page.evaluate(() => window.debriefTest.stageResearchObservations(['gravity']));
+          await lose();
+          const report = page.locator('#over.show');
+          const mail = report.getByRole('button', { name: /\bRead lab mail\b/i });
+          for (const [shortcut, dialog, target, label] of [
+            ['g', page.locator('#garage[open]'), retry, 'Retry'],
+            ['b', page.locator('#research-dept[open]'), mail, 'Read lab mail'],
+          ]) {
+            // Begin each shortcut path at the summary, not from a focused footer action.
+            await report.locator('#debrief-work').evaluate(work => {
+              work.focus({ preventScroll: true });
+              work.closest('.debrief').scrollTo({ top: 0, behavior: 'instant' });
+            });
+            await assertTextInView(report.locator('#over-title'), 'Report outcome before opening the dialog');
+            assert.equal(await target.evaluate(fitsTextInView), false, `${label} starts below the fold`);
+            await press(shortcut);
+            assert.ok(await dialog.isVisible(), `${shortcut.toUpperCase()} opens its dialog from the summary`);
+            await press('Escape');
+            assert.equal(await dialog.isVisible(), false);
+            await debrief('Escape returns to the same report');
+            // Reading focus and geometry does not scroll the restored button into view.
+            assert.ok(await target.evaluate(button => button === document.activeElement), `Focus returns to ${label}`);
+            await assertTextInView(target, `${label} after Escape`);
+          }
+        });
+      }, '#seed=1', { width: 400, height: 320 });
+
     await check('Read lab mail stays readable at 400×320, advances through new files, and restores the report selection', async ({
       page, press, tick, debrief, playing, lose, deploy, retry,
     }) => {
@@ -2070,6 +2239,58 @@ test('debrief input and Field preference in Chromium', {
         assert.equal(await page.locator('#over-protocol').innerText(), 'Foot Traffic', 'The next test uses the explicitly equipped protocol');
       });
     });
+
+    await check('compact Retry shows the next Field, kit, and equipped protocol without advertising Enter on another button',
+      async ({ page, deploy, press, lose, debrief, playing, retry, focusRetry }) => {
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        const fixture = { unlocked: ['electrical'], oneAway: ['gravity'], equipped: 'electrical' };
+        await withResearchSave(page, fixture, async () => {
+          await page.getByLabel('Field', { exact: true }).selectOption('narrows');
+          await deploy();
+          const field = await page.evaluate(() => window.debriefTest.siteName());
+          await page.evaluate(() => window.debriefTest.stageResearchObservations(['gravity']));
+          await lose();
+          const report = page.locator('#over.show');
+          const testedKit = (await report.locator('#over-kit-name').textContent()).trim();
+          await press('d');
+          const nextKit = (await page.locator('#kit-name').textContent()).trim();
+          assert.notEqual(nextKit, testedKit, 'The staged next kit differs from the tested kit');
+
+          const mail = report.locator('#debrief-research-button');
+          const { dialog, equip } = researchControls(page, press);
+          await mail.focus();
+          await press('Enter');
+          assert.ok(await dialog.isVisible(), 'Native Enter activates focused Research');
+          await equip.focus();
+          await press('Enter');
+          await press('Escape');
+          await debrief('Equipping and closing Research returns to the same report');
+
+          const footer = report.locator('.debrief-footer');
+          await assertTextInView(footer.locator('#retry'), 'Retry after equipping');
+          await assertVisibleMatch(footer, field, 'Next Field beside Retry');
+          await assertVisibleMatch(footer, nextKit, 'Selected next kit beside Retry');
+          await assertVisibleMatch(footer, 'Gravimetric Wake', 'Newly equipped protocol beside Retry');
+          assert.equal(await report.locator('#over-protocol').innerText(), 'Residual Voltage',
+            'The report keeps the protocol that was used for the finished test');
+
+          await mail.focus();
+          assert.doesNotMatch(await retry.innerText(), /\bEnter\b/i, 'Retry does not advertise Enter while Research has focus');
+          assert.doesNotMatch(await retry.getAttribute('aria-keyshortcuts') ?? '', /\bEnter\b/i);
+          await press('Enter');
+          assert.ok(await dialog.isVisible(), 'Enter still opens the focused Research button, not Retry');
+          await press('Escape');
+          await focusRetry();
+          await press('Space');
+          await debrief('Space on focused Retry is still guarded');
+          await press('Enter');
+          await playing('Enter on focused Retry deploys the next test');
+          assert.equal(await page.evaluate(() => window.debriefTest.siteName()), field);
+          await lose();
+          assert.equal(await report.locator('#over-kit-name').innerText(), nextKit);
+          assert.equal(await report.locator('#over-protocol').innerText(), 'Gravimetric Wake');
+        });
+      }, '#seed=1', compactDebrief);
 
     await check('normal deployments remember the last Field without saving seeded runs', async ({ page, tick, playing }) => {
       const picker = page.getByLabel('Field', { exact: true });
