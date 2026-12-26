@@ -641,107 +641,241 @@
     #field-actions:has(.primary) { flex: 1 0 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .field-action { padding-inline: 0.55rem; overflow-wrap: anywhere; }
   }
+  /* The service bench shares the deployment console's metal housing, not its game view. */
   #engineering-bench {
-    --bench-inset: color-mix(in srgb, var(--panel) 60%, var(--background));
-    --bench-signal: color-mix(in srgb, var(--accent) 60%, var(--foreground));
-    --bench-fire: color-mix(in srgb, var(--orange) 74%, var(--foreground));
-    --bench-gravity: color-mix(in srgb, var(--magenta) 78%, var(--foreground));
-    --bench-arc: color-mix(in srgb, var(--cyan) 70%, var(--foreground));
-    --bench-target: color-mix(in srgb, var(--yellow) 62%, var(--foreground));
+    --bench-ink: light-dark(#293441, #e1e9f3);
+    --bench-quiet: light-dark(#455465, #bbc9da);
+    --bench-signal: light-dark(#214f73, #aed9f4);
+    --bench-focus: light-dark(#124b7e, #b0ddff);
+    --bench-caution: light-dark(#753e0d, #ffd18c);
+    --bench-face: light-dark(#dce1e6, #2b333f);
+    --bench-lit: light-dark(#f0f2f4, #3a4553);
+    --bench-bed: light-dark(#e6eaf0, #232d39);
+    --bench-inset: light-dark(#d3dae1, #1d2834);
+    --bench-readout: light-dark(#f1f4f5, #19232e);
+    --bench-key: light-dark(#e4e8eb, #374554);
+    --bench-edge: light-dark(#748190, #778a9f);
+    --bench-rule: light-dark(#9aa7b5, #506174);
+    --bench-seam: light-dark(#707d89, #101822);
+    --bench-lip: light-dark(#ffffffe8, #dceeff38);
+    --bench-cast: light-dark(#2533444d, #090e17c4);
+    --bench-fire: light-dark(#8b421f, #ffb685);
+    --bench-gravity: light-dark(#654e91, #cbb4f7);
+    --bench-arc: light-dark(#216475, #90dce6);
+    --bench-target: var(--bench-caution);
     --bench-height: calc(100dvh - 1.5rem);
-    width: min(52rem, calc(100% - 1.5rem)); max-width: none; max-height: var(--bench-height);
-    padding: 0; overflow: hidden; color: var(--foreground); background: var(--panel); border: 1px solid var(--rule);
-    border-top: 3px solid var(--accent); color-scheme: var(--mode); overscroll-behavior: contain;
+    --bench-rim: 8px;
+    color-scheme: var(--mode, dark);
+    width: min(56rem, calc(100% - 1.5rem)); max-width: none; max-height: var(--bench-height);
+    padding: 0; overflow: hidden; overscroll-behavior: contain;
+    color: var(--bench-ink); border: 1px solid var(--bench-seam); border-radius: 6px;
+    background:
+      linear-gradient(90deg, var(--bench-seam), var(--bench-edge) 29%, var(--bench-lip) 67%, var(--bench-seam)) left / var(--bench-rim) 100% no-repeat,
+      linear-gradient(270deg, var(--bench-seam), var(--bench-edge) 29%, var(--bench-lip) 67%, var(--bench-seam)) right / var(--bench-rim) 100% no-repeat,
+      linear-gradient(var(--bench-edge), var(--bench-seam)) bottom / 100% 5px no-repeat,
+      var(--bench-face);
+    box-shadow: inset 0 1px var(--bench-lip), 0 10px 34px var(--bench-cast);
   }
-  #engineering-bench::backdrop { background: color-mix(in srgb, var(--background) 78%, transparent); }
+  #engineering-bench::backdrop { background: rgb(14 22 33 / .58); }
   #bench-discard {
-    width: min(25rem, calc(100% - 1.5rem)); padding: 1rem;
-    color: var(--foreground); background: var(--panel);
-    border: 1px solid var(--rule); border-top: 3px solid var(--yellow);
+    width: min(27rem, calc(100% - 1.5rem)); padding: .9rem 1rem;
+    color: var(--bench-ink); background: linear-gradient(var(--bench-lit), var(--bench-face));
+    border: 1px solid var(--bench-seam); border-top: 3px solid #df9950; border-radius: 4px;
+    box-shadow: inset 0 1px var(--bench-lip), 0 6px 20px var(--bench-cast);
   }
-  #bench-discard::backdrop { background: color-mix(in srgb, var(--background) 78%, transparent); }
-  #bench-discard-message { margin: 0 0 0.75rem; font-weight: 800; }
+  #bench-discard::backdrop { background: rgb(14 22 33 / .69); }
+  #bench-discard-message { margin: 0 0 .65rem; font: 800 1.05rem/1.3 system-ui, sans-serif; }
   @media (prefers-reduced-motion: no-preference) {
-    #engineering-bench[open] { animation: bench-arrival 180ms cubic-bezier(0.16, 1, 0.3, 1) both; }
-    @keyframes bench-arrival { from { opacity: 0.86; transform: translateY(6px); } }
+    #engineering-bench[open] { animation: bench-arrival 190ms cubic-bezier(.16, 1, .3, 1) both; }
+    @keyframes bench-arrival { from { opacity: .84; transform: translateY(5px); } }
   }
-  #engineering-bench::selection, #engineering-bench ::selection { background: var(--accent); color: var(--background); }
+  #engineering-bench ::selection { background: var(--bench-signal); color: light-dark(#fff, #142334); }
   #engineering-bench form {
     display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto;
-    max-height: calc(var(--bench-height) - 4px); padding: clamp(12px, 3vw, 26px);
+    max-height: calc(var(--bench-height) - 2px); padding: 6px var(--bench-rim) 7px;
   }
   .bench-work {
-    min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 0.5rem;
-    margin-inline: -4px; padding: 0 4px 4px;
-    scrollbar-width: thin; scrollbar-color: var(--quiet) transparent;
+    min-height: 0; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; scroll-padding-block: .65rem;
+    padding: .9rem 1rem; background: var(--bench-bed);
+    border: 1px solid var(--bench-seam);
+    box-shadow: inset 0 2px 5px var(--bench-cast);
+    scrollbar-width: thin; scrollbar-color: var(--bench-edge) var(--bench-inset);
   }
   #engineering-bench [hidden] { display: none; }
-  #engineering-bench .label, .bench-slot small, .bench-preview figcaption small { font-size: 0.7rem; }
-  .bench-head { display: flex; align-items: start; justify-content: space-between; gap: 0.75rem; }
-  #bench-heading { margin: 0; font: 950 clamp(1.65rem, 4.5vw, 3rem)/1 var(--display); letter-spacing: -0.025em; text-transform: uppercase; }
+  #engineering-bench .label { color: var(--bench-quiet); font-size: .75rem; line-height: 1.14; letter-spacing: .075em; }
+  #engineering-bench button {
+    min-height: 2.45rem; max-inline-size: 100%; padding: .42rem .7rem;
+    border: 1px solid var(--bench-edge); border-radius: 3px;
+    background: linear-gradient(var(--bench-lit), var(--bench-key) 65%);
+    color: var(--bench-ink); font-size: .78rem; line-height: 1.2;
+    box-shadow: inset 0 1px var(--bench-lip), inset 0 -2px var(--bench-cast), 0 1px 2px var(--bench-cast);
+  }
+  #engineering-bench button:hover { border-color: var(--bench-focus); background: var(--bench-lit); }
+  #engineering-bench button:active { box-shadow: inset 0 2px 4px var(--bench-cast); }
+  #engineering-bench :is(button, input, select, summary):focus-visible {
+    outline: 2px solid var(--bench-focus); outline-offset: 2px;
+  }
+  #engineering-bench .primary {
+    border-color: #805020; color: #2b2019; background: linear-gradient(#ffd48f, #f3ad55 70%);
+    box-shadow: inset 0 1px #ffe7b5, inset 0 -3px #92501d70, 0 1px 2px var(--bench-cast);
+  }
+  #engineering-bench .primary:hover { border-color: #805020; background: linear-gradient(#ffdfa8, #ffc378 70%); }
+  #engineering-bench #bench-discard-close {
+    border-color: var(--bench-caution); color: var(--bench-caution);
+  }
+  #engineering-bench button:is(:disabled, [aria-disabled="true"]) {
+    border-color: var(--bench-rule); background: var(--bench-inset);
+    color: var(--bench-quiet); box-shadow: none; cursor: default;
+  }
+  .bench-head {
+    display: flex; align-items: center; justify-content: space-between; gap: .75rem;
+    padding: .6rem .95rem .65rem; border: 1px solid var(--bench-seam); border-radius: 3px 3px 0 0;
+    background: linear-gradient(110deg, var(--bench-lit), var(--bench-face) 72%);
+    box-shadow: inset 0 1px var(--bench-lip), inset 0 -2px var(--bench-cast);
+  }
+  .bench-head > div { min-width: 0; }
+  #bench-heading {
+    margin: 0; color: var(--bench-ink); text-shadow: 0 1px light-dark(#fff, #101721);
+    font: 950 2.45rem/.99 var(--display); letter-spacing: -.032em; text-transform: uppercase;
+  }
   #bench-heading:focus { outline: none; }
-  #bench-intro { margin: 0.3rem 0 0; color: var(--quiet); font-size: 0.76rem; line-height: 1.45; }
+  #bench-intro { margin: .24rem 0 0; color: var(--bench-quiet); font: .81rem/1.35 system-ui, sans-serif; }
   #bench-close { flex: none; }
-  #bench-close kbd { color: var(--accent); }
+  #bench-close kbd { color: var(--bench-signal); }
+  #bench-storage-warning { color: var(--bench-caution); }
   .bench-nav {
-    display: flex; align-items: center; flex-wrap: wrap; gap: 0.4rem 0.65rem;
-    margin-top: 0.75rem; border-bottom: 1px solid var(--rule); padding-bottom: 0.45rem;
+    display: flex; align-items: center; flex-wrap: wrap; gap: .35rem .45rem; padding: .5rem .8rem;
+    border-inline: 1px solid var(--bench-seam); background: var(--bench-face);
   }
-  .bench-nav button { min-height: 2.45rem; padding: 0.45rem 0.7rem; }
-  .bench-nav [aria-pressed="true"] { border-color: var(--accent); color: var(--bench-signal); background: var(--bench-inset); }
+  #engineering-bench :is(.bench-nav, #catalog-filter) [aria-pressed="true"]:not([aria-disabled="true"]) {
+    color: var(--bench-signal); border-color: var(--bench-edge);
+    background: var(--bench-readout); box-shadow: inset 0 -2px var(--bench-signal), inset 0 1px 3px var(--bench-cast);
+  }
+  .bench-state {
+    display: flex; align-items: baseline; flex-wrap: wrap; gap: .2rem .75rem; flex: 1 0 100%;
+    padding: .33rem .55rem; border: 1px solid var(--bench-edge); border-radius: 2px;
+    background: var(--bench-readout); box-shadow: inset 0 1px 3px var(--bench-cast);
+    font: 750 .8rem/1.22 system-ui, sans-serif; overflow-wrap: anywhere;
+  }
+  .bench-state > span strong { color: var(--bench-signal); font: 750 .75rem/1.2 ui-monospace, monospace; }
+  .bench-state > span:last-child { margin-inline-start: auto; }
+  #bench-dirty { color: var(--bench-caution); font-size: .75rem; }
+  #bench-dirty::before {
+    content: ""; display: inline-block; width: .38em; height: .38em; margin: 0 .4em .14em 0;
+    background: currentColor; transform: rotate(45deg);
+  }
   #bench-balance {
-    margin-inline-start: auto; color: var(--gold-text);
-    font-size: 0.78rem; font-weight: 800; font-variant-numeric: tabular-nums;
+    margin-inline-start: auto; color: var(--bench-signal); text-align: end; overflow-wrap: anywhere;
+    font-size: .79rem; font-weight: 800; font-variant-numeric: tabular-nums;
   }
-  .bench-catalog { padding-block: 0.7rem 0.3rem; }
-  .bench-catalog > p { margin: 0 0 0.55rem; color: var(--quiet); font-size: 0.75rem; line-height: 1.45; }
-  #catalog-stock { border-bottom: 1px solid var(--rule); }
+
+  .bench-catalog > p { margin: .55rem 0; color: var(--bench-quiet); font: .84rem/1.4 system-ui, sans-serif; }
+  #engineering-bench #catalog-unavailable { color: var(--bench-caution); }
+  #catalog-filter { gap: .32rem; margin-bottom: .65rem; }
+  .catalog-group {
+    display: grid; grid-template-columns: max-content minmax(0, 1fr); align-items: baseline;
+    border-block-end: 1px solid var(--bench-rule);
+  }
+  .catalog-group + .catalog-group { margin-top: .8rem; }
+  .catalog-group > h3, .catalog-current {
+    align-self: stretch; margin: 0; padding: .42rem .6rem;
+    background: var(--bench-inset); border-block: 1px solid var(--bench-edge);
+  }
+  .catalog-group > h3 {
+    color: var(--bench-signal); font: 800 .76rem/1.35 ui-monospace, monospace;
+    letter-spacing: .065em; text-transform: uppercase;
+  }
+  .catalog-current {
+    color: var(--bench-ink); border-inline-start: 1px solid var(--bench-rule);
+    font: .82rem/1.34 system-ui, sans-serif; overflow-wrap: anywhere;
+  }
   .catalog-part {
-    display: grid; grid-template-columns: clamp(2.8rem, 10vw, 5.5rem) minmax(0, 1fr) auto;
-    grid-template-areas: "diagram part action" "confirm confirm confirm"; gap: 0.45rem 0.85rem;
-    align-items: center; padding-block: 0.6rem; border-top: 1px solid var(--rule);
+    grid-column: 1 / -1;
+    display: grid; grid-template-columns: 3.85rem minmax(0, 1fr) auto;
+    grid-template-areas: "diagram part action" "confirm confirm confirm"; column-gap: .7rem;
+    align-items: center; padding: .5rem .58rem; border-top: 1px solid var(--bench-rule);
   }
-  .catalog-part[data-part-id="cryo-fan"] { --part-ink: var(--bench-arc); }
-  .catalog-part[data-part-id="bank-shot"] { --part-ink: var(--bench-signal); }
-  .catalog-part[data-part-id="splinter-pack"] { --part-ink: var(--bench-gravity); }
+  .catalog-group > .catalog-part:nth-child(even) { background: color-mix(in srgb, var(--bench-bed) 60%, var(--bench-face)); }
+  .catalog-part[data-field="weapon"] { --part-ink: var(--bench-signal); }
+  .catalog-part[data-field="payload"] { --part-ink: var(--bench-fire); }
+  .catalog-part[data-field="reaction"] { --part-ink: var(--bench-gravity); }
   .catalog-part[data-field="targeting"] { --part-ink: var(--bench-target); }
+  .catalog-part[data-part-id="cryo-fan"] { --part-ink: var(--bench-arc); }
   .catalog-diagram {
-    grid-area: diagram; display: block; width: 100%; background: var(--bench-inset); border: 1px solid var(--rule);
-    color: var(--part-ink);
+    grid-area: diagram; display: block; width: 100%; color: var(--part-ink); background: var(--bench-readout);
+    border: 1px solid var(--bench-rule); border-radius: 2px; box-shadow: inset 0 1px 3px var(--bench-cast);
   }
   .catalog-copy { grid-area: part; min-width: 0; }
-  .catalog-copy :is(h3, .label) { color: var(--foreground); }
-  .catalog-copy h3 { margin: 0.04rem 0 0.16rem; font: 900 1.3rem/1 var(--display); }
-  .catalog-copy p { margin: 0; font-size: 0.75rem; line-height: 1.4; }
-  .catalog-action { grid-area: action; display: grid; justify-items: end; gap: 0.28rem; }
-  .catalog-action strong { font-size: 0.75rem; font-variant-numeric: tabular-nums; }
-  .catalog-action button, .catalog-confirm button { min-height: 2.65rem; }
-  .catalog-action [aria-disabled="true"], .catalog-confirm [aria-disabled="true"] { color: var(--quiet); cursor: default; }
-  .catalog-action [aria-disabled="true"]:hover { border-color: var(--rule); }
-  #engineering-bench :is(.bench-head, .bench-nav) [aria-disabled="true"] { color: var(--quiet); border-color: var(--rule); cursor: default; }
+  .catalog-copy h4 { margin: 0 0 .17rem; font: 850 1.16rem/1.1 var(--display); }
+  .catalog-copy p { margin: 0; font: .82rem/1.33 system-ui, sans-serif; }
+  .catalog-action { grid-area: action; display: grid; justify-items: end; gap: .22rem; }
+  .catalog-action strong { color: var(--bench-quiet); font-size: .75rem; font-variant-numeric: tabular-nums; }
   .catalog-confirm {
-    grid-area: confirm; display: flex; flex-wrap: wrap; gap: 0.45rem 0.7rem; align-items: center;
-    padding: 0.5rem 0.6rem; background: var(--bench-inset); border: 1px solid var(--rule);
+    grid-area: confirm; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+    gap: .4rem .65rem; margin-block: .45rem .12rem; padding: .48rem .55rem;
+    background: var(--bench-readout); border: 1px solid var(--bench-edge); border-top-color: var(--bench-caution);
+    box-shadow: inset 0 1px 3px var(--bench-cast);
   }
-  .catalog-confirm p { flex: 1 1 15rem; margin: 0; font-size: 0.75rem; line-height: 1.45; }
-  #catalog-buy[aria-disabled="true"] { background: var(--bench-inset); }
-  #catalog-status:not(:empty) { margin: 0.55rem 0 0; color: var(--foreground); }
+  .catalog-confirm p { margin: 0; font: 750 .84rem/1.28 system-ui, sans-serif; overflow-wrap: anywhere; }
+  #catalog-confirm-current { margin-top: .2rem; color: var(--bench-quiet); font-weight: 500; }
+  .catalog-confirm .actions { justify-content: end; }
+  .catalog-earnings { margin-top: .6rem; color: var(--bench-quiet); font: .82rem/1.35 system-ui, sans-serif; }
+  .catalog-earnings summary { width: fit-content; padding: .35rem .45rem; color: var(--bench-signal); font-weight: 750; cursor: pointer; }
+  .catalog-earnings p { max-width: 65ch; margin: .15rem .45rem .4rem; }
   .catalog-footer {
-    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 0.2rem 0.6rem;
-    border-top: 1px solid var(--rule); padding-top: 0.4rem;
+    display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: .27rem .6rem;
+    padding: .42rem .8rem;
   }
-  .bench-body { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr); gap: 1.2rem; margin: 1.1rem 0 1rem; }
-  .bench-modules { display: grid; align-content: start; gap: 0.6rem; }
-  .bench-slot:hover { background: color-mix(in srgb, var(--accent) 8%, var(--panel)); }
-  .bench-modules label { display: grid; gap: 0.25rem; }
+  .catalog-receipt {
+    grid-column: 1 / -1; display: flex; align-items: center; gap: .38rem .65rem;
+    min-width: 0; padding: .35rem .5rem; border: 1px solid var(--bench-rule); border-radius: 2px;
+    background: var(--bench-readout); box-shadow: inset 0 1px 3px var(--bench-cast);
+  }
+  #catalog-status { flex: 1; min-width: 0; margin: 0; color: var(--bench-ink); font: 700 .83rem/1.25 system-ui, sans-serif; }
+  #catalog-fit-purchased { flex: none; }
+  /* Reserve cue space so its visibility cannot change the available scroll range. */
+  #engineering-bench :is(#bench-work-cue, #bench-build-cue, #bench-replacement-cue)[hidden] { display: block; visibility: hidden; }
+
+  .bench-body { display: grid; grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr); align-items: start; gap: 1rem; }
+  .bench-modules {
+    display: grid; align-content: start; gap: .34rem;
+    min-width: 0; margin: 0; padding: 0;
+    border: 1px solid var(--bench-rule); border-radius: 3px; background: var(--bench-inset);
+  }
+  .bench-modules legend, .bench-preview-fold > summary {
+    color: var(--bench-signal); font: 800 .74rem/1.2 ui-monospace, monospace;
+    letter-spacing: .09em; text-transform: uppercase;
+  }
+  .bench-modules legend { margin-inline-start: .55rem; padding-inline: .35rem; }
+  .bench-modules label {
+    display: grid; grid-template-columns: minmax(0, 5.5rem) minmax(0, 1fr); align-items: center; gap: .3rem;
+    min-width: 0; margin-inline: .55rem; padding-block: .15rem;
+  }
+  .bench-modules label:last-child { margin-bottom: .37rem; }
+  .bench-modules label + label { border-top: 1px solid var(--bench-rule); padding-top: .38rem; }
+  .bench-preview-fold {
+    min-width: 0; border: 1px solid var(--bench-seam); border-radius: 3px;
+    background: var(--bench-inset); box-shadow: inset 0 1px var(--bench-lip);
+  }
+  .bench-preview-fold > summary { padding: .56rem .65rem; cursor: pointer; }
+  .bench-preview-fold > summary:hover { background: var(--bench-lit); }
+  .bench-preview-fold > summary:focus-visible { outline-offset: -2px; }
   .bench-preview {
-    display: grid; grid-template-rows: auto 1fr auto; min-width: 0; margin: 0; border: 1px solid var(--rule);
-    padding: 0.64rem 0.75rem; background: var(--bench-inset);
+    --bench-inset: #142230;
+    --bench-signal: #a9d8f0;
+    --bench-gravity: #c8b0eb;
+    --bench-fire: #ffc092;
+    --bench-arc: #8cdce6;
+    --quiet: #b3c5d6;
+    --rule: #506b82;
+    display: grid; grid-template-rows: auto auto auto; gap: .2rem; min-width: 0; margin: 0;
+    padding: .48rem .7rem .6rem; color: #dae7f3; border-top: 1px solid var(--bench-edge);
+    background: radial-gradient(ellipse at 50% 30%, #20384b, var(--bench-inset) 73%);
+    box-shadow: inset 0 2px 5px #080f18b0;
   }
-  .bench-preview figcaption { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0.2rem 0.7rem; }
-  .bench-preview figcaption strong { color: var(--bench-signal); }
-  .bench-preview figcaption small { color: var(--quiet); }
-  .bench-preview svg { display: block; width: 100%; max-height: 8rem; align-self: center; }
+  .bench-preview figcaption { text-align: end; color: var(--quiet); font-size: .75rem; }
+  .bench-preview figcaption small { font-size: inherit; }
+  .bench-preview svg { display: block; width: 100%; max-height: 10rem; }
   .bench-preview [data-choice] { display: none; }
   .bench-preview[data-weapon="0"] [data-choice="gravity"], .bench-preview[data-weapon="1"] [data-choice="rail"],
   .bench-preview[data-weapon="2"] [data-choice="bank"], .bench-preview[data-payload="pool"] [data-choice="pool"],
@@ -750,37 +884,156 @@
   .bench-preview[data-reaction="blast"] [data-choice="blast"], .bench-preview[data-reaction="arc"] [data-choice="arc"],
   .bench-preview[data-reaction="shards"] [data-choice="shards"] { display: inline; }
   .bench-preview[data-payload="cryo"] [data-choice="blast"] { stroke: var(--bench-arc); }
-  #bench-preview-text, #bench-preview-targeting { margin: 0.3rem 0 0; font-size: 0.75rem; line-height: 1.4; }
-  #bench-preview-targeting { border-top: 1px solid var(--rule); padding-top: 0.4rem; color: var(--foreground); }
-  #bench-preview-mode { color: var(--gold-text); }
-  .bench-rack { border-top: 1px solid var(--rule); padding-top: 0.7rem; }
-  .bench-rack h3 { display: flex; align-items: baseline; justify-content: space-between; margin: 0 0 0.4rem; font-size: 0.78rem; }
+  #bench-preview-text, #bench-preview-targeting { margin: .27rem 0 0; font: .83rem/1.35 system-ui, sans-serif; }
+  #bench-preview-targeting { border-top: 1px solid var(--rule); padding-top: .35rem; }
+  #bench-preview-mode { color: var(--bench-signal); }
+  .bench-rack { margin-top: .82rem; border-top: 1px solid var(--bench-rule); padding-top: .62rem; }
+  .bench-rack h3 {
+    display: flex; align-items: baseline; justify-content: space-between; gap: .35rem;
+    margin: 0 0 .4rem; font: 850 1.02rem/1.15 var(--display);
+  }
   #bench-slot-count { font-variant-numeric: tabular-nums; }
-  .bench-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .bench-slot {
-    display: grid; align-content: start; gap: 0.2rem; min-width: 0; text-align: start; padding: 0.48rem 0.6rem;
-    background: var(--bench-inset); overflow-wrap: anywhere;
+  .bench-slots { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .36rem; }
+  #engineering-bench .bench-slot {
+    display: grid; grid-template-rows: auto auto auto 1fr; align-content: start; gap: .16rem;
+    min-width: 0; text-align: start; overflow-wrap: anywhere;
   }
-  .bench-slot + .bench-slot { margin-inline-start: -1px; }
-  .bench-slot:is(:hover, :focus-visible) { z-index: 1; }
-  .bench-slot strong { font-size: 0.78rem; }
-  .bench-slot small { color: var(--bench-signal); }
-  .bench-register { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr); gap: 0.6rem 1.2rem; margin-top: 0.85rem; }
-  .bench-register label { display: grid; gap: 0.28rem; min-width: 0; }
-  .bench-register :is(input, select), .bench-modules select {
-    min-width: 0; width: 100%; min-height: 2.55rem; padding: 0.46rem 0.58rem; border: 1px solid var(--rule);
-    border-radius: 0; background: var(--bench-inset); color: var(--foreground); font: inherit; font-size: 0.875rem;
-    caret-color: var(--accent);
+  #engineering-bench .bench-slot:has([data-slot-state]:not([hidden])) {
+    background: linear-gradient(var(--bench-readout), var(--bench-inset));
+    box-shadow: inset 0 2px var(--bench-signal), inset 0 0 4px var(--bench-cast);
   }
-  .bench-modules select { font-size: 0.75rem; }
-  .bench-register input::placeholder { opacity: 1; color: var(--quiet); }
-  .bench-register :is(input, select):focus-visible, .bench-modules select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .bench-footer { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.65rem 1rem; margin-top: 0.8rem; }
-  .bench-footer-copy { flex: 1 1 18rem; min-width: 0; }
-  #bench-status { margin: 0; color: var(--quiet); font-size: 0.73rem; line-height: 1.45; }
-  #bench-status[data-confirm="true"] { color: var(--foreground); }
-  #bench-build-cue:not([hidden]) { display: block; margin-top: 0.2rem; font-weight: 750; }
-  .bench-footer .actions { margin-inline-start: auto; }
+  .bench-slot strong { font: 800 .91rem/1.17 system-ui, sans-serif; }
+  .bench-slot small { font-size: .75rem; }
+  .bench-slot [data-slot-state] { color: var(--bench-signal); }
+  .bench-slot [data-slot-action] { grid-row: 4; align-self: end; color: var(--bench-quiet); }
+  .bench-register {
+    display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr);
+    gap: .45rem; min-width: 0;
+  }
+  .bench-register label { display: grid; gap: .2rem; min-width: 0; }
+  #engineering-bench :is(input, select) {
+    min-width: 0; width: 100%; min-height: 2.4rem; padding: .43rem .5rem;
+    border: 1px solid var(--bench-edge); border-radius: 2px;
+    background: var(--bench-readout); color: var(--bench-ink); font: 650 .89rem/1.2 system-ui, sans-serif;
+    caret-color: var(--bench-signal); box-shadow: inset 0 2px 3px var(--bench-cast);
+  }
+  #engineering-bench :is(input, select):hover { border-color: var(--bench-focus); }
+  .bench-register input::placeholder { opacity: 1; color: var(--bench-quiet); font-weight: 500; }
+  .bench-footer, .catalog-footer {
+    border: 1px solid var(--bench-seam); border-top: 0; border-radius: 0 0 3px 3px;
+    background: linear-gradient(var(--bench-lit), var(--bench-face));
+    box-shadow: inset 0 1px var(--bench-lip), inset 0 -2px var(--bench-cast);
+  }
+  .bench-footer { display: grid; align-items: end; gap: .38rem .8rem; padding: .48rem .8rem .53rem; }
+  .bench-commit { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .25rem .62rem; min-width: 0; }
+  .bench-footer-copy { flex: 1 1 9rem; min-width: 0; }
+  #bench-status { margin: 0; color: var(--bench-quiet); font: 650 .79rem/1.25 system-ui, sans-serif; overflow-wrap: anywhere; }
+  #bench-status[data-confirm="true"] { color: var(--bench-caution); font-weight: 800; }
+  #engineering-bench .scroll-cue { color: var(--bench-signal); font-size: .75rem; }
+  #bench-build-cue { display: block; margin-top: .1rem; font-weight: 750; }
+  #engineering-bench #bench-status[data-confirm="true"] + #bench-build-cue { display: none; }
+  .bench-footer .actions { margin-inline-start: auto; justify-content: end; gap: .38rem; max-inline-size: 100%; }
+  #bench-save { max-inline-size: min(100%, 15rem); overflow-wrap: anywhere; }
+  .bench-replacement { overflow-wrap: anywhere; }
+  .bench-replacement-head {
+    display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline;
+    gap: .15rem .45rem; margin-bottom: .45rem;
+  }
+  .bench-replacement h3 {
+    margin: 0; color: var(--bench-ink); font: 850 1.33rem/1.08 var(--display); letter-spacing: -.02em;
+  }
+  .bench-replacement table {
+    width: 100%; table-layout: fixed; border-collapse: collapse;
+    background: var(--bench-readout); font: .87rem/1.22 system-ui, sans-serif;
+  }
+  .bench-replacement :is(th, td) { padding: .34rem .48rem; border: 1px solid var(--bench-rule); text-align: start; }
+  .bench-replacement thead { background: var(--bench-inset); }
+  .bench-replacement thead th { color: var(--bench-signal); font: 800 .75rem/1.18 ui-monospace, monospace; }
+  .bench-replacement thead th:first-child { width: 27%; }
+  .bench-replacement tbody th { color: var(--bench-quiet); font-weight: 750; }
+  .bench-replacement [data-changed="true"] td:last-child {
+    background: color-mix(in srgb, var(--bench-readout) 91%, var(--bench-signal));
+    color: var(--bench-signal); font-weight: 800;
+  }
+  .bench-replacement small { color: var(--bench-quiet); font-size: .75rem; font-weight: 550; }
+
+  @media (min-width: 53rem) {
+    .bench-footer:has(.bench-register:not([hidden])) { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  }
+  @media (max-width: 44rem) {
+    #bench-heading { font-size: 1.85rem; }
+    #bench-intro { display: none; }
+    .bench-body { grid-template-columns: minmax(0, 1fr); gap: .45rem; }
+    .bench-modules { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .3rem .55rem; padding: .13rem .5rem .45rem; }
+    .bench-modules label { grid-template-columns: minmax(0, 1fr); gap: .17rem; margin: 0; padding: 0; }
+    .bench-modules label + label { border: 0; padding: 0; }
+    .bench-modules label:last-child { margin: 0; }
+    .bench-modules legend { margin-inline-start: 0; }
+    .bench-preview svg { max-height: 7rem; }
+  }
+  @media (max-width: 29rem) {
+    #engineering-bench { --bench-rim: 4px; width: calc(100% - 1rem); }
+    .bench-head { padding: .44rem .6rem; gap: .45rem; }
+    #bench-heading { font-size: 1.38rem; }
+    #bench-close kbd { display: none; }
+    .bench-nav, .bench-work, .bench-footer, .catalog-footer { padding-inline: .55rem; }
+    .bench-nav { column-gap: .3rem; }
+    #engineering-bench .bench-nav > button { padding-inline: .45rem; font-size: .75rem; }
+    #bench-balance { font-size: .75rem; }
+    .bench-state > span:last-child { margin-inline-start: 0; }
+    .bench-modules { grid-template-columns: minmax(0, 1fr); }
+    .bench-register { grid-template-columns: minmax(0, .82fr) minmax(0, 1.18fr); }
+    #engineering-bench .bench-slot { padding-inline: .35rem; }
+    .catalog-group { grid-template-columns: minmax(0, 1fr); }
+    .catalog-current { border: 0; padding-top: 0; }
+    .catalog-group > h3 { border-bottom: 0; }
+    .catalog-part {
+      grid-template-columns: 2.6rem minmax(0, 1fr); grid-template-areas: "diagram part" ". action" "confirm confirm";
+      row-gap: .35rem; padding-inline: .37rem;
+    }
+    .catalog-diagram { align-self: start; }
+    .catalog-action { display: flex; align-items: center; justify-content: space-between; gap: .35rem; }
+    .catalog-confirm { grid-template-columns: minmax(0, 1fr); }
+    .bench-replacement h3 { font-size: 1.12rem; }
+    .bench-replacement :is(th, td) { padding: .3rem; }
+  }
+  @media (max-height: 33.75rem) and (orientation: landscape) {
+    #engineering-bench {
+      --bench-rim: 5px; --bench-height: calc(100dvh - .85rem); width: min(56rem, calc(100% - .85rem));
+      block-size: var(--bench-height);
+    }
+    #engineering-bench form { block-size: 100%; padding-block: 4px 5px; }
+    .bench-head { padding: .24rem .58rem; }
+    #bench-heading { font-size: 1.55rem; }
+    #bench-intro { display: none; }
+    #engineering-bench button { min-height: 2rem; padding: .29rem .55rem; }
+    .bench-nav { padding: .23rem .55rem; gap: .22rem .4rem; }
+    .bench-state { padding: .23rem .4rem; }
+    .bench-work { padding: .36rem .55rem .48rem; scroll-padding-block: .3rem; }
+    .bench-body { grid-template-columns: minmax(0, 1fr); gap: .3rem; }
+    .bench-modules { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 .42rem .32rem; gap: .24rem .5rem; }
+    .bench-modules legend { margin-inline-start: 0; }
+    .bench-modules label { grid-template-columns: minmax(0, 1fr); gap: .13rem; margin: 0; padding: 0; }
+    .bench-modules label + label { border: 0; padding: 0; }
+    .bench-modules label:last-child { margin: 0; }
+    .bench-preview-fold > summary { padding: .39rem .5rem; }
+    .bench-preview svg { max-height: 6rem; }
+    .bench-rack { margin-top: .53rem; padding-top: .41rem; }
+    .bench-footer, .catalog-footer { gap: .24rem .5rem; padding: .28rem .55rem .34rem; }
+    #engineering-bench :is(input, select) { min-height: 2rem; padding-block: .25rem; font-size: .84rem; }
+    .bench-register label { gap: .15rem; }
+    .bench-replacement-head { margin-bottom: .32rem; }
+    .bench-replacement h3 { font-size: 1.09rem; }
+    .bench-replacement :is(th, td) { padding: .23rem .39rem; }
+    #catalog-filter { margin-bottom: .4rem; }
+    .catalog-part { padding: .34rem .44rem; }
+    .catalog-copy h4 { font-size: 1.04rem; }
+    .catalog-group > h3, .catalog-current { padding-block: .29rem; }
+  }
+  @media (max-height: 33.75rem) and (orientation: landscape) and (min-width: 30rem) {
+    .bench-modules label { grid-template-columns: minmax(4.65rem, 29%) minmax(0, 1fr); gap: .3rem; }
+    .catalog-part { grid-template-columns: 2.9rem minmax(0, 1fr) auto; }
+  }
   .protocol-strip {
     margin-block: 0.7rem; padding-block: 0.55rem; border-block: 1px solid var(--rule);
     text-align: start;
@@ -894,14 +1147,6 @@
     .research-work { grid-template-columns: 1fr; grid-template-rows: minmax(0, 0.8fr) minmax(0, 1.2fr); }
     .research-file { min-height: 2.7rem; }
     .protocol-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .catalog-part { grid-template-columns: 2.8rem minmax(0, 1fr); grid-template-areas: "diagram part" "action action" "confirm confirm"; }
-    .catalog-action { display: flex; align-items: center; justify-content: space-between; gap: 0.35rem; }
-    .catalog-diagram { align-self: start; }
-  }
-  @media (max-width: 620px) {
-    .bench-body { grid-template-columns: 1fr; gap: 0.8rem; }
-    .bench-preview svg { max-height: 6.6rem; }
-    .bench-register { grid-template-columns: 1fr; }
   }
   @media (max-width: 720px), (max-height: 510px) {
     #title { --lab-pad: clamp(10px, 2.3vw, 22px); --lab-rim: 6px; --lab-bezel: 2px; }
@@ -964,15 +1209,6 @@
     .debrief-work { padding-top: 0.6rem; }
     .debrief-footer { padding-block: 0.45rem 0.55rem; }
     .research-work { margin-block: 0.55rem 0.35rem; }
-    #engineering-bench form { padding: 0.7rem 0.85rem; }
-    .bench-nav { margin-top: 0.45rem; }
-    .bench-body { margin-block: 0.65rem; }
-    .bench-modules { gap: 0.45rem; }
-    .bench-modules select { min-height: 2.4rem; }
-    .bench-footer { margin-top: 0.3rem; padding-top: 0.45rem; border-top: 1px solid var(--rule); }
-  }
-  @media (max-height: 540px) and (min-width: 520px) and (max-width: 620px) {
-    .bench-body, .bench-register { grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr); }
   }
   @media (max-width: 480px) {
     .readout { padding-inline: 4px; }
@@ -1721,15 +1957,22 @@
       </div>
       <button type="button" id="bench-close">Close <kbd>[Esc]</kbd></button>
     </header>
-    <div class="bench-nav" role="group" aria-label="Engineering bench views">
+    <div class="bench-nav" role="group" aria-label="Engineering bench views and build state">
       <button type="button" id="bench-build-toggle" aria-controls="bench-build" aria-pressed="true">Build kit</button>
       <button type="button" id="bench-catalog-toggle" aria-controls="bench-catalog" aria-pressed="false">Parts catalog</button>
       <span id="bench-balance" role="status"></span>
+      <div class="bench-state">
+        <span><strong>Editing:</strong> <bdi id="bench-editing"></bdi></span>
+        <strong id="bench-dirty" role="status" hidden>Unsaved changes</strong>
+        <span><strong>Next test:</strong> <bdi id="bench-next"></bdi></span>
+      </div>
     </div>
     <div id="bench-work" class="bench-work">
     <div id="bench-build" role="region" aria-label="Build kit">
+    <div id="bench-editor">
     <div class="bench-body">
-      <div class="bench-modules">
+      <fieldset class="bench-modules">
+        <legend>Fittings</legend>
         <label for="bench-weapon">
           <span class="label">Delivery</span>
           <select name="weapon" id="bench-weapon"></select>
@@ -1739,16 +1982,18 @@
           <select name="payload" id="bench-payload"></select>
         </label>
         <label for="bench-reaction">
-          <span class="label" id="bench-reaction-legend">When a marked enemy falls</span>
+          <span class="label" id="bench-reaction-legend">Defeat reaction</span>
           <select name="reaction" id="bench-reaction"></select>
         </label>
         <label for="bench-targeting">
           <span class="label">Targeting Systems</span>
           <select name="targeting" id="bench-targeting" aria-describedby="bench-preview-aim"></select>
         </label>
-      </div>
+      </fieldset>
+      <details class="bench-preview-fold" id="bench-preview-fold" open>
+        <summary>Interaction preview</summary>
       <figure class="bench-preview" id="bench-preview">
-        <figcaption><strong class="label">Interaction preview</strong><small>Top view · not to scale</small></figcaption>
+        <figcaption><small>Top view · not to scale</small></figcaption>
         <svg viewBox="0 0 280 126" aria-hidden="true" fill="none">
           <defs>
             <pattern id="bench-grid" width="14" height="14" patternUnits="userSpaceOnUse">
@@ -1811,47 +2056,76 @@
           <p id="bench-preview-targeting" aria-live="polite"><strong id="bench-preview-mode"></strong> <span id="bench-preview-aim"></span></p>
         </div>
       </figure>
+      </details>
     </div>
     <section class="bench-rack" aria-labelledby="bench-slots-heading">
       <h3 id="bench-slots-heading">Prototype slots <span class="label" id="bench-slot-count">0 / 3 saved</span></h3>
       <div class="bench-slots">
-        <button class="bench-slot" type="button" data-bench-slot="0"><span class="label">Slot 01</span><strong dir="auto">Empty</strong><small>Use slot</small></button>
-        <button class="bench-slot" type="button" data-bench-slot="1"><span class="label">Slot 02</span><strong dir="auto">Empty</strong><small>Use slot</small></button>
-        <button class="bench-slot" type="button" data-bench-slot="2"><span class="label">Slot 03</span><strong dir="auto">Empty</strong><small>Use slot</small></button>
-      </div>
-      <div class="bench-register">
-        <label><span class="label">Invention name</span><input type="text" id="bench-name" placeholder="Name this prototype" maxlength="32" required autocomplete="off" dir="auto"></label>
-        <label><span class="label">Save to</span><select id="bench-destination"></select></label>
+        <button class="bench-slot" type="button" data-bench-slot="0"><span class="label">Slot 01</span><strong dir="auto">Empty</strong><small data-slot-state hidden></small><small data-slot-action>Save copy here</small></button>
+        <button class="bench-slot" type="button" data-bench-slot="1"><span class="label">Slot 02</span><strong dir="auto">Empty</strong><small data-slot-state hidden></small><small data-slot-action>Save copy here</small></button>
+        <button class="bench-slot" type="button" data-bench-slot="2"><span class="label">Slot 03</span><strong dir="auto">Empty</strong><small data-slot-state hidden></small><small data-slot-action>Save copy here</small></button>
       </div>
     </section>
     </div>
+    <section class="bench-replacement" id="bench-replacement" aria-labelledby="bench-replacement-heading" hidden>
+      <div class="bench-replacement-head">
+        <h3 id="bench-replacement-heading">Review replacement</h3>
+        <span class="scroll-cue" id="bench-replacement-cue" hidden>Scroll for more rows</span>
+      </div>
+      <table>
+        <thead><tr><th scope="col">Fitting</th><th scope="col">Saved in slot</th><th scope="col">Draft</th></tr></thead>
+        <tbody id="bench-replacement-diff"></tbody>
+      </table>
+    </section>
+    </div>
     <section id="bench-catalog" class="bench-catalog" aria-label="Parts catalog" hidden>
-      <p id="catalog-intro"></p>
+      <div class="actions" id="catalog-filter" role="group" aria-label="Filter parts">
+        <button type="button" data-catalog-filter="all" aria-pressed="true">All parts</button>
+        <button type="button" data-catalog-filter="owned" aria-pressed="false">Owned</button>
+        <button type="button" data-catalog-filter="affordable" aria-pressed="false">Affordable</button>
+      </div>
       <p id="catalog-unavailable" class="protocol-warning" hidden>Could not read your parts balance. Purchases are unavailable until it can be read.</p>
       <div id="catalog-stock"></div>
-      <div id="catalog-confirm" class="catalog-confirm" role="group" aria-labelledby="catalog-confirm-text" hidden>
-        <p id="catalog-confirm-text"></p>
+      <p id="catalog-empty" hidden></p>
+      <details class="catalog-earnings">
+        <summary>Earning credits</summary>
+        <p id="catalog-intro"></p>
+      </details>
+      <div id="catalog-confirm" class="catalog-confirm" role="group" aria-labelledby="catalog-confirm-text" aria-describedby="catalog-confirm-current" hidden>
+        <div>
+          <p id="catalog-confirm-text"></p>
+          <p id="catalog-confirm-current"></p>
+        </div>
         <div class="actions">
           <button type="button" id="catalog-cancel">Cancel</button>
           <button type="button" class="primary" id="catalog-buy">Buy</button>
         </div>
       </div>
-      <p id="catalog-status" role="status"></p>
     </section>
     </div>
     <footer id="catalog-footer" class="catalog-footer" hidden>
       <span class="label" id="catalog-count"></span>
       <span class="scroll-cue" id="bench-work-cue" hidden>Scroll for more parts</span>
+      <div class="catalog-receipt" id="catalog-receipt" hidden>
+        <p id="catalog-status" role="status"></p>
+        <button type="button" id="catalog-fit-purchased" hidden>Fit to draft</button>
+      </div>
     </footer>
     <footer class="bench-footer" id="bench-footer">
-      <div class="bench-footer-copy">
-        <p id="bench-status" role="status"></p>
-        <span class="scroll-cue" id="bench-build-cue" hidden>Scroll for prototype name and save slot</span>
+      <div class="bench-register" id="bench-register">
+        <label><span class="label">Invention name</span><input type="text" id="bench-name" placeholder="Name this prototype" maxlength="32" required autocomplete="off" dir="auto"></label>
+        <label><span class="label">Save to</span><select id="bench-destination"></select></label>
       </div>
-      <div class="actions">
-        <button type="button" id="bench-keep" hidden>Keep editing</button>
-        <button type="button" id="bench-confirm" class="primary" hidden>Replace &amp; select</button>
-        <button type="submit" id="bench-save" class="primary">Save &amp; select</button>
+      <div class="bench-commit">
+        <div class="bench-footer-copy">
+          <p id="bench-status" role="status"></p>
+          <span class="scroll-cue" id="bench-build-cue" hidden>Scroll for more build options</span>
+        </div>
+        <div class="actions">
+          <button type="button" id="bench-keep" hidden>Keep editing</button>
+          <button type="button" id="bench-confirm" class="primary" hidden>Replace &amp; select</button>
+          <button type="submit" id="bench-save" class="primary">Save &amp; select</button>
+        </div>
       </div>
     </footer>
   </form>
@@ -19604,10 +19878,6 @@ function readPrototypeSlots(value) {
   });
 }
 
-function isTargetingMode(id) {
-  return validPartChoice('targeting', id);
-}
-
 function validPartChoice(field, value) {
   return partsByField[field].has(value) || (typeof value === (field === 'weapon' ? 'number' : 'string') &&
     Object.hasOwn(STOCK_PART_NAMES[field], value));
@@ -19665,12 +19935,17 @@ function paintKit() {
   $('kit-position').textContent = `${label} · 0${available.indexOf(selectedBuild) + 1} / 0${available.length}`;
 }
 
-function selectBuild(index) {
-  if (!buildAvailable(buildAt(index))) return;
+function selectBuild(index, { requirePersistence = false } = {}) {
+  if (!buildAvailable(buildAt(index))) return false;
+  if (!FIXED_SEED && requirePersistence) {
+    saved.set('kit', index);
+    if (saved.get('kit', null) !== index) return false;
+  }
   selectedBuild = index;
   kit = buildAt(index).weapon;
-  if (!FIXED_SEED) saved.set('kit', selectedBuild);
+  if (!FIXED_SEED && !requirePersistence) saved.set('kit', selectedBuild);
   paintKit();
+  return true;
 }
 
 function shiftKit(direction) {
@@ -19686,6 +19961,10 @@ const benchTargeting = $('bench-targeting');
 const benchName = $('bench-name');
 const benchDestination = $('bench-destination');
 const benchSlotButtons = [...bench.querySelectorAll('[data-bench-slot]')];
+const benchFittings = Object.keys(STOCK_PART_NAMES).map(field => [
+  field, benchForm.elements[field].labels[0].querySelector('.label').textContent,
+]);
+const benchScroll = { build: 0, catalog: 0 };
 const frameHeld = new Set();
 const interfaceHeld = new Set();
 let labModalRequest = null;
@@ -19745,6 +20024,8 @@ let purchaseInFlight = false;
 const catalogStock = $('catalog-stock');
 const catalogConfirm = $('catalog-confirm');
 const catalogBuy = $('catalog-buy');
+const catalogFilters = [...$('catalog-filter').querySelectorAll('button')];
+const catalogFitPurchased = $('catalog-fit-purchased');
 
 function benchRecipe() {
   return {
@@ -19754,6 +20035,28 @@ function benchRecipe() {
     reaction: benchForm.elements.reaction.value,
     targeting: benchTargeting.value,
   };
+}
+
+function fittingDetail(field, recipe) {
+  const part = PARTS[partsByField[field].get(recipe[field])];
+  if (part) return part.detail;
+  if (!validPartChoice(field, recipe[field])) return 'Choose an available fitting.';
+
+  const apply = recipe.payload === 'cryo' ? 'chill' : 'ignite';
+  switch (field) {
+    case 'weapon':
+      return recipe.weapon === 1 ? 'Rails pierce in a line.'
+        : recipe.payload === 'trail' ? 'Wells pull enemies in and ignite them on collapse.' : 'Wells pull enemies together.';
+    case 'payload':
+      return recipe.payload === 'trail' ? 'Moving leaves fire behind you.' : 'Fire pools ignite on contact.';
+    case 'reaction':
+      return recipe.reaction === 'arc' ? `Defeated marked enemies shock and ${apply} up to two targets.`
+        : `Defeated marked enemies blast and ${apply} nearby enemies.`;
+    case 'targeting':
+      return recipe.weapon !== 0 ? 'Aims at the nearest enemy.'
+        : recipe.payload === 'pool' ? 'Wells seek clusters. Fire pools can follow them.'
+        : 'Wells seek clusters. Other aimed attacks favor the nearest enemy.';
+  }
 }
 
 function paintBenchPreview() {
@@ -19771,29 +20074,13 @@ function paintBenchPreview() {
   ]) {
     $(`bench-${field}-symbol`).setAttribute('d', id && id !== legacy ? PARTS[id].diagram : '');
   }
-  const trail = recipe.payload === 'trail';
-  const cryo = recipe.payload === PARTS['cryo-fan'].value;
-  const apply = cryo ? 'chill' : 'ignite';
-  const delivery = deliveryPart ? PARTS[deliveryPart].detail
-    : recipe.weapon === 1 ? 'Rails pierce in a line.'
-    : trail ? 'Wells pull enemies in and ignite them on collapse.' : 'Wells pull enemies together.';
-  const heat = payloadPart ? PARTS[payloadPart].detail
-    : trail ? 'Moving leaves fire behind you.'
-    : 'Fire pools ignite on contact.';
-  const reaction = reactionPart ? PARTS[reactionPart].detail
-    : recipe.reaction === 'arc' ? `Defeated marked enemies shock and ${apply} up to two targets.`
-    : `Defeated marked enemies blast and ${apply} nearby enemies.`;
-  readout('bench-preview-text', `${delivery} ${heat} ${reaction}`);
+  readout('bench-preview-text', ['weapon', 'payload', 'reaction'].map(field => fittingDetail(field, recipe)).join(' '));
   readout('bench-preview-mode', `${targetingName(recipe.targeting)}.`);
-  const aim = recipe.targeting !== 'proximity'
-    ? (isTargetingMode(recipe.targeting) ? PARTS[recipe.targeting].detail : 'Choose an owned targeting system.')
-    : recipe.weapon !== 0 ? 'Aims at the nearest enemy.'
-    : recipe.payload === 'pool' ? 'Wells seek clusters. Fire pools can follow them.'
-    : 'Wells seek clusters. Other aimed attacks favor the nearest enemy.';
-  readout('bench-preview-aim', aim);
+  readout('bench-preview-aim', fittingDetail('targeting', recipe));
 }
 
 const benchPartOptions = new Map();
+const catalogGroups = new Map();
 
 function buildBenchOptions() {
   for (const [field, names] of Object.entries(STOCK_PART_NAMES)) {
@@ -19810,7 +20097,18 @@ function buildBenchOptions() {
 }
 
 function buildCatalog() {
-  catalogStock.replaceChildren(...partIds.map(id => {
+  for (const [field, label] of benchFittings) {
+    const group = fieldText('section', '', 'catalog-group');
+    const heading = fieldText('h3', label);
+    heading.id = `catalog-${field}-heading`;
+    const current = fieldText('p', '', 'catalog-current');
+    current.id = `catalog-${field}-current`;
+    group.setAttribute('aria-labelledby', heading.id);
+    group.append(heading, current);
+    catalogGroups.set(field, group);
+    catalogStock.append(group);
+  }
+  for (const id of partIds) {
     const part = PARTS[id];
     const row = fieldText('article', '', 'catalog-part');
     row.dataset.partId = id;
@@ -19827,11 +20125,11 @@ function buildCatalog() {
     path.setAttribute('fill', 'none');
     diagram.append(path);
     const copy = fieldText('div', '', 'catalog-copy');
-    const title = fieldText('h3', part.name);
+    const title = fieldText('h4', part.name);
     title.id = `part-${id}-title`;
     const detail = fieldText('p', part.detail);
     detail.id = `part-${id}-detail`;
-    copy.append(fieldText('span', part.family, 'label'), title, detail);
+    copy.append(title, detail);
     row.setAttribute('aria-labelledby', title.id);
     const controls = fieldText('div', '', 'catalog-action');
     const price = fieldText('strong', '');
@@ -19839,11 +20137,11 @@ function buildCatalog() {
     const button = fieldText('button', '');
     button.type = 'button';
     button.dataset.partAction = id;
-    button.setAttribute('aria-describedby', `${price.id} ${detail.id}`);
+    button.setAttribute('aria-describedby', `${price.id} ${detail.id} catalog-${part.field}-current`);
     controls.append(price, button);
     row.append(diagram, copy, controls);
-    return row;
-  }));
+    catalogGroups.get(part.field).append(row);
+  }
 }
 
 function partActionButton(id) {
@@ -19851,42 +20149,68 @@ function partActionButton(id) {
 }
 
 function paintBenchCues() {
-  const cue = $('bench-build-cue');
-  const hidden = $('bench-build').hidden || benchWork.clientHeight === 0
-    || benchDestination.getBoundingClientRect().bottom <= benchWork.getBoundingClientRect().bottom;
-  if (cue.hidden !== hidden) cue.hidden = hidden;
-  if ($('bench-catalog').hidden) return;
   const more = benchWork.scrollHeight - benchWork.clientHeight - benchWork.scrollTop > 1;
-  readout('bench-work-cue', more ? 'Scroll for more parts' : 'End of catalog');
+  const hasViewport = benchWork.clientHeight > 0;
+  const showingBuild = hasViewport && !$('bench-build').hidden;
+  const reviewingReplacement = benchPending?.kind === 'replace';
+  $('bench-build-cue').hidden = !showingBuild || !more || reviewingReplacement;
+  $('bench-replacement-cue').hidden = !showingBuild || !more || !reviewingReplacement;
+  $('bench-work-cue').hidden = !hasViewport || !more || $('bench-catalog').hidden;
+}
+
+function activeCatalogFilter() {
+  return catalogFilters.find(button => button.getAttribute('aria-pressed') === 'true');
+}
+
+function draftFittingText(field, recipe) {
+  return `Draft: ${partChoiceName(field, recipe[field])}. ${fittingDetail(field, recipe)}`;
 }
 
 function paintCatalog() {
   readout('bench-balance', procurement ? `${creditText(procurement.credits)}${FIXED_SEED ? ' · sandbox' : ''}` : 'Balance unavailable');
   $('catalog-unavailable').hidden = Boolean(procurement);
   const credits = procurement?.credits;
+  const filter = activeCatalogFilter().dataset.catalogFilter;
+  const recipe = benchRecipe();
+  let visible = 0;
   for (const id of partIds) {
-    const { name, price } = PARTS[id];
+    const { name, price, field, value } = PARTS[id];
     const owned = verifiedParts.includes(id);
     const option = benchPartOptions.get(id);
     option.hidden = !owned && !option.selected;
     option.disabled = !owned;
     const button = partActionButton(id);
     const cost = $(`part-${id}-price`);
-    button.textContent = owned ? 'Fit part' : 'Review purchase';
-    button.setAttribute('aria-label', owned ? `Fit ${name}` : `Review purchase: ${name}`);
-    button.setAttribute('aria-disabled', String(purchaseInFlight || !owned && (pendingPart === id || credits === undefined || credits < price)));
+    const affordable = !owned && credits !== undefined && credits >= price;
+    const fitted = owned && recipe[field] === value;
+    const row = button.closest('.catalog-part');
+    row.hidden = id !== pendingPart &&
+      (filter === 'owned' && !owned || filter === 'affordable' && !affordable);
+    if (!row.hidden) visible++;
+    button.textContent = fitted ? 'Fitted to draft' : owned ? 'Fit to draft' : 'Review purchase';
+    button.setAttribute('aria-label', fitted ? `${name} fitted to draft` : owned ? `Fit ${name} to draft` : `Review purchase: ${name}`);
+    button.setAttribute('aria-disabled', String(purchaseInFlight || fitted || !owned && (pendingPart === id || !affordable)));
     cost.textContent = owned ? 'Owned'
       : `${creditText(price)}${credits !== undefined && credits < price ? ` · ${(price - credits).toLocaleString('en-US')} short` : ''}`;
   }
-  for (const id of ['bench-close', 'bench-build-toggle', 'bench-catalog-toggle']) {
-    if (purchaseInFlight) $(id).setAttribute('aria-disabled', 'true');
-    else $(id).removeAttribute('aria-disabled');
+  for (const [field, group] of catalogGroups) {
+    group.hidden = !group.querySelector('.catalog-part:not([hidden])');
+    if (!group.hidden) readout(`catalog-${field}-current`, draftFittingText(field, recipe));
+  }
+  readout('catalog-count', `${visible} ${visible === 1 ? 'part' : 'parts'} listed`);
+  $('catalog-empty').hidden = visible > 0;
+  readout('catalog-empty', filter === 'owned' ? 'You don’t own any catalog parts yet.' : 'No unowned parts fit your current balance.');
+  catalogFitPurchased.hidden = !verifiedParts.includes(catalogFitPurchased.dataset.part);
+  for (const control of [...['bench-close', 'bench-build-toggle', 'bench-catalog-toggle'].map($), ...catalogFilters]) {
+    if (purchaseInFlight) control.setAttribute('aria-disabled', 'true');
+    else control.removeAttribute('aria-disabled');
   }
   if (pendingPart) {
-    const { name, price } = PARTS[pendingPart];
+    const { name, price, field } = PARTS[pendingPart];
     const canBuy = credits !== undefined && credits >= price && !verifiedParts.includes(pendingPart);
     const after = canBuy ? `${creditText(credits - price)} left. ` : '';
     $('catalog-confirm-text').textContent = `Buy ${name} for ${creditText(price)}? ${after}${FIXED_SEED ? 'Sandbox only.' : 'Keep this part permanently.'}`;
+    readout('catalog-confirm-current', draftFittingText(field, recipe));
     catalogBuy.textContent = purchaseInFlight ? 'Buying…' : `Buy ${name}`;
     catalogBuy.setAttribute('aria-disabled', String(purchaseInFlight || !canBuy));
     $('catalog-cancel').setAttribute('aria-disabled', String(purchaseInFlight));
@@ -19898,44 +20222,69 @@ function dismissPurchase(restoreFocus = true) {
   const id = pendingPart;
   pendingPart = null;
   catalogConfirm.hidden = true;
+  const rowAction = id && partActionButton(id);
+  if (!rowAction) return;
   paintCatalog();
-  if (restoreFocus && id) partActionButton(id).focus();
+  if (restoreFocus) (rowAction.closest('.catalog-part').hidden ? activeCatalogFilter() : rowAction).focus();
 }
 
 function showBenchView(catalog) {
   if (purchaseInFlight) return;
   dismissPurchase(false);
   if (catalog && benchPending) cancelBenchAction(false);
-  if (catalog) syncProcurement();
+  const wasCatalog = !$('bench-catalog').hidden;
+  if (catalog !== wasCatalog) {
+    benchScroll[wasCatalog ? 'catalog' : 'build'] = benchWork.scrollTop;
+    if (catalog) syncProcurement();
+  }
   $('bench-build').hidden = $('bench-footer').hidden = catalog;
   $('bench-catalog').hidden = $('catalog-footer').hidden = !catalog;
   $('bench-build-toggle').setAttribute('aria-pressed', String(!catalog));
   $('bench-catalog-toggle').setAttribute('aria-pressed', String(catalog));
-  $('bench-save').disabled = catalog;
-  benchWork.scrollTop = 0;
+  paintBenchActions();
   paintCatalog();
+  if (catalog !== wasCatalog) benchWork.scrollTop = benchScroll[catalog ? 'catalog' : 'build'];
+  paintBenchCues();
+}
+
+function fitPartToDraft(id) {
+  if (purchaseInFlight || !verifiedParts.includes(id)) return;
+  const part = PARTS[id];
+  const control = benchForm.elements[part.field];
+  control.value = String(part.value);
+  showBenchView(false);
+  paintBenchPreview();
+  readout('bench-status', `${part.name} fitted to draft. Save to use it next test.`);
+  control.focus();
+}
+
+function clearPurchaseReceipt() {
+  $('catalog-receipt').hidden = true;
+  readout('catalog-status', '');
+  delete catalogFitPurchased.dataset.part;
+  catalogFitPurchased.hidden = true;
 }
 
 function inspectPart(id) {
-  if (purchaseInFlight) return;
-  const part = PARTS[id];
-  if (verifiedParts.includes(id)) {
-    showBenchView(false);
-    benchForm.elements[part.field].value = String(part.value);
-    benchPending = null;
-    paintBenchPreview();
-    paintBenchActions();
-    $('bench-status').textContent = `${part.name} fitted. Save to use it next test.`;
-    benchForm.elements[part.field].focus();
-    return;
-  }
-  if (partActionButton(id).getAttribute('aria-disabled') === 'true') return;
+  if (purchaseInFlight || partActionButton(id).getAttribute('aria-disabled') === 'true') return;
+  if (verifiedParts.includes(id)) return fitPartToDraft(id);
+  clearPurchaseReceipt();
   pendingPart = id;
-  $('catalog-status').textContent = '';
   catalogConfirm.hidden = false;
   partActionButton(id).closest('.catalog-part').append(catalogConfirm);
   paintCatalog();
-  $('catalog-cancel').focus();
+  const cancel = $('catalog-cancel');
+  const review = catalogConfirm.getBoundingClientRect();
+  const inset = 4;
+  if (review.height + inset * 2 > benchWork.clientHeight) {
+    cancel.focus();
+    return;
+  }
+  const top = benchWork.getBoundingClientRect().top + benchWork.clientTop + inset;
+  const bottom = top + benchWork.clientHeight - inset * 2;
+  if (review.top < top) benchWork.scrollTop += Math.floor(review.top - top);
+  else if (review.bottom > bottom) benchWork.scrollTop += Math.ceil(review.bottom - bottom);
+  cancel.focus({ preventScroll: true });
 }
 
 async function confirmPurchase() {
@@ -19947,24 +20296,34 @@ async function confirmPurchase() {
   const { outcome } = await transactProcurement(wallet => buyPart(wallet, id));
   purchaseInFlight = false;
   const showingCatalog = pendingPart === id && openLabModal?.dialog === bench && !$('bench-catalog').hidden;
-  dismissPurchase(showingCatalog);
-  $('catalog-status').textContent = outcome === 'ok'
-    ? `${name} purchased. Fit it to this draft whenever you’re ready.`
+  $('catalog-receipt').hidden = false;
+  if (outcome === 'ok') catalogFitPurchased.dataset.part = id;
+  readout('catalog-status', outcome === 'ok'
+    ? `${name} purchased${FIXED_SEED ? ' for this sandbox' : ''}. Save the draft after fitting to use it next test.`
     : outcome === 'owned' ? `${name} is already owned. No credits spent.`
     : outcome === 'insufficient' ? 'Not enough credits. No credits spent.'
-    : 'Purchase could not be saved. No credits spent.';
-  paintBenchSlotLabels();
+    : 'Purchase could not be saved. No credits spent.');
+  dismissPurchase(showingCatalog && outcome !== 'ok');
+  if (showingCatalog && outcome === 'ok') catalogFitPurchased.focus({ preventScroll: true });
+  paintBenchState();
 }
 
 function bindCatalog() {
   buildBenchOptions();
   buildCatalog();
-  $('catalog-count').textContent = `${partIds.length} parts listed`;
   benchWork.addEventListener('scroll', paintBenchCues, { passive: true });
   $('parts-help').textContent = `${creditRateCopy()} Spend credits in Engineer’s Parts catalog. Owned parts can be fitted to any prototype.`;
   $('catalog-intro').textContent = `${creditRateCopy()}${FIXED_SEED ? ' Sandbox purchases are not saved.' : ''}`;
   $('bench-build-toggle').addEventListener('click', () => showBenchView(false));
   $('bench-catalog-toggle').addEventListener('click', () => showBenchView(true));
+  $('catalog-filter').addEventListener('click', event => {
+    const filter = event.target.closest('[data-catalog-filter]');
+    if (purchaseInFlight || !filter || filter === activeCatalogFilter()) return;
+    dismissPurchase(false);
+    for (const button of catalogFilters) button.setAttribute('aria-pressed', String(button === filter));
+    paintCatalog();
+  });
+  catalogFitPurchased.addEventListener('click', () => fitPartToDraft(catalogFitPurchased.dataset.part));
   catalogStock.addEventListener('click', event => {
     const action = event.target.closest('[data-part-action]');
     if (action) inspectPart(action.dataset.partAction);
@@ -19977,8 +20336,8 @@ function bindCatalog() {
     if (event.key !== null && event.key !== procurementKey) return;
     syncProcurement();
     paintCatalog();
-    paintBenchSlotLabels();
     if (isBetweenTests()) ensureAvailableKit();
+    if (openLabModal?.dialog === bench) paintBenchActions();
   });
 }
 
@@ -19994,17 +20353,27 @@ function ensureAvailableKit() {
 function paintBenchSlotLabels() {
   for (const [index, button] of benchSlotButtons.entries()) {
     const prototype = prototypeSlots[index];
+    const slotState = button.querySelector('[data-slot-state]');
+    const editing = index === benchSource;
+    const next = LAB_KITS.length + index === selectedBuild;
     button.querySelector('strong').textContent = prototype?.name ?? 'Empty';
-    button.querySelector('small').textContent = !prototype ? 'Use slot'
-      : buildAvailable(prototype) ? targetingName(prototype.targeting) : 'Part unavailable';
+    slotState.textContent = [editing && 'Editing', next && 'Selected for next test'].filter(Boolean).join(' · ');
+    slotState.hidden = !slotState.textContent;
+    button.querySelector('[data-slot-action]').textContent = !prototype ? 'Save copy here'
+      : buildAvailable(prototype) ? 'Edit saved kit' : 'Part unavailable';
   }
 }
 
 function paintBenchSlots() {
-  paintBenchSlotLabels();
-  benchDestination.replaceChildren(...prototypeSlots.map((prototype, index) =>
-    new Option(`0${index + 1} · ${prototype?.name ?? 'Empty'}`, index)));
+  const unchosen = new Option('Choose a slot', '');
+  unchosen.disabled = true;
+  benchDestination.replaceChildren(unchosen, ...prototypeSlots.map((prototype, index) =>
+    new Option(`Slot 0${index + 1} · ${prototype?.name ?? 'Empty'}`, index)));
   $('bench-slot-count').textContent = `${prototypeSlots.filter(Boolean).length} / ${PROTOTYPE_SLOTS} saved`;
+}
+
+function benchSaveSlot() {
+  return benchDestination.value === '' ? null : Number(benchDestination.value);
 }
 
 function setBenchRecipe(build, slot, destination) {
@@ -20016,7 +20385,7 @@ function setBenchRecipe(build, slot, destination) {
   benchForm.elements.payload.value = build.payload;
   benchForm.elements.reaction.value = build.reaction;
   benchTargeting.value = build.targeting;
-  benchDestination.value = destination;
+  benchDestination.value = destination ?? '';
   benchPending = null;
   paintBenchPreview();
   paintBenchActions();
@@ -20027,44 +20396,89 @@ function benchHasChanges() {
   return Object.keys(recipe).some(key => recipe[key] !== benchOriginal[key]);
 }
 
+function paintBenchState(dirty = benchHasChanges()) {
+  readout('bench-editing', benchSource === null ? 'New prototype' : `Slot 0${benchSource + 1} · ${benchOriginal.name}`);
+  readout('bench-next', buildAt(selectedBuild).name);
+  $('bench-dirty').hidden = !dirty;
+  paintBenchSlotLabels();
+}
+
+function paintReplacementReview(slot, recipe) {
+  const stored = prototypeSlots[slot];
+  $('bench-replacement-diff').replaceChildren(...[['name', 'Invention name'], ...benchFittings].map(([field, label]) => {
+    const row = fieldText('tr', '');
+    const heading = fieldText('th', label);
+    heading.scope = 'row';
+    const before = fieldText('td', field === 'name' ? stored.name : partChoiceName(field, stored[field]));
+    const after = fieldText('td', field === 'name' ? recipe.name : partChoiceName(field, recipe[field]));
+    before.dir = after.dir = 'auto';
+    row.dataset.changed = stored[field] !== recipe[field];
+    row.append(heading, before, after);
+    if (row.dataset.changed === 'true') after.append(fieldText('small', ' (changed)'));
+    return row;
+  }));
+}
+
 function paintBenchActions() {
   const status = $('bench-status');
   const save = $('bench-save');
   const keep = $('bench-keep');
   const confirm = $('bench-confirm');
-  const target = Number(benchDestination.value);
-  const editing = target === benchSource;
+  const target = benchSaveSlot();
+  const updating = target !== null && target === benchSource;
+  const dirty = benchHasChanges();
+  const replacement = benchPending?.kind === 'replace';
+  const occupied = target !== null && prototypeSlots[target];
+  paintBenchState(dirty);
+  $('bench-editor').hidden = $('bench-register').hidden = replacement;
+  $('bench-replacement').hidden = !replacement;
   status.dataset.confirm = Boolean(benchPending);
   save.hidden = Boolean(benchPending);
+  save.disabled = save.hidden || target === null || !$('bench-catalog').hidden;
   keep.hidden = confirm.hidden = !benchPending;
-  save.textContent = editing ? 'Save changes & select' : 'Save & select';
+  save.textContent = target === null ? 'Save & select'
+    : updating ? (dirty ? 'Save changes & select' : 'Select for next test')
+    : occupied ? `Replace “${occupied.name}”…` : 'Save & select';
 
-  if (benchPending?.kind === 'replace') {
-    status.textContent = `Replace “${prototypeSlots[benchPending.slot].name}” in Slot 0${benchPending.slot + 1}?`;
+  if (replacement) {
+    status.textContent = `Replace “${prototypeSlots[benchPending.slot].name}” in Slot 0${benchPending.slot + 1} with “${benchPending.recipe.name}”?`;
     confirm.textContent = 'Replace & select';
   } else if (benchPending?.kind === 'edit') {
-    status.textContent = 'Discard unsaved changes and open the stored build?';
+    status.textContent = `Discard unsaved changes and edit “${prototypeSlots[benchPending.slot].name}”?`;
     confirm.textContent = 'Discard & edit';
+  } else if (target === null) {
+    status.textContent = prototypeSlots.every(Boolean) ? 'Rack full. Choose a slot to replace.' : 'Choose a slot for this draft.';
   } else if (FIXED_SEED) {
     status.textContent = 'Seeded test: names and builds are kept only until you reload.';
-  } else if (editing) {
-    status.textContent = `Editing Slot 0${target + 1}. Saving updates it and selects it for the next test.`;
+  } else if (updating && !dirty) {
+    status.textContent = 'Use this saved kit without changing it.';
+  } else if (occupied && !updating) {
+    status.textContent = `Review the replacement for Slot 0${target + 1} before saving.`;
   } else {
-    status.textContent = 'Saving selects your build for the next test. The two presets stay unchanged.';
+    status.textContent = 'Saving selects your draft for the next test.';
   }
 }
 
 function confirmBenchAction(action) {
   benchPending = action;
+  if (action.kind === 'replace') {
+    action.scrollTop = benchWork.scrollTop;
+    paintReplacementReview(action.slot, action.recipe);
+  }
   paintBenchActions();
-  $('bench-keep').focus();
+  if (action.kind === 'replace') {
+    benchWork.scrollTop = 0;
+    paintBenchCues();
+  }
+  $('bench-keep').focus({ preventScroll: true });
 }
 
 function cancelBenchAction(restoreFocus = true) {
-  const trigger = benchPending?.trigger;
+  const action = benchPending;
   benchPending = null;
   paintBenchActions();
-  if (restoreFocus) trigger?.focus();
+  if (action?.kind === 'replace') benchWork.scrollTop = action.scrollTop;
+  if (restoreFocus) action?.trigger.focus({ preventScroll: true });
 }
 
 function dismissBenchDiscard() {
@@ -20085,12 +20499,14 @@ function requestBenchClose() {
   } else closeLabDialog();
 }
 
+function reportUnavailableBenchSlot(restoreFocus) {
+  if (benchPending) cancelBenchAction(restoreFocus);
+  readout('bench-status', 'A part in this saved build is unavailable. Check the Parts catalog.');
+}
+
 function loadBenchSlot(index) {
   const prototype = prototypeSlots[index];
-  if (prototype && !buildAvailable(prototype)) {
-    $('bench-status').textContent = 'A part in this saved build is unavailable. Check the Parts catalog.';
-    return;
-  }
+  if (prototype && !buildAvailable(prototype)) return reportUnavailableBenchSlot(false);
   if (!prototype) {
     benchDestination.value = index;
     benchPending = null;
@@ -20108,26 +20524,41 @@ function loadBenchSlot(index) {
 }
 
 function editBenchSlot(index) {
-  setBenchRecipe(prototypeSlots[index], index, index);
+  const prototype = prototypeSlots[index];
+  if (!buildAvailable(prototype)) return reportUnavailableBenchSlot(true);
+  setBenchRecipe(prototype, index, index);
   benchName.focus();
 }
 
 function saveBenchPrototype(slot, recipe) {
   if (!buildAvailable(recipe)) {
-    benchPending = null;
-    paintBenchActions();
+    cancelBenchAction();
     $('bench-status').textContent = 'Only owned parts can be saved. Check the Parts catalog.';
     return;
   }
-  prototypeSlots[slot] = recipe;
   if (!FIXED_SEED) {
-    saved.set('custom-kits', prototypeSlots);
+    const nextSlots = [...prototypeSlots];
+    nextSlots[slot] = recipe;
+    saved.set('custom-kits', nextSlots);
     const persisted = saved.get('custom-kits', null);
-    const stored = JSON.stringify(persisted) === JSON.stringify(prototypeSlots);
-    for (const id of ['prototype-storage-warning', 'bench-storage-warning']) $(id).hidden = stored;
+    if (JSON.stringify(persisted) !== JSON.stringify(nextSlots)) {
+      cancelBenchAction();
+      readout('bench-status', 'The prototype save could not be verified. Your draft is still open; try saving again.');
+      return;
+    }
   }
-  selectBuild(LAB_KITS.length + slot);
-  closeLabDialog();
+  prototypeSlots[slot] = recipe;
+  if (selectBuild(LAB_KITS.length + slot, { requirePersistence: true })) {
+    closeLabDialog();
+    return;
+  }
+  // Keep the rack save and let the player retry selection without saving the recipe again.
+  kit = buildAt(selectedBuild).weapon;
+  paintKit();
+  paintBenchSlots();
+  setBenchRecipe(recipe, slot, slot);
+  readout('bench-status', 'Prototype saved, but the next-test selection could not be saved. Try selecting it again.');
+  $('bench-save').focus({ preventScroll: true });
 }
 
 function requestLabDialog(dialog, trigger) {
@@ -20183,13 +20614,15 @@ function closeLabDialog() {
 function paintBench() {
   syncProcurement();
   ensureAvailableKit();
-  showBenchView(false);
-  if (!purchaseInFlight) $('catalog-status').textContent = '';
+  clearPurchaseReceipt();
+  for (const button of catalogFilters) button.setAttribute('aria-pressed', String(button.dataset.catalogFilter === 'all'));
   paintBenchSlots();
   const slot = selectedBuild < LAB_KITS.length ? null : selectedBuild - LAB_KITS.length;
   const vacant = prototypeSlots.indexOf(null);
-  setBenchRecipe(buildAt(selectedBuild), slot, slot ?? Math.max(0, vacant));
-  paintCatalog();
+  setBenchRecipe(buildAt(selectedBuild), slot, slot ?? (vacant < 0 ? null : vacant));
+  $('bench-preview-fold').open = !matchMedia('(max-height: 540px)').matches;
+  showBenchView(false);
+  benchScroll.build = benchScroll.catalog = 0;
 }
 
 function bindLabDialogs() {
@@ -20225,7 +20658,8 @@ function bindLabDialogs() {
   addEventListener('keydown', event => {
     if (openLabModal) {
       const fromOutside = !event.composedPath().includes(openLabModal.dialog);
-      const repeatedAction = event.repeat && interfaceHeld.has(event.code) && ACTIONS.action.includes(event.code)
+      const repeatedAction = event.repeat && interfaceHeld.has(event.code)
+        && (event.key === 'Enter' || ACTIONS.action.includes(event.code))
         && event.target instanceof HTMLButtonElement;
       interfaceHeld.add(event.code);
       if (fromOutside || repeatedAction) {
@@ -20668,21 +21102,29 @@ function bindBench() {
     button.addEventListener('click', () => loadBenchSlot(index));
   }
   benchForm.addEventListener('input', event => {
-    if (event.target === benchName) benchName.setCustomValidity('');
-    if (Object.hasOwn(STOCK_PART_NAMES, event.target.name)) paintBenchPreview();
-    if (benchPending || event.target === benchDestination) {
-      benchPending = null;
-      paintBenchActions();
-    }
+    const { target } = event;
+    const fitting = Object.hasOwn(STOCK_PART_NAMES, target.name);
+    if (target !== benchName && target !== benchDestination && !fitting) return;
+    if (target === benchName) benchName.setCustomValidity('');
+    if (fitting) paintBenchPreview();
+    if (benchPending) cancelBenchAction(false);
+    else paintBenchActions();
   });
   benchForm.addEventListener('submit', event => {
     event.preventDefault();
-    if (benchPending || !$('bench-catalog').hidden) return;
-    const slot = Number(benchDestination.value);
+    const slot = benchSaveSlot();
+    if (slot === null || benchPending || !$('bench-catalog').hidden) return;
     const recipe = benchRecipe();
     if (!recipe.name) {
       benchName.setCustomValidity('Enter an invention name.');
       benchName.reportValidity();
+    } else if (slot === benchSource && !benchHasChanges()) {
+      if (!buildAvailable(recipe)) {
+        readout('bench-status', 'A part in this saved build is unavailable. Check the Parts catalog.');
+        return;
+      }
+      if (selectBuild(LAB_KITS.length + slot, { requirePersistence: true })) closeLabDialog();
+      else readout('bench-status', 'The next-test selection could not be saved. The prior selection is unchanged.');
     } else if (slot !== benchSource && prototypeSlots[slot]) {
       confirmBenchAction({ kind: 'replace', slot, recipe, trigger: $('bench-save') });
     } else {
@@ -20701,6 +21143,7 @@ function bindBench() {
     dismissBenchDiscard();
   });
   $('bench-confirm').addEventListener('click', () => {
+    if (!benchPending) return;
     const { kind, slot, recipe } = benchPending;
     if (kind === 'edit') editBenchSlot(slot);
     else saveBenchPrototype(slot, recipe);
@@ -21046,6 +21489,7 @@ function bindPanelScrollCues() {
   function updateCues() {
     queued = false;
     for (const panel of panels) {
+      if (panel === benchWork) continue;
       const hidden = panel.clientHeight === 0 || panel.scrollHeight <= panel.clientHeight + 1;
       const cue = $(`${panel.id}-cue`);
       if (cue.hidden !== hidden) cue.hidden = hidden;

@@ -110,6 +110,7 @@ test('debrief input and Field preference in Chromium', {
       }
       window.debriefTest = {
         frame,
+        catalogPrices: () => partIds.map(id => ({ id, name: PARTS[id].name, price: PARTS[id].price })),
         lose() { sim.p.hp = 0; frame(); },
         offer() { combatOffer(); frame(); },
         stageHudHostiles(count) {
@@ -1106,11 +1107,434 @@ test('debrief input and Field preference in Chromium', {
       await name.fill('Replacement draft');
       await bench.locator('#bench-destination').selectOption('0');
       await bench.locator('#bench-save').click();
-      assert.ok(await bench.getByRole('button', { name: /^Replace\b/i }).isVisible(), 'An occupied slot prompts before replacing');
+      const confirmation = bench.locator('#bench-confirm');
+      assert.ok(await confirmation.isVisible(), 'An occupied slot prompts before replacing');
+      assert.match(await confirmation.innerText(), /^Replace\b/i);
       await press('Escape');
       assert.ok(await bench.isVisible(), 'Escape closes only the innermost confirmation');
-      assert.equal(await bench.getByRole('button', { name: /^Replace\b/i }).isVisible(), false);
+      assert.equal(await confirmation.isVisible(), false);
       assert.equal(await name.inputValue(), 'Replacement draft');
+    });
+
+    const compactBench = { width: 560, height: 360 };
+    const alpha = { name: 'Test Alpha', weapon: 0, payload: 'pool', reaction: 'blast', targeting: 'proximity' };
+    // Legacy form makes an unintended save detectable even if the editor values are unchanged.
+    const beta = { name: 'Test Beta', weapon: 1, trail: true, arc: true };
+    const gamma = { ...alpha, name: 'Test Gamma', payload: 'trail' };
+    function checkBench(name, { slots, selected = 2, wallet, viewport }, behavior) {
+      return check(name, async test => {
+        const { page, tick } = test;
+        const bench = page.locator('#engineering-bench');
+        const original = await page.evaluate(() => ['custom-kits', 'kit', 'procurement'].map(name => {
+          const key = `omarchy-game:excessive-measures:${name}`;
+          return [key, localStorage.getItem(key)];
+        }));
+        const read = name => page.evaluate(name => localStorage.getItem(`omarchy-game:excessive-measures:${name}`), name);
+        const open = async () => {
+          await page.locator('#engineer').click();
+          await tick();
+          assert.ok(await bench.isVisible(), 'Engineer opens the Bench');
+        };
+        const catalog = await page.evaluate(() => window.debriefTest.catalogPrices());
+        try {
+          const values = [slots, selected, wallet ? wallet(catalog) : { credits: 0, owned: [] }];
+          await page.evaluate(entries => {
+            for (const [key, value] of entries) localStorage.setItem(key, JSON.stringify(value));
+          }, original.map(([key], index) => [key, values[index]]));
+          await page.reload();
+          await behavior({ ...test, bench, open, read, catalog });
+        } finally {
+          // check() shares a browser profile with the rest of this suite.
+          await page.evaluate(entries => {
+            for (const [key, value] of entries) {
+              if (value === null) localStorage.removeItem(key);
+              else localStorage.setItem(key, value);
+            }
+          }, original);
+        }
+      }, '', viewport);
+    }
+
+    async function withRejectedBenchWrites(page, names, behavior) {
+      const writeFault = await page.evaluateHandle(names => {
+        const blocked = new Set(names.map(name => `omarchy-game:excessive-measures:${name}`));
+        const prototype = Storage.prototype;
+        const original = Object.getOwnPropertyDescriptor(prototype, 'setItem');
+        let rejected = 0;
+        Object.defineProperty(prototype, 'setItem', {
+          ...original,
+          value(key, value) {
+            if (this === localStorage && blocked.has(key)) {
+              rejected++;
+              throw new DOMException('Test fixture: storage write rejected', 'QuotaExceededError');
+            }
+            return original.value.call(this, key, value);
+          },
+        });
+        return { rejected: () => rejected, restore: () => Object.defineProperty(prototype, 'setItem', original) };
+      }, names);
+      try {
+        await behavior(() => writeFault.evaluate(fault => fault.rejected()));
+      } finally {
+        await writeFault.evaluate(fault => { fault.restore(); });
+        await writeFault.dispose();
+      }
+    }
+
+    await checkBench('editing an unchanged saved build is separate from selecting it for the next test', {
+      slots: [alpha, beta, null],
+    }, async ({ page, bench, open, read, press }) => {
+      const name = bench.locator('#bench-name');
+      const titleKit = page.locator('#kit-name');
+      const slot = index => bench.locator(`[data-bench-slot="${index}"]`);
+      const editBeta = bench.getByRole('button', { name: /(?=.*Test Beta)(?=.*Edit saved kit)/i });
+      const originalRack = await read('custom-kits');
+      assert.equal(await titleKit.innerText(), alpha.name);
+
+      await open();
+      await editBeta.click();
+      assert.equal(await name.inputValue(), beta.name);
+      assert.match(await slot(1).innerText(), /\bEditing\b/i);
+      assert.doesNotMatch(await slot(1).innerText(), /\bSelected for next test\b/i);
+      assert.match(await slot(0).innerText(), /\bSelected for next test\b/i);
+      await press('Escape');
+      assert.equal(await bench.isVisible(), false, 'Opening another saved build does not dirty it');
+      assert.equal(await titleKit.innerText(), alpha.name, 'Editing a different slot did not select it');
+      assert.equal(await read('custom-kits'), originalRack);
+
+      await open();
+      await editBeta.click();
+      await bench.getByRole('button', { name: /^Select for next test$/i }).click();
+      if (await bench.isVisible()) await press('Escape');
+      assert.equal(await bench.isVisible(), false, 'Selection needed no save, replacement, or discard confirmation');
+      assert.equal(await titleKit.innerText(), beta.name);
+      assert.equal(await read('custom-kits'), originalRack, 'Selecting a saved build does not rewrite the rack');
+      await page.reload();
+      assert.equal(await titleKit.innerText(), beta.name, 'The explicitly selected slot survives reload');
+      assert.match(await page.locator('#kit-detail').innerText(), /\bFire trail\b/i, 'The selected recipe is unchanged');
+    });
+
+    await checkBench('rejecting the kit preference write leaves the prior selection and reports the failure', {
+      slots: [alpha, beta, null],
+    }, async ({ page, bench, open, read }) => {
+      const prior = await read('kit');
+      const originalRack = await read('custom-kits');
+      await open();
+      await bench.getByRole('button', { name: /(?=.*Test Beta)(?=.*Edit saved kit)/i }).click();
+      await withRejectedBenchWrites(page, ['kit'], async rejected => {
+        await bench.getByRole('button', { name: /^Select for next test$/i }).click();
+        assert.ok(await rejected() > 0, 'The storage fault intercepted selection');
+        assert.ok(await bench.isVisible(), 'Failed selection does not close the Bench');
+        const error = bench.getByRole('status').filter({
+          hasText: /could not|couldn['’]t|unable|not saved|not persisted|failed/i,
+        });
+        assert.ok(await error.first().isVisible(), 'The Bench explains that selection could not be saved');
+        assert.equal(await bench.locator('#bench-name').inputValue(), beta.name, 'The candidate remains open');
+        assert.equal(await bench.locator('#bench-next').textContent(), alpha.name);
+        assert.equal(await page.locator('#kit-name').textContent(), alpha.name, 'The active next-test kit is unchanged');
+        assert.equal(await read('kit'), prior, 'The prior persisted selection is intact');
+        assert.equal(await read('custom-kits'), originalRack, 'The stored builds are not rewritten');
+      });
+    });
+
+    await checkBench('retrying a new prototype after storage recovers saves and selects its recipe across reload', {
+      slots: [alpha, beta, null],
+    }, async ({ page, bench, open, read }) => {
+      const prior = await read('kit');
+      const originalRack = await read('custom-kits');
+      const name = bench.locator('#bench-name');
+      const weapon = bench.locator('select[name="weapon"]');
+      const payload = bench.locator('select[name="payload"]');
+      const reaction = bench.locator('select[name="reaction"]');
+      const save = bench.locator('#bench-save');
+      const recipeName = 'Test recovered prototype';
+      await open();
+      await name.fill(recipeName);
+      await weapon.selectOption('1');
+      await payload.selectOption('trail');
+      await reaction.selectOption('arc');
+      await bench.locator('#bench-destination').selectOption('2');
+
+      await withRejectedBenchWrites(page, ['custom-kits', 'kit'], async rejected => {
+        await save.click();
+        assert.ok(await rejected() > 0, 'The save hit the storage fault');
+        assert.equal(await read('custom-kits'), originalRack);
+        assert.equal(await read('kit'), prior);
+        assert.ok(await bench.isVisible(), 'The failed save leaves the Bench open for retry');
+        assert.equal(await name.inputValue(), recipeName, 'The player need not re-enter the draft');
+      });
+
+      await save.click();
+      await page.reload();
+      assert.equal(await page.locator('#kit-name').textContent(), recipeName, 'Reload selects the newly saved prototype');
+      await open();
+      assert.equal(await name.inputValue(), recipeName);
+      assert.deepEqual(await Promise.all([weapon.inputValue(), payload.inputValue(), reaction.inputValue()]),
+        ['1', 'trail', 'arc'], 'Reload restores the fitted parts of the selected recipe');
+    });
+
+    await checkBench('retrying selection after a partial save does not rewrite the persisted rack', {
+      slots: [alpha, beta, null],
+    }, async ({ page, bench, open, read }) => {
+      const prior = await read('kit');
+      const recipe = { ...alpha, name: 'Test saved before selection', payload: 'trail' };
+      const save = bench.locator('#bench-save');
+      await open();
+      await bench.locator('#bench-name').fill(recipe.name);
+      await bench.locator('select[name="payload"]').selectOption(recipe.payload);
+      await bench.locator('#bench-destination').selectOption('2');
+
+      await withRejectedBenchWrites(page, ['kit'], async rejected => {
+        await save.click();
+        assert.ok(await rejected() > 0, 'Selection encountered the storage fault');
+        assert.deepEqual(JSON.parse(await read('custom-kits'))[2], recipe, 'The recipe was saved despite the selection failure');
+        assert.equal(await read('kit'), prior);
+        assert.equal(await page.locator('#kit-name').textContent(), alpha.name);
+        assert.ok(await bench.isVisible(), 'The Bench stays open to retry selection');
+      });
+
+      const persistedRack = await read('custom-kits');
+      await withRejectedBenchWrites(page, ['custom-kits'], async rejected => {
+        await bench.getByRole('button', { name: /^Select for next test$/i }).click();
+        assert.equal(await rejected(), 0, 'Retry must not even attempt to rewrite the saved rack');
+        assert.equal(await read('custom-kits'), persistedRack);
+      });
+      await page.reload();
+      assert.equal(await page.locator('#kit-name').textContent(), recipe.name, 'Retried selection survives reload');
+    });
+
+    await checkBench('requesting an unavailable saved build disarms a pending discard and edit', {
+      // A valid saved Cryo Fan recipe can outlive a restore of the procurement record without that part.
+      slots: [alpha, beta, { ...gamma, payload: 'cryo' }],
+    }, async ({ bench, open, read, press }) => {
+      const originalRack = await read('custom-kits');
+      const name = bench.locator('#bench-name');
+      const payload = bench.locator('select[name="payload"]');
+      const confirmation = bench.locator('#bench-confirm');
+      const draft = 'Keep this test draft';
+      await open();
+      await payload.selectOption('trail');
+      await name.fill(draft);
+      await bench.getByRole('button', { name: /(?=.*Test Beta)(?=.*Edit saved kit)/i }).click();
+      assert.ok(await confirmation.isVisible(), 'The request to edit the available build arms a confirmation');
+      assert.match(await confirmation.innerText(), /^Discard & edit$/i);
+
+      await bench.getByRole('button', { name: /(?=.*Test Gamma)(?=.*part unavailable)/i }).click();
+      const status = bench.locator('#bench-status');
+      assert.ok(await status.isVisible(), 'The unavailable request has visible feedback');
+      assert.match(await status.innerText(), /unavailable/i);
+      assert.equal(await confirmation.isVisible(), false, 'The previous discard-and-edit action is no longer offered');
+      assert.equal(await name.inputValue(), draft);
+      assert.equal(await payload.inputValue(), 'trail');
+      assert.equal(await read('custom-kits'), originalRack);
+
+      await press('Escape');
+      const discard = bench.getByRole('button', { name: /^Discard & close$/i });
+      assert.ok(await discard.isVisible(), 'Escape reaches the dirty exit guard, not a leftover edit confirmation');
+      await bench.getByRole('button', { name: /^Keep editing$/i }).click();
+      assert.equal(await name.inputValue(), draft, 'Keeping the dirty draft preserves the pending changes');
+    });
+
+    await checkBench('discard and edit preserves the draft if the target loses part ownership during review', {
+      slots: [alpha, { ...gamma, payload: 'cryo' }, null],
+      wallet: () => ({ credits: 0, owned: ['cryo-fan'] }),
+    }, async ({ page, bench, open, read }) => {
+      const originalRack = await read('custom-kits');
+      const name = bench.locator('#bench-name');
+      const payload = bench.locator('select[name="payload"]');
+      const confirm = bench.getByRole('button', { name: /^Discard & edit$/i });
+      const draft = 'Keep this test draft';
+      await open();
+      await name.fill(draft);
+      await payload.selectOption('trail');
+      await bench.getByRole('button', { name: /(?=.*Test Gamma)(?=.*Edit saved kit)/i }).click();
+      assert.ok(await confirm.isVisible(), 'The initially available recipe can be requested for editing');
+
+      // Change the wallet from another document so Chromium delivers a real storage event.
+      const writer = await page.context().newPage();
+      try {
+        await writer.goto(page.url());
+        await writer.evaluate(() => {
+          localStorage.setItem('omarchy-game:excessive-measures:procurement', JSON.stringify({ credits: 0, owned: [] }));
+        });
+        await bench.getByRole('button', { name: /(?=.*Test Gamma)(?=.*part unavailable)/i }).waitFor({ state: 'visible' });
+      } finally {
+        await writer.close();
+      }
+
+      await confirm.click();
+      const status = bench.locator('#bench-status');
+      assert.ok(await status.isVisible(), 'The failed edit reports the changed availability');
+      assert.match(await status.innerText(), /unavailable|(?:no longer|not) (?:owned|available)/i);
+      assert.equal(await name.inputValue(), draft, 'Confirming the stale request does not discard the draft');
+      assert.equal(await payload.inputValue(), 'trail', 'The unavailable recipe was not loaded');
+      assert.equal(await read('custom-kits'), originalRack);
+    });
+
+    await checkBench('a stock draft with a full rack needs a destination and names the replacement before review', {
+      slots: [alpha, beta, gamma], selected: 0,
+    }, async ({ page, bench, open, read, press }) => {
+      const titleKit = page.locator('#kit-name');
+      const preset = await titleKit.innerText();
+      const originalRack = await read('custom-kits');
+      const destination = bench.locator('#bench-destination');
+      const name = bench.locator('#bench-name');
+      const save = bench.locator('#bench-save');
+      const confirmation = bench.locator('#bench-confirm');
+      const replacement = 'Test replacement';
+
+      await open();
+      await name.fill(replacement);
+      assert.ok(!['0', '1', '2'].includes(await destination.inputValue()), 'No occupied destination is preselected');
+      await press('Enter');
+      assert.ok(await bench.isVisible(), 'An implicit save without a destination cannot close the Bench');
+      assert.equal(await confirmation.isVisible(), false, 'An implicit save cannot even propose a replacement');
+      assert.equal(await read('custom-kits'), originalRack);
+
+      await destination.selectOption('1');
+      assert.match(await save.innerText(), /\bTest Beta\b/i, 'The save action itself names the occupied destination');
+      assert.equal(await confirmation.isVisible(), false);
+      await save.click();
+      assert.ok(await confirmation.isVisible(), 'The named replacement still requires confirmation');
+      const replacementReview = await bench.locator('#bench-status').innerText();
+      assert.match(replacementReview, /\bSlot 0?2\b/i, 'Review identifies the destination slot');
+      assert.match(replacementReview, /\bTest Beta\b/i, 'Review identifies the build being replaced');
+      assert.match(replacementReview, /\bTest replacement\b/i, 'Review identifies the incoming build');
+      assert.equal(await read('custom-kits'), originalRack, 'Review does not write any slot');
+      assert.equal(await titleKit.textContent(), preset, 'Review leaves the stock kit selected');
+
+      await confirmation.click();
+      assert.equal(await bench.isVisible(), false);
+      assert.equal(await titleKit.innerText(), replacement);
+      const [first, replaced, third] = JSON.parse(await read('custom-kits'));
+      assert.equal(replaced.name, replacement);
+      assert.deepEqual([first, third], [alpha, gamma], 'Confirmation leaves the other slots intact');
+    });
+
+    await checkBench('compact catalog filters affordability and reports permanent purchase separately from fitting a draft', {
+      slots: [alpha, beta, null],
+      wallet: catalog => ({ credits: catalog.find(part => part.id === 'cryo-fan').price, owned: ['bank-shot'] }),
+      viewport: compactBench,
+    }, async ({ page, bench, open, read, catalog, press }) => {
+      const showCatalog = () => bench.locator('#bench-catalog-toggle').click();
+      const parts = bench.locator('#bench-catalog');
+      const owned = bench.getByRole('button', { name: /^Owned$/i });
+      const affordable = bench.getByRole('button', { name: /^Affordable$/i });
+      const rows = parts.getByRole('article');
+      const cryo = parts.getByRole('article', { name: 'Cryo Fan' });
+      const payload = bench.locator('select[name="payload"]');
+      const balance = catalog.find(part => part.id === 'cryo-fan').price;
+      const affordableNames = catalog.filter(part => part.id !== 'bank-shot' && part.price <= balance)
+        .map(part => part.name).sort();
+      const originalRack = await read('custom-kits');
+      const rowNames = async () => (await rows.getByRole('heading').allTextContents()).sort();
+
+      await open();
+      await payload.selectOption('trail'); // Compare against the draft, not the selected build's Fire pools.
+      await showCatalog();
+      await owned.click();
+      assert.deepEqual(await rowNames(), ['Bank Shot'], 'Owned excludes unpurchased parts');
+      await affordable.click();
+      assert.deepEqual(await rowNames(), affordableNames, 'Affordable excludes owned and over-budget parts');
+      const review = cryo.getByRole('button', { name: /Review purchase/i });
+      assert.ok(await review.isEnabled(), 'A part priced at the whole balance is affordable');
+      await review.click();
+      const comparison = `${await cryo.innerText()}\n${await bench.locator('#catalog-confirm-text').innerText()}`;
+      assert.match(comparison, /\bFire trail\b/i, 'Cryo Fan shows the currently fitted draft payload before purchase');
+      await bench.getByRole('button', { name: /Buy Cryo Fan/i }).click();
+
+      const feedback = bench.getByText(/Cryo Fan.*purchased|purchased.*Cryo Fan/i);
+      await feedback.waitFor({ state: 'visible' });
+      assert.ok(await feedback.evaluate(element => {
+        // Playwright considers offscreen elements visible; check the actual text against its clipping ancestors.
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        const lines = [...range.getClientRects()].filter(rect => rect.width && rect.height);
+        return lines.length > 0 && lines.every(rect => {
+          if (rect.top < -1 || rect.bottom > innerHeight + 1 || rect.left < -1 || rect.right > innerWidth + 1) return false;
+          for (let parent = element; parent; parent = parent.parentElement) {
+            const { overflowX, overflowY } = getComputedStyle(parent);
+            const bounds = parent.getBoundingClientRect();
+            const top = bounds.top + parent.clientTop, left = bounds.left + parent.clientLeft;
+            if (overflowY !== 'visible' && (rect.top < top - 1 || rect.bottom > top + parent.clientHeight + 1)) return false;
+            if (overflowX !== 'visible' && (rect.left < left - 1 || rect.right > left + parent.clientWidth + 1)) return false;
+          }
+          return true;
+        });
+      }), 'Purchase feedback is readable immediately, without scrolling');
+      const purchased = JSON.parse(await read('procurement'));
+      assert.equal(purchased.credits, 0);
+      assert.deepEqual(purchased.owned.sort(), ['bank-shot', 'cryo-fan']);
+      assert.equal(await payload.inputValue(), 'trail', 'Buying a part does not also fit it');
+
+      if (!(await cryo.isVisible())) await owned.click();
+      await cryo.getByRole('button', { name: /^Fit\b/i }).click();
+      assert.equal(await payload.inputValue(), 'cryo', 'Fit changes the editor draft');
+      assert.equal(await read('custom-kits'), originalRack, 'Fit does not update the saved build');
+      assert.doesNotMatch(await page.locator('#kit-detail').textContent(), /Cryo Fan/i, 'Fit does not change next-test equipment');
+
+      await press('Escape');
+      await bench.getByRole('button', { name: /^Discard\b/i }).click();
+      await page.reload();
+      await open();
+      assert.equal(await payload.inputValue(), alpha.payload, 'The unsaved fitting was discarded');
+      await showCatalog();
+      if (!(await cryo.isVisible())) await owned.click();
+      assert.ok(await cryo.getByRole('button', { name: /^Fit\b/i }).isVisible(), 'The part remains owned after discarding the draft and reloading');
+    });
+
+    await checkBench('held NumpadEnter on Buy cannot activate the newly focused Fit to draft', {
+      slots: [alpha, null, null],
+      wallet: catalog => ({ credits: catalog.find(part => part.id === 'cryo-fan').price, owned: [] }),
+    }, async ({ page, bench, open, read }) => {
+      const parts = bench.locator('#bench-catalog');
+      const payload = bench.locator('select[name="payload"]');
+      const fit = bench.locator('#catalog-fit-purchased');
+      await open();
+      await bench.locator('#bench-catalog-toggle').click();
+      await parts.getByRole('article', { name: 'Cryo Fan' })
+        .getByRole('button', { name: /Review purchase/i }).click();
+      await bench.getByRole('button', { name: /Buy Cryo Fan/i }).focus();
+
+      const key = 'NumpadEnter';
+      try {
+        await page.keyboard.down(key);
+        await fit.waitFor({ state: 'visible' });
+        assert.ok(await fit.evaluate(button => button === document.activeElement), 'A successful purchase focuses Fit');
+        assert.deepEqual(JSON.parse(await read('procurement')), { credits: 0, owned: ['cryo-fan'] });
+        await page.keyboard.down(key); // Repeated trusted keydown, with native button activation if not suppressed.
+        assert.ok(await parts.isVisible(), 'Holding Buy does not switch to the build editor');
+        assert.equal(await payload.inputValue(), alpha.payload, 'The repeat must not fit the purchased part');
+      } finally {
+        await page.keyboard.up(key);
+      }
+      assert.equal(await payload.inputValue(), alpha.payload, 'Releasing the key does not fit the part either');
+      await page.keyboard.press(key);
+      assert.equal(await payload.inputValue(), 'cryo', 'A fresh press on Fit still works');
+    });
+
+    await checkBench('compact Bench restores independent Build and Catalog scroll positions on tab return', {
+      slots: [alpha, beta, null], viewport: compactBench,
+    }, async ({ bench, open }) => {
+      const work = bench.locator('#bench-work');
+      const build = bench.locator('#bench-build-toggle');
+      const catalog = bench.locator('#bench-catalog-toggle');
+      const scrollToFraction = fraction => work.evaluate((element, fraction) => {
+        element.scrollTop = Math.round((element.scrollHeight - element.clientHeight) * fraction);
+        return element.scrollTop;
+      }, fraction);
+      const scrollTop = () => work.evaluate(element => element.scrollTop);
+
+      await open();
+      const buildTop = await scrollToFraction(0.5);
+      assert.ok(buildTop > 0, 'The compact build has scrollable content');
+      await catalog.click();
+      const catalogTop = await scrollToFraction(0.75);
+      assert.ok(catalogTop > 0 && catalogTop !== buildTop, 'The catalog has its own reachable scroll position');
+      await build.click();
+      assert.ok(Math.abs(await scrollTop() - buildTop) <= 1, 'Returning to Build restores its scroll position');
+      await catalog.click();
+      assert.ok(Math.abs(await scrollTop() - catalogTop) <= 1, 'Returning to Catalog restores its scroll position');
     });
 
     for (const key of ['Space', 'Enter']) {
