@@ -111,6 +111,18 @@ test('debrief input and Field preference in Chromium', {
       window.debriefTest = {
         frame,
         catalogPrices: () => partIds.map(id => ({ id, name: PARTS[id].name, price: PARTS[id].price })),
+        primeResearchSave({ unlocked, oneAway = [], equipped, extracted = false }) {
+          const progress = Object.fromEntries([
+            ...unlocked.map(id => [id, DISCIPLINE_GOALS[id]]),
+            ...oneAway.map(id => [id, DISCIPLINE_GOALS[id] - 1]),
+          ]);
+          localStorage.setItem(researchSaveKey('disciplines'), JSON.stringify({
+            version: RESEARCH_SAVE_VERSION, ...progress, equipped, extracted,
+          }));
+        },
+        stageResearchObservations(ids) {
+          for (const id of ids) observations[id] = 1;
+        },
         lose() { sim.p.hp = 0; frame(); },
         offer() { combatOffer(); frame(); },
         stageHudHostiles(count) {
@@ -1609,6 +1621,249 @@ test('debrief input and Field preference in Chromium', {
       await lose();
       await press('l');
       assert.ok(await page.locator('#title.show').isVisible(), 'L must return to the lab');
+    });
+
+    async function withResearchSave(page, fixture, behavior) {
+      // Start on the seeded page, then use a normal run to exercise real saving
+      // and report filing. Restore the game's keys in the shared browser profile.
+      const prefix = 'omarchy-game:excessive-measures:';
+      const before = await page.evaluate(prefix => Object.keys(localStorage)
+        .filter(key => key.startsWith(prefix)).map(key => [key, localStorage.getItem(key)]), prefix);
+      try {
+        await page.evaluate(fixture => window.debriefTest.primeResearchSave(fixture), fixture);
+        await page.goto(`${gameUrl}?test=research`);
+        await page.getByLabel('Field', { exact: true }).selectOption('range');
+        await behavior();
+      } finally {
+        await page.evaluate(({ prefix, before }) => {
+          for (const key of Object.keys(localStorage)) {
+            if (key.startsWith(prefix)) localStorage.removeItem(key);
+          }
+          for (const [key, value] of before) localStorage.setItem(key, value);
+        }, { prefix, before });
+      }
+    }
+
+    function researchControls(page, press) {
+      const dialog = page.locator('#research-dept[open]');
+      const ledger = dialog.locator('#research-ledger');
+      const equip = dialog.getByRole('button', { name: 'Equip protocol', exact: true });
+      const focused = locator => locator.evaluate(el => el === document.activeElement);
+      const ledgerFocused = () => ledger.evaluate(el => el.contains(document.activeElement));
+      const preview = async title => assert.equal(await dialog.locator('#research-file-title').innerText(), title);
+      const equipped = async title => assert.equal(await dialog.locator('#research-equipped-name').innerText(), title);
+      const inView = async (locator, message, { scroll = false } = {}) => {
+        if (scroll) await locator.scrollIntoViewIfNeeded();
+        const element = await locator.elementHandle();
+        try {
+          // Unlike isVisible(), viewport intersection accounts for every clipping
+          // ancestor, including the ledger or a scrolled report.
+          await assert.doesNotReject(async () => {
+            const ready = await page.waitForFunction(el => new Promise(resolve => {
+              const observer = new IntersectionObserver(([{ boundingClientRect: box, intersectionRect: visible }]) => {
+                observer.disconnect();
+                resolve(box.width > 1 && box.height > 1 &&
+                  visible.width >= box.width - 1 && visible.height >= box.height - 1);
+              });
+              observer.observe(el);
+            }), element, { timeout: 3000 });
+            await ready.dispose();
+          }, message);
+        } finally {
+          await element.dispose();
+        }
+      };
+      const tabToEquip = async (limit, from) => {
+        let ledgerStops = 0;
+        for (let tabs = 0; tabs < limit; tabs++) {
+          await press('Tab');
+          if (await ledgerFocused()) ledgerStops++;
+          if (await equip.isVisible() && await focused(equip)) return ledgerStops;
+        }
+        assert.fail(`Equip protocol must be reachable within ${limit} forward Tabs from ${from}`);
+      };
+      return { dialog, equip, focused, ledgerFocused, preview, equipped, inView, tabToEquip };
+    }
+
+    await check('Research ledger keys preview files separately from equipping a protocol', async ({ page, press }) => {
+      await withResearchSave(page, { unlocked: ['gravity', 'thermal'], equipped: 'gravity' }, async () => {
+        const { dialog, equip, ledgerFocused, preview, equipped, tabToEquip } = researchControls(page, press);
+        await press('b');
+        assert.ok(await dialog.isVisible());
+        // Enter the ledger using native Tab, whether it focuses the current row
+        // or keeps DOM focus on the list and names its active descendant.
+        for (let tabs = 0; tabs < 6 && !await ledgerFocused(); tabs++) await press('Tab');
+        assert.ok(await ledgerFocused(), 'The ledger has a reachable tab stop');
+        await press('Home');
+        await preview('Gravimetric Wake');
+        await press('ArrowDown');
+        await preview('Contact Combustion');
+        assert.match(await dialog.locator('#research-file-type').innerText(), /\bUnlocked\b/i);
+        assert.ok(await dialog.locator('#research-memo').isVisible());
+        assert.ok(await equip.isEnabled());
+        await equipped('Gravimetric Wake');
+
+        await press('ArrowDown');
+        await preview('Residual Voltage');
+        assert.match(await dialog.locator('#research-file-type').innerText(), /\bLocked\b/i);
+        assert.ok(await dialog.locator('#research-file-effect').isVisible());
+        assert.ok(await dialog.locator('#research-file-goal').isVisible());
+        assert.ok(!await equip.isVisible() || !await equip.isEnabled(), 'A locked preview cannot be equipped');
+        await equipped('Gravimetric Wake');
+        await press('ArrowUp');
+        await preview('Contact Combustion');
+        await press('End');
+        await preview('Executive Privilege');
+        await press('Home');
+        await preview('Gravimetric Wake');
+        await press('ArrowDown');
+        await preview('Contact Combustion');
+        assert.ok(await ledgerFocused(), 'Arrow keys keep focus in the ledger');
+        await equipped('Gravimetric Wake');
+
+        assert.equal(await tabToEquip(2, 'the focused file'), 0, 'Tab leaves the ledger instead of stopping on another file');
+        await press('Enter');
+        await equipped('Contact Combustion');
+        const labProtocol = page.locator('#lab-protocol');
+        assert.equal(await labProtocol.textContent(), 'Contact Combustion');
+        await dialog.getByRole('button', { name: 'Equip None', exact: true }).click();
+        await equipped('None');
+        assert.equal(await labProtocol.textContent(), 'None');
+      });
+    });
+
+    await check('Research keeps the focused End file visible after a height resize and reveals it on repeated End', async ({ page, press }) => {
+      const fixture = { unlocked: ['gravity', 'electrical', 'mobility'], equipped: 'mobility', extracted: true };
+      await withResearchSave(page, fixture, async () => {
+        await press('b');
+        const { dialog, preview } = researchControls(page, press);
+        assert.ok(await dialog.isVisible());
+        await page.evaluate(() => {
+          document.querySelector('#research-ledger [data-research-id="fusion"]').focus({ preventScroll: true });
+        });
+        await press('Enter');
+        await preview('Gravitational Lightning');
+
+        // Read settled geometry directly, without any locator action on the last
+        // row that could bring it into view or an early visibility poll that
+        // could pass before the resize and scroll-cue updates finish.
+        const settledEnd = () => page.evaluate(async () => {
+          const dialog = document.querySelector('#research-dept[open]');
+          await document.fonts.ready;
+          await Promise.allSettled(dialog.getAnimations()
+            .filter(animation => Number.isFinite(animation.effect?.getComputedTiming().endTime))
+            .map(animation => animation.finished));
+          for (let i = 0; i < 4; i++) await new Promise(resolve => requestAnimationFrame(resolve));
+
+          const ledger = dialog.querySelector('#research-ledger');
+          const row = ledger.querySelector('[data-research-id="executive"]');
+          const { top, bottom, height, left, width } = row.getBoundingClientRect();
+          const clipTop = ledger.getBoundingClientRect().top + ledger.clientTop;
+          const clipBottom = clipTop + ledger.clientHeight;
+          const visibleHeight = Math.max(0, Math.min(bottom, clipBottom, innerHeight) - Math.max(top, clipTop, 0));
+          const centerHit = row.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+          return {
+            viewport: [innerWidth, innerHeight], view: dialog.querySelector('#research-work').dataset.view,
+            focused: document.activeElement === row, selected: row.getAttribute('aria-pressed') === 'true',
+            scrollport: ledger.clientHeight, scrollTop: ledger.scrollTop, height, visibleHeight,
+            fullyVisible: height > 1 && visibleHeight >= height - 1 && centerHit,
+          };
+        });
+
+        await page.setViewportSize({ width: 560, height: 440 });
+        await settledEnd();
+        await page.keyboard.press('End');
+        const tall = await settledEnd();
+        await preview('Executive Privilege');
+        assert.deepEqual(tall.viewport, [560, 440]);
+        assert.ok(tall.focused && tall.selected && tall.fullyVisible, `Initial End action: ${JSON.stringify(tall)}`);
+
+        await page.setViewportSize({ width: 560, height: 360 });
+        const short = await settledEnd();
+        assert.deepEqual(short.viewport, [560, 360]);
+        assert.equal(short.view, tall.view, 'The resize does not switch Research views');
+        assert.ok(short.scrollport < tall.scrollport, 'The ledger scrollport actually shrinks');
+
+        await page.evaluate(() => {
+          document.querySelector('#research-ledger').scrollTo({ top: 0, behavior: 'instant' });
+        });
+        const away = await settledEnd();
+        assert.ok(away.focused && away.selected, 'Scrolling the ledger does not change focus or selection');
+        assert.equal(away.visibleHeight, 0, 'Manual scrolling puts the focused row fully offscreen');
+        await page.keyboard.press('End');
+        const repeated = await settledEnd();
+        assert.deepEqual(
+          { afterResize: short.focused && short.selected && short.fullyVisible,
+            afterRepeatedEnd: repeated.focused && repeated.selected && repeated.fullyVisible },
+          { afterResize: true, afterRepeatedEnd: true },
+          `Executive Privilege must be focused and visible: resized ${JSON.stringify(short)}; repeated End ${JSON.stringify(repeated)}`,
+        );
+      });
+    }, '#seed=1', { width: 560, height: 360 });
+
+    await check('Read lab mail stays readable at 400×320, advances through new files, and restores the report selection', async ({
+      page, press, tick, debrief, playing, lose, deploy, retry,
+    }) => {
+      const newFiles = ['gravity', 'thermal', 'mobility'];
+      await withResearchSave(page, { unlocked: ['electrical'], oneAway: newFiles, equipped: 'electrical' }, async () => {
+        await deploy();
+        await page.evaluate(ids => window.debriefTest.stageResearchObservations(ids), newFiles);
+        await lose();
+        const mail = page.locator('#debrief-research-button');
+        const { dialog, equip, focused, preview, equipped, inView, tabToEquip } = researchControls(page, press);
+        const heading = dialog.getByRole('heading', { name: 'Research Dept', exact: true });
+        await mail.focus();
+        assert.match(await mail.innerText(), /Read lab mail/);
+        await press('Enter');
+        assert.ok(await dialog.isVisible(), 'Enter on Read lab mail opens Research instead of retrying');
+        assert.ok(await focused(heading), 'Research starts at its heading');
+        await preview('Gravimetric Wake');
+        await equipped('Residual Voltage');
+        assert.equal(await tabToEquip(6, 'the opening heading'), 1, 'The ledger contributes exactly one Tab stop');
+
+        await page.setViewportSize({ width: 400, height: 320 });
+        const readFile = async title => {
+          await preview(title);
+          await inView(dialog.locator('#research-file-title'), `${title} heading is readable in the compact report`, { scroll: true });
+          await inView(dialog.locator('#research-file-effect'), `${title} effect is readable in the compact report`, { scroll: true });
+        };
+        await readFile('Gravimetric Wake');
+        const next = dialog.getByRole('button', { name: /^Next new file\b/i });
+        await inView(next, 'Next new file remains reachable from the compact report', { scroll: true });
+        await next.focus();
+        await press('Enter');
+        await readFile('Contact Combustion');
+        await next.focus();
+        await press('Enter');
+        await readFile('Foot Traffic');
+        await equipped('Residual Voltage');
+
+        await press('Escape');
+        await debrief('Closing lab mail must not retry');
+        assert.ok(await focused(mail), 'Closing Research restores focus to Read lab mail');
+        await press('Enter');
+        assert.ok(await dialog.isVisible(), 'Enter on restored focus reopens Research instead of retrying');
+        assert.ok(await focused(heading), 'Reopening Research focuses its heading');
+        await readFile('Foot Traffic');
+        await equipped('Residual Voltage');
+        await tabToEquip(6, 'the reopened heading');
+        await inView(equip, 'Equip remains reachable after reading the compact report', { scroll: true });
+        await press('Enter');
+        await equipped('Foot Traffic');
+        await press('Escape');
+        await debrief('Closing Research after Equip must not retry');
+        assert.ok(await focused(mail), 'Equipping does not change where closing Research returns focus');
+
+        const nextProtocol = page.locator('#over-next-protocol');
+        assert.ok(await nextProtocol.isVisible());
+        assert.equal(await nextProtocol.innerText(), 'Foot Traffic');
+        assert.equal(await page.locator('#over-protocol').innerText(), 'Residual Voltage', 'The finished test keeps its tested protocol');
+        await retry.click();
+        await tick();
+        await playing('Explicit Retry starts the next test');
+        await lose();
+        assert.equal(await page.locator('#over-protocol').innerText(), 'Foot Traffic', 'The next test uses the explicitly equipped protocol');
+      });
     });
 
     await check('normal deployments remember the last Field without saving seeded runs', async ({ page, tick, playing }) => {

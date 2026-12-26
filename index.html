@@ -1072,81 +1072,314 @@
   :is([data-research-family="electrical"], [data-research-family="cryo"]) { --research-family-color: var(--cyan); }
   [data-research-family="kinetic"] { --research-family-color: var(--yellow); }
   [data-research-family="chemical"] { --research-family-color: var(--green, var(--accent)); }
+  /* Archive cabinet: steel frame, recessed files, report stock and the next-test socket. */
   #research-dept {
-    --research-height: calc(100dvh - 1.5rem);
-    --research-stock: color-mix(in srgb, var(--panel) 60%, var(--background));
-    width: min(49rem, calc(100% - 1.5rem)); max-width: none; height: min(38rem, var(--research-height)); max-height: none;
-    padding: 0; overflow: hidden; color: var(--foreground); background: var(--panel); color-scheme: var(--mode);
-    border: 1px solid var(--rule); border-top: 3px solid var(--accent);
+    --research-text: light-dark(#27323d, #e7edf3);
+    --research-quiet: light-dark(#455464, #b9c8d6);
+    --research-signal: light-dark(#244e70, #b7ddfa);
+    --research-focus: light-dark(#164e82, #a8daff);
+    --research-ready: light-dark(#245c4d, #ace0ca);
+    --research-caution: light-dark(#773f13, #ffd18c);
+    --research-face: light-dark(#dce1e6, #2b333f);
+    --research-lit: light-dark(#f0f2f4, #3a4553);
+    --research-key: light-dark(#e4e8eb, #374554);
+    --research-bed: light-dark(#cbd4dc, #1a2430);
+    --research-slip: light-dark(#e3e9ed, #283544);
+    --research-picked: light-dark(#f0f6fa, #354a61);
+    --research-paper: light-dark(#faf8f1, #222d37);
+    --research-memo-stock: light-dark(#ede8da, #303943);
+    --research-paper-rule: light-dark(#c6bdad, #566676);
+    --research-edge: light-dark(#748190, #778a9f);
+    --research-rule: light-dark(#aab6c2, #516375);
+    --research-seam: light-dark(#707d89, #101822);
+    --research-lip: light-dark(#ffffffe8, #dceeff38);
+    --research-cast: light-dark(#2533444d, #090e17c4);
+    --research-rim: 8px;
+    --research-gutter: 1rem;
+    width: min(54rem, calc(100% - 1rem)); height: min(40rem, calc(100dvh - 1rem));
+    max-width: none; max-height: none; padding: 0; overflow: hidden; overscroll-behavior: contain;
+    color: var(--research-text); color-scheme: var(--mode, dark);
+    border: 1px solid var(--research-seam); border-radius: 6px;
+    background:
+      linear-gradient(90deg, var(--research-seam), var(--research-edge) 29%, var(--research-lip) 67%, var(--research-seam)) left / var(--research-rim) 100% no-repeat,
+      linear-gradient(270deg, var(--research-seam), var(--research-edge) 29%, var(--research-lip) 67%, var(--research-seam)) right / var(--research-rim) 100% no-repeat,
+      linear-gradient(var(--research-edge), var(--research-seam)) bottom / 100% 5px no-repeat,
+      var(--research-face);
+    box-shadow: inset 0 1px var(--research-lip), 0 10px 34px var(--research-cast);
   }
-  #research-dept::backdrop { background: color-mix(in srgb, var(--background) 78%, transparent); }
-  #research-dept ::selection { background: var(--accent); color: var(--background); }
+  #research-dept::backdrop { background: rgb(14 22 33 / .58); }
+  #research-dept ::selection { background: var(--research-signal); color: light-dark(#fff, #142334); }
   @media (prefers-reduced-motion: no-preference) {
     #research-dept[open] { animation: bench-arrival 180ms cubic-bezier(0.16, 1, 0.3, 1) both; }
   }
   .research-sheet {
-    display: grid; grid-template-rows: auto minmax(0, 1fr) auto;
-    height: 100%; min-height: 0; padding: clamp(0.75rem, 2.7vw, 1.6rem);
+    display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto;
+    height: 100%; min-height: 0; padding: 5px var(--research-rim) 6px;
   }
-  .research-head { display: flex; justify-content: space-between; align-items: start; gap: 0.5rem 1rem; }
-  .research-head-actions { flex: none; display: grid; justify-items: end; gap: 0.3rem; }
+  .research-head {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .3rem .7rem;
+    padding: .78rem var(--research-gutter) .68rem; border: 1px solid var(--research-seam); border-radius: 3px 3px 0 0;
+    background: linear-gradient(110deg, var(--research-lit), var(--research-face) 72%);
+    box-shadow: inset 0 1px var(--research-lip), inset 0 -2px var(--research-cast);
+  }
+  .research-head > div { display: contents; }
   #research-heading {
-    margin: 0; font: 950 clamp(1.65rem, 4.5vw, 3rem)/1 var(--display);
-    letter-spacing: -0.025em; text-transform: uppercase;
+    grid-area: 1 / 1; margin: 0; font: 950 clamp(1.42rem, 4.8vw, 2.75rem)/.98 var(--display);
+    letter-spacing: -.032em; text-transform: uppercase; text-shadow: 0 1px light-dark(#fff, #101721);
   }
   #research-heading:focus { outline: none; }
-  #research-intro { margin: 0.35rem 0 0; color: var(--quiet); font-size: 0.78rem; line-height: 1.4; }
+  #research-close { grid-area: 1 / 2; }
+  #research-close kbd { color: var(--research-signal); }
+  #research-intro {
+    grid-row: 2; grid-column: 1 / -1; max-width: 70ch; margin: 0;
+    color: var(--research-quiet); font: .84rem/1.35 system-ui, sans-serif;
+  }
+  .research-head:has(#research-file-detail-cue:not([hidden])) #research-intro { grid-column: 1; }
+  #research-file-detail-cue {
+    grid-area: 2 / 2; justify-self: end; align-self: end; white-space: nowrap;
+    color: var(--research-signal); font: 700 .72rem/1.3 system-ui, sans-serif;
+  }
+  #research-dept button:not(.research-file) {
+    min-height: 2.5rem; max-width: 100%; padding: .4rem .66rem;
+    border: 1px solid var(--research-edge); border-radius: 3px;
+    background: linear-gradient(var(--research-lit), var(--research-key) 68%);
+    color: var(--research-text); font: 750 .81rem/1.2 system-ui, sans-serif;
+    box-shadow: inset 0 1px var(--research-lip), inset 0 -2px var(--research-cast), 0 1px 2px var(--research-cast);
+  }
+  #research-dept button:not(.research-file):hover { border-color: var(--research-focus); background: var(--research-lit); }
+  #research-dept button:not(.research-file):active { box-shadow: inset 0 2px 4px var(--research-cast); }
+  #research-dept :is(button, input, .research-readout):focus-visible {
+    outline: 2px solid var(--research-focus); outline-offset: 2px;
+  }
+  #research-tools {
+    display: flex; min-width: 0; gap: .2rem .54rem;
+    padding: .35rem var(--research-gutter); border-inline: 1px solid var(--research-seam); background: var(--research-face);
+  }
+  #research-unlocked-control {
+    display: inline-flex; align-items: center; min-height: 2.5rem; gap: .4rem; padding: .25rem .55rem;
+    border: 1px solid var(--research-edge); border-radius: 3px;
+    background: var(--research-slip); color: var(--research-text); cursor: pointer;
+    font: 700 .8rem/1.2 system-ui, sans-serif;
+  }
+  #research-unlocked-control:hover, #research-unlocked-control:focus-within { border-color: var(--research-focus); }
+  #research-unlocked-control:has(input:checked) { background: var(--research-picked); }
+  #research-unlocked {
+    flex: none; width: 1rem; height: 1rem; margin: 0;
+    accent-color: var(--research-focus); cursor: pointer;
+  }
+  #research-ledger-keys {
+    flex: 1 1 12rem; min-width: 0; text-align: end;
+    color: var(--research-quiet); font: .78rem/1.25 system-ui, sans-serif;
+  }
   .research-work {
-    display: grid; grid-template-columns: minmax(0, 0.91fr) minmax(0, 1.09fr);
-    gap: clamp(0.75rem, 2.8vw, 1.5rem); margin: 0.9rem -4px 0.6rem; padding: 4px;
-    min-height: 0;
+    display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr);
+    min-width: 0; min-height: 0; gap: clamp(.5rem, 1.5vw, 1rem);
+    padding: var(--research-gutter); border: 1px solid var(--research-seam);
+    background: var(--research-bed); box-shadow: inset 0 2px 6px var(--research-cast);
   }
+  .research-work[data-view="both"] { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+  .research-work[data-view="report"] .research-readout { padding-inline: 1rem; }
   :is(.research-ledger, .research-readout) {
-    min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; scroll-padding-block: 0.4rem;
-    scrollbar-width: thin; scrollbar-color: var(--quiet) var(--research-stock);
+    min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain;
+    border: 1px solid var(--research-edge); border-radius: 3px;
+    scrollbar-width: thin; scrollbar-color: var(--research-edge) var(--research-bed);
   }
-  .research-ledger { position: relative; border: 1px solid var(--rule); }
-  .research-readout { padding: 0.25rem 0.5rem 0.25rem 0.25rem; }
+  .research-ledger {
+    position: relative; padding: 0 .3rem .3rem;
+    background: var(--research-bed); box-shadow: inset 0 2px 6px var(--research-cast);
+  }
+  #research-dept .label {
+    color: var(--research-label, var(--research-quiet)); font: 800 .69rem/1.25 system-ui, sans-serif;
+    letter-spacing: .075em;
+  }
+  :is(.research-file, .research-readout) {
+    --research-mark: color-mix(in srgb, var(--research-family-color, var(--research-signal)) 42%, var(--research-text));
+  }
   .research-group-heading {
-    position: sticky; top: 0; z-index: 1; margin: 0; padding: 0.38rem 0.55rem; background: var(--panel);
+    position: sticky; top: 0; z-index: 1; margin: 0; padding: .46rem .55rem .35rem;
+    border-bottom: 1px solid var(--research-edge);
+    background: linear-gradient(var(--research-lit), var(--research-face));
   }
-  .research-file {
+  .research-group:not(:first-child) { margin-top: .4rem; }
+  #research-dept .research-file {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; width: 100%;
-    gap: 0.2rem 0.45rem; min-height: 2.85rem; padding: 0.36rem 0.55rem; scroll-margin-block-start: 1.5rem;
-    border-width: 1px 0 0; text-align: start; background: none;
+    gap: .24rem .4rem; min-height: 2.8rem; padding: .39rem .55rem;
+    scroll-margin-block-start: 1.75rem; border: 1px solid var(--research-rule); border-top: 0;
+    text-align: start; color: var(--research-text); background: var(--research-slip);
   }
-  .research-file:hover { border-color: var(--rule); background: var(--research-stock); }
-  .research-file[aria-pressed="true"] { background: var(--research-stock); box-shadow: inset 1px 0 var(--research-ink); }
-  .research-file:focus-visible { outline-offset: -2px; }
-  .research-file strong { font: 850 1rem/1.1 var(--display); }
-  .research-file[aria-pressed="true"] strong { color: var(--research-ink); }
-  .research-file .research-file-count { color: var(--quiet); font-size: 0.73rem; font-variant-numeric: tabular-nums; }
-  .research-file .research-file-state { grid-column: 2; grid-row: 2; text-align: end; }
-  .research-file:not([data-locked="true"]) .research-file-state { color: var(--research-ink); }
-  .research-meter { grid-column: 1; grid-row: 2; height: 2px; margin-inline-end: 0.9rem; background: var(--rule); }
-  .research-meter span { display: block; height: 100%; background: var(--research-ink); }
-  #research-file-type { color: var(--research-ink); }
-  #research-file-title { margin: 0.17rem 0 0.35rem; font: 900 1.55rem/1.02 var(--display); letter-spacing: -0.02em; }
-  .research-readout p { margin: 0.38rem 0; font: 0.87rem/1.4 system-ui, sans-serif; }
-  .research-readout .protocol-note { font-size: 0.8rem; }
-  .research-requirements { margin: 0.45rem 0; padding: 0; list-style: none; font-size: 0.73rem; line-height: 1.5; }
-  .research-requirements li { display: flex; justify-content: space-between; gap: 0.25rem 0.55rem; }
-  .research-requirements strong { color: var(--research-ink); }
-  .research-memo { margin-top: 0.65rem; padding: 0.55rem 0.7rem; border-block: 1px solid var(--rule); background: var(--research-stock); }
-  #research-memo-subject { margin: 0.15rem 0 0; font: 800 0.88rem/1.2 system-ui, sans-serif; }
+  #research-dept .research-file:hover { background: var(--research-lit); }
+  #research-dept .research-file[aria-pressed="true"] {
+    position: relative; border-color: var(--research-edge); background: var(--research-picked);
+    box-shadow: inset 0 -1px var(--research-lip);
+  }
+  .research-file[aria-pressed="true"]::before {
+    content: ""; position: absolute; pointer-events: none; inset: .46rem auto .46rem 0; width: 3px;
+    border-radius: 0 2px 2px 0; background: var(--research-signal);
+  }
+  #research-dept .research-file:focus-visible, #research-dept .research-readout:focus-visible {
+    outline-offset: -2px;
+  }
+  .research-file strong {
+    font: 800 .95rem/1.12 system-ui, sans-serif; overflow-wrap: anywhere;
+  }
+  .research-file .research-file-count {
+    color: var(--research-quiet); font-size: .74rem; font-variant-numeric: tabular-nums; text-align: end;
+  }
+  #research-dept .research-file .research-file-state {
+    grid-column: 2; grid-row: 2; justify-self: end; padding: .08rem .28rem;
+    border: 1px solid var(--research-rule); border-radius: 2px; letter-spacing: .035em;
+  }
+  .research-file:not([data-locked="true"]) .research-file-state {
+    --research-label: var(--research-ready);
+    background: color-mix(in srgb, var(--research-ready) 9%, transparent);
+  }
+  .research-meter {
+    grid-column: 1; grid-row: 2; height: 3px; margin-inline-end: .25rem; background: var(--research-rule);
+  }
+  .research-meter span { display: block; height: 100%; background: var(--research-mark); }
+  .research-readout {
+    padding: 1.05rem 1.2rem 1.25rem; scroll-padding-block: .5rem;
+    background:
+      linear-gradient(var(--research-mark), var(--research-mark)) top left / 4rem 3px no-repeat,
+      var(--research-paper);
+    box-shadow: inset 0 1px var(--research-lip);
+  }
+  #research-file-type {
+    --research-label: color-mix(in srgb, var(--research-mark) 70%, var(--research-text));
+    display: block; padding-bottom: .48rem; border-bottom: 1px solid var(--research-paper-rule);
+  }
+  #research-file-title {
+    margin: .68rem 0 .4rem; font: 900 clamp(1.36rem, 3.15vw, 2.25rem)/1.03 var(--display);
+    letter-spacing: -.025em; overflow-wrap: anywhere;
+  }
+  .research-readout p { max-width: 66ch; margin: .48rem 0; font: .92rem/1.48 system-ui, sans-serif; }
+  #research-file-effect { font-size: 1rem; font-weight: 650; line-height: 1.36; }
+  #research-file-goal { color: var(--research-quiet); font-size: .86rem; }
+  .research-requirements {
+    list-style: none; margin: .65rem 0 .16rem; padding: 0; border-top: 1px solid var(--research-paper-rule);
+    font: .83rem/1.36 system-ui, sans-serif;
+  }
+  .research-requirements li {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .5rem; align-items: baseline;
+    padding-block: .36rem; border-bottom: 1px solid var(--research-paper-rule);
+  }
+  .research-requirements li > :is(span, strong) { color: var(--research-quiet); text-align: end; }
+  .research-requirements li > strong { color: var(--research-ready); }
+  .research-memo {
+    margin-top: 1rem; padding: .75rem .9rem; border-block: 1px solid var(--research-paper-rule);
+    background: var(--research-memo-stock);
+  }
+  #research-memo-subject { margin: .24rem 0 0; font: 800 .95rem/1.28 system-ui, sans-serif; }
   .research-memo p { margin-bottom: 0; }
   .research-footer {
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    gap: 0.4rem 0.8rem; padding-top: 0.55rem; border-top: 1px solid var(--rule);
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: .48rem .72rem;
+    padding: .55rem var(--research-gutter); border: 1px solid var(--research-seam); border-top: 0; border-radius: 0 0 3px 3px;
+    background: linear-gradient(var(--research-face), var(--research-bed));
+    box-shadow: inset 0 1px var(--research-lip);
   }
-  #research-equipped { margin: 0; font-size: 0.76rem; }
-  #research-equipped strong { display: block; }
-  #research-storage-warning { margin-top: 0.28rem; font-size: 0.71rem; }
-  #research-equip[aria-disabled="true"] { cursor: default; color: var(--quiet); background: var(--research-stock); border-color: var(--rule); }
+  .research-footer .actions { gap: .4rem; }
+  .research-footer .actions:not(:has(button:not([hidden]))) { display: none; }
+  #research-equipped {
+    position: relative; width: fit-content; max-width: 100%; min-height: 2.6rem; margin: 0;
+    padding: .3rem .65rem .35rem 2.35rem; border: 1px solid var(--research-edge); border-radius: 3px;
+    background: var(--research-bed); box-shadow: inset 0 1px 4px var(--research-cast);
+  }
+  #research-equipped::before {
+    content: ""; position: absolute; pointer-events: none; inset: 50% auto auto .56rem; translate: 0 -50%;
+    width: 1.2rem; height: .95rem; border: 1px solid var(--research-edge); border-radius: 2px;
+    background:
+      linear-gradient(var(--research-edge), var(--research-edge)) center 36% / 62% 1px no-repeat,
+      linear-gradient(var(--research-edge), var(--research-edge)) center 66% / 62% 1px no-repeat,
+      var(--research-seam);
+  }
+  #research-equipped :is(.label, strong) { display: block; }
+  #research-equipped strong {
+    margin-top: .13rem; color: var(--research-text); font: 800 .92rem/1.18 system-ui, sans-serif;
+    overflow-wrap: anywhere;
+  }
+  #research-storage-warning {
+    margin: .28rem 0 0; border-color: var(--research-caution);
+    color: var(--research-caution); font: .76rem/1.3 system-ui, sans-serif;
+  }
+  #research-dept #research-equip {
+    border-color: #805020; color: #2b2019; background: linear-gradient(#ffd48f, #f3ad55 70%);
+    box-shadow: inset 0 1px #ffe7b5, inset 0 -3px #92501d70, 0 1px 2px var(--research-cast);
+  }
+  #research-dept #research-equip:hover { background: linear-gradient(#ffdfa8, #ffc378 70%); }
+  #research-dept #research-equip[aria-disabled="true"] {
+    cursor: default; border-color: var(--research-edge); color: var(--research-ready);
+    background: var(--research-bed); box-shadow: inset 0 1px 4px var(--research-cast);
+  }
+  #research-dept [hidden] { display: none; }
+  @media (max-height: 29rem) {
+    #research-dept { --research-rim: 6px; --research-gutter: .56rem; }
+    .research-head { padding-block: .38rem .4rem; }
+    #research-intro { font-size: .8rem; }
+    #research-tools, .research-footer { padding-block: .26rem; }
+    #research-ledger-keys { flex-basis: 10rem; font-size: .72rem; }
+    #research-dept :is(button:not(.research-file), #research-unlocked-control) { min-height: 2.25rem; }
+    .research-readout { padding: .58rem .64rem .7rem; }
+    #research-file-type { padding-bottom: .23rem; }
+    #research-file-title { margin-block: .4rem .28rem; }
+    #research-file-effect { margin-block: .28rem; font-size: .9rem; }
+    #research-file-goal { margin-block: .35rem; font-size: .81rem; }
+    .research-requirements { margin-block: .42rem .1rem; }
+    .research-memo { margin-top: .6rem; }
+  }
   @media (max-width: 31rem) {
-    .research-work { grid-template-columns: 1fr; grid-template-rows: minmax(0, 0.8fr) minmax(0, 1.2fr); }
-    .research-file { min-height: 2.7rem; }
+    #research-dept { --research-rim: 6px; --research-gutter: .6rem; }
+    .research-head { padding-block: .53rem .47rem; }
+    .research-head:has(#research-file-detail-cue:not([hidden])) #research-intro { grid-column: 1 / -1; }
+    #research-file-detail-cue { grid-area: 3 / 1 / auto / -1; }
+    #research-ledger-keys { text-align: start; }
     .protocol-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 31rem) and (orientation: portrait) {
+    #research-dept :is(button:not(.research-file), #research-unlocked-control) { min-height: 2.75rem; }
+    .research-work[data-view="report"] .research-readout { padding-inline: .8rem; }
+    #research-file-title { font-size: clamp(1.55rem, 6vw, 1.9rem); }
+  }
+  @media (max-width: 25rem) {
+    .research-footer { grid-template-columns: minmax(0, 1fr); }
+    .research-footer .actions > button { flex: 1 1 auto; }
+  }
+  @media (max-width: 720px) and (max-height: 29rem) and (orientation: landscape) {
+    .research-head {
+      grid-template-columns: minmax(0, 1fr) auto auto; column-gap: .45rem;
+      padding-block: .24rem;
+    }
+    #research-heading { font-size: clamp(1.32rem, 4.35vw, 1.9rem); }
+    /* Career research uses the generic intro; keep the reference-only notice in seeded tests. */
+    body:has(#lab-research:not([hidden])) #research-intro { display: none; }
+    .research-head:has(#research-file-detail-cue:not([hidden])) #research-intro { grid-column: 1 / -1; }
+    #research-close { grid-area: 1 / 3; }
+    #research-file-detail-cue { grid-area: 1 / 2; align-self: center; }
+    #research-tools { padding-block: .2rem; }
+    #research-ledger-keys { flex-basis: 5.5rem; }
+    .research-work { padding-block: .375rem; }
+    #research-dept #research-file-type { text-transform: none; letter-spacing: .025em; }
+  }
+  @media (max-width: 27rem) and (max-height: 22rem) and (orientation: landscape) {
+    .research-work { padding: .25rem .4rem; }
+    .research-work[data-view="both"] { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+    .research-ledger { padding-inline: .2rem; }
+    #research-dept .research-group-heading {
+      padding: .1rem .36rem; letter-spacing: 0; text-transform: none;
+    }
+    #research-dept .research-file {
+      grid-template-areas: "name name" "count state" "meter meter";
+      gap: 1px .2rem; padding: .15rem .36rem;
+    }
+    .research-file strong { grid-area: name; overflow-wrap: normal; }
+    .research-file .research-file-count { grid-area: count; justify-self: start; font-family: system-ui, sans-serif; }
+    #research-dept .research-file .research-file-state {
+      grid-area: state; padding: 0 .15rem; letter-spacing: 0; text-transform: none;
+    }
+    .research-file .research-meter { grid-area: meter; height: 2px; margin-inline-end: 0; }
+  }
+  @media (forced-colors: active) {
+    #research-dept :is(button, input, .research-readout):focus-visible { outline-color: Highlight; }
+    #research-dept .research-file[aria-pressed="true"] { border-inline-start-color: Highlight; }
   }
   @media (max-width: 720px), (max-height: 510px) {
     #title { --lab-pad: clamp(10px, 2.3vw, 22px); --lab-rim: 6px; --lab-bezel: 2px; }
@@ -1208,7 +1441,6 @@
     #over p { margin-block: 0.28rem; }
     .debrief-work { padding-top: 0.6rem; }
     .debrief-footer { padding-block: 0.45rem 0.55rem; }
-    .research-work { margin-block: 0.55rem 0.35rem; }
   }
   @media (max-width: 480px) {
     .readout { padding-inline: 4px; }
@@ -2344,8 +2576,14 @@
         <span class="scroll-cue" id="research-file-detail-cue" hidden>Scroll for file</span>
       </div>
     </header>
-    <div class="research-work" id="research-work">
-      <div class="research-ledger" id="research-ledger" tabindex="0" role="region" aria-label="Discovery files"></div>
+    <div class="actions research-tools" id="research-tools" hidden>
+      <button type="button" id="research-view" aria-controls="research-ledger research-file-detail" hidden>Files</button>
+      <button type="button" id="research-next" aria-controls="research-file-detail" hidden>Next new file</button>
+      <label id="research-unlocked-control" hidden><input type="checkbox" id="research-unlocked" aria-controls="research-ledger"> Unlocked only</label>
+      <span id="research-ledger-keys">Up / Down to preview · Home / End to jump</span>
+    </div>
+    <div class="research-work" id="research-work" data-view="both">
+      <div class="research-ledger" id="research-ledger" tabindex="-1" role="region" aria-label="Discovery files" aria-describedby="research-ledger-keys"></div>
       <section class="research-readout" id="research-file-detail" tabindex="0" aria-labelledby="research-file-title">
         <span class="label" id="research-file-type"></span>
         <h3 id="research-file-title"></h3>
@@ -2365,8 +2603,8 @@
         <p class="protocol-warning" id="research-storage-warning" role="status" hidden>Session only: research could not be saved. Progress and your equipped protocol may be lost on reload.</p>
       </div>
       <div class="actions">
+        <button type="button" class="primary" id="research-equip" aria-describedby="research-file-title research-file-effect" hidden>Equip protocol</button>
         <button type="button" id="research-clear" hidden>Equip None</button>
-        <button type="button" class="primary" id="research-equip" hidden>Equip protocol</button>
       </div>
     </footer>
   </div>
@@ -20782,8 +21020,7 @@ function showLabDialog(request) {
   else {
     if (!FIXED_SEED) syncDisciplines();
     paintLabResearchSummaries();
-    if (from !== 'title' && newlyUnlocked.length) researchFile = newlyUnlocked[0];
-    paintResearchDept();
+    prepareResearchDept(from);
   }
   openLabModal = request;
   // Studio captures R, F and V on #title.show before text inputs receive them.
@@ -20797,15 +21034,18 @@ function showLabDialog(request) {
     dialog.querySelector('.bench-work, .research-work').scrollTop = 0;
   }
   if (dialog === $('research-dept')) {
-    $('research-file-detail').scrollTop = 0;
-    const selected = researchLedger.querySelector('[aria-pressed="true"]');
-    if (selected) researchLedger.scrollTop = Math.max(0, selected.offsetTop - 24);
+    researchDetail.scrollTop = researchLedger.scrollTop = 0;
+    scrollToResearchFile();
   }
 }
 
 function closeLabDialog() {
-  const { dialog, trigger } = openLabModal;
+  const { dialog, trigger, from } = openLabModal;
   if (dialog === bench) dismissPurchase(false);
+  if (dialog === $('research-dept')) {
+    if (from === 'title') labResearchFile = researchFile;
+    else reportResearchFile = researchFile;
+  }
   trigger.closest('.screen').classList.replace('lab-modal-backdrop', 'show');
   dialog.close();
   openLabModal = null;
@@ -21466,6 +21706,9 @@ function bindBench() {
 
 const researchFileIds = Object.keys(RESEARCH_FILES);
 const researchLedger = $('research-ledger');
+const researchDetail = $('research-file-detail');
+const researchUnlockedFilter = $('research-unlocked');
+let researchPortrait;
 const emptyDisciplineProgress = readDisciplines(null).progress;
 let savedDisciplineProgress = emptyDisciplineProgress;
 let pendingDisciplineProgress = emptyDisciplineProgress;
@@ -21474,6 +21717,8 @@ let pendingProtocol = null;
 let executivePlating = false;
 let pendingExecutivePlating = null;
 let researchFile = 'gravity';
+let labResearchFile = 'gravity';
+let reportResearchFile = 'gravity';
 let newlyUnlocked = [];
 
 function researchCount(value, max) {
@@ -21694,6 +21939,7 @@ function buildResearchLedger() {
   const makeFile = id => {
     const button = fieldText('button', '', 'research-file');
     button.type = 'button';
+    button.tabIndex = -1;
     button.dataset.researchId = id;
     button.dataset.researchFamily = researchFamily(id);
     button.setAttribute('aria-controls', 'research-file-detail');
@@ -21720,11 +21966,26 @@ function paintResearchDept() {
     const unlocked = protocolUnlocked(id, disciplineProgress);
     const [count, goal] = researchProgress(id, disciplineProgress);
     button.dataset.locked = !unlocked;
-    button.setAttribute('aria-pressed', id === researchFile);
     button.querySelector('.research-file-count').textContent = `${count}/${goal}`;
     button.querySelector('.research-file-state').textContent = id === equippedProtocol ? 'Equipped'
       : newlyUnlocked.includes(id) ? 'New' : unlocked ? 'Unlocked' : 'Locked';
     button.querySelector('.research-meter span').style.width = `${100 * count / goal}%`;
+  }
+  const activeName = $('research-equipped-name');
+  const activeProtocolName = protocolName(equippedProtocol);
+  if (activeName.textContent !== activeProtocolName) activeName.textContent = activeProtocolName;
+  paintResearchSelection();
+}
+
+function paintResearchSelection() {
+  for (const button of researchLedger.querySelectorAll('.research-file')) {
+    const selected = button.dataset.researchId === researchFile;
+    button.hidden = researchUnlockedFilter.checked && button.dataset.locked === 'true';
+    button.tabIndex = selected && !button.hidden ? 0 : -1;
+    button.setAttribute('aria-pressed', String(selected));
+  }
+  for (const group of researchLedger.children) {
+    group.hidden = !group.querySelector('.research-file:not([hidden])');
   }
   const file = RESEARCH_FILES[researchFile];
   const base = researchFamily(researchFile);
@@ -21732,9 +21993,9 @@ function paintResearchDept() {
   const recovered = BOSS_FILE_IDS.includes(researchFile);
   const kind = recovered ? 'Recovered hardware' : cross ? 'Crossover' : base === researchFile ? 'First discovery' : 'Mastery';
   const unlocked = protocolUnlocked(researchFile, disciplineProgress);
-  const status = researchFile === equippedProtocol ? 'Equipped' : newlyUnlocked.includes(researchFile) ? 'New'
-    : unlocked ? 'Unlocked' : 'Locked';
-  $('research-file-detail').dataset.researchFamily = base;
+  const status = !unlocked ? 'Locked' : researchFile === equippedProtocol ? 'Unlocked · Equipped'
+    : newlyUnlocked.includes(researchFile) ? 'Unlocked · New' : 'Unlocked';
+  researchDetail.dataset.researchFamily = base;
   $('research-file-type').textContent = `${cross ? 'Joint protocol' : file.label} · ${kind} · ${status}`;
   $('research-file-title').textContent = file.title;
   $('research-file-effect').textContent = file.effect;
@@ -21742,9 +22003,8 @@ function paintResearchDept() {
   $('research-file-goal').textContent = cross ? 'Complete both first discoveries and extract once, in any order.'
     : recovered ? `${count}/${goal} encounter defeated. ${file.goal}`
       : `${count}/${goal} career observations. ${RESEARCH_FILES[base].goal}`;
-  $('research-file-goal').hidden = cross && unlocked;
   const requirements = $('research-file-requirements');
-  requirements.hidden = !cross || unlocked;
+  requirements.hidden = !cross;
   if (!requirements.hidden) {
     requirements.replaceChildren(...crossoverRequirements(researchFile, disciplineProgress).map(([label, complete, progress]) => {
       const item = fieldText('li', label);
@@ -21758,13 +22018,68 @@ function paintResearchDept() {
     $('research-memo-subject').textContent = file.subject;
     $('research-memo-body').textContent = file.memo;
   }
-  $('research-equipped-name').textContent = protocolName(equippedProtocol);
+  paintResearchControls();
+}
+
+function paintResearchControls() {
+  $('research-unlocked-control').hidden = researchLedger.hidden || !researchLedger.querySelector('[data-locked="false"]')
+    || !researchLedger.querySelector('[data-locked="true"]');
+
   const equip = $('research-equip');
   const equipped = equippedProtocol === researchFile;
-  equip.hidden = !unlocked;
+  equip.hidden = researchDetail.hidden || !protocolUnlocked(researchFile, disciplineProgress);
   equip.setAttribute('aria-disabled', String(equipped));
   equip.textContent = equipped ? 'Equipped' : 'Equip protocol';
-  $('research-clear').hidden = equippedProtocol === 'none';
+  $('research-clear').hidden = researchDetail.hidden || equippedProtocol === 'none';
+}
+
+function showResearchView(view) {
+  $('research-work').dataset.view = view;
+  const toggle = $('research-view');
+  toggle.hidden = view === 'both';
+  toggle.textContent = view === 'files' ? 'File report' : 'Files';
+  researchLedger.hidden = view === 'report';
+  researchDetail.hidden = view === 'files';
+  const keys = $('research-ledger-keys');
+  keys.hidden = researchLedger.hidden;
+  keys.textContent = view === 'files' ? 'Up / Down to preview · Enter to open report'
+    : 'Up / Down to preview · Home / End to jump';
+  paintResearchControls();
+}
+
+function prepareResearchDept(from) {
+  researchFile = from === 'title' ? labResearchFile : reportResearchFile;
+  researchUnlockedFilter.checked = false;
+  $('research-next').hidden = from === 'title' || newlyUnlocked.length < 2;
+  $('research-tools').hidden = false;
+  paintResearchDept();
+  showResearchView(researchPortrait.matches ? 'report' : 'both');
+}
+
+function scrollToResearchFile(focus = false) {
+  if (researchLedger.hidden) return;
+  const selected = researchLedger.querySelector('.research-file[tabindex="0"]');
+  if (focus) selected.focus({ preventScroll: true });
+  revealResearchFile(selected);
+}
+
+function revealResearchFile(file) {
+  const clipTop = researchLedger.getBoundingClientRect().top + researchLedger.clientTop;
+  const clipBottom = clipTop + researchLedger.clientHeight;
+  // Reserve room for this group's heading, which can stick as the ledger scrolls.
+  const visibleTop = clipTop + file.parentElement.firstElementChild.getBoundingClientRect().height;
+  if (visibleTop >= clipBottom) return;
+  const { top, bottom, height } = file.getBoundingClientRect();
+  // If the row is taller than the usable scrollport, reveal its start.
+  const delta = top < visibleTop || height > clipBottom - visibleTop
+    ? top - visibleTop : Math.max(0, bottom - clipBottom);
+  if (Math.abs(delta) > 0.5) researchLedger.scrollTop += delta;
+}
+
+function selectResearchFile(id) {
+  researchFile = id;
+  paintResearchSelection();
+  researchDetail.scrollTop = 0;
 }
 
 function equipResearchProtocol(id) {
@@ -21778,18 +22093,83 @@ function equipResearchProtocol(id) {
   paintResearchDept();
   paintLabResearchSummaries();
   if (id === 'none') {
-    (protocolUnlocked(researchFile, disciplineProgress) ? $('research-equip') : $('research-close')).focus();
+    const equip = $('research-equip');
+    (equip.hidden ? $('research-close') : equip).focus({ preventScroll: true });
   }
 }
 
 function bindResearchDept() {
+  researchPortrait = matchMedia('(max-width: 31rem) and (orientation: portrait)');
   buildResearchLedger();
+  const dialog = $('research-dept');
+  const toggle = $('research-view');
+  const openReport = () => {
+    showResearchView('report');
+    researchDetail.scrollTop = 0;
+    researchDetail.focus({ preventScroll: true });
+  };
+  toggle.addEventListener('click', () => {
+    if (researchDetail.hidden) openReport();
+    else {
+      showResearchView('files');
+      scrollToResearchFile(true);
+    }
+  });
+  researchPortrait.addEventListener('change', () => {
+    if (!dialog.open) return;
+    const focused = document.activeElement;
+    const focusInFiles = researchLedger.contains(focused) || focused === researchUnlockedFilter;
+    const wasInFiles = researchDetail.hidden;
+    const ledgerWasHidden = researchLedger.hidden;
+    showResearchView(researchPortrait.matches ? (focusInFiles ? 'files' : 'report') : 'both');
+    if (focused === toggle && toggle.hidden) {
+      if (wasInFiles) scrollToResearchFile(true);
+      else researchDetail.focus({ preventScroll: true });
+    }
+    if (ledgerWasHidden && !researchLedger.hidden) scrollToResearchFile();
+  });
+  // Only follow focus on a scrollport resize, not when the reader scrolls manually.
+  // Revealing the row changes only scrollTop, not the observed box size.
+  new ResizeObserver(() => {
+    const focused = document.activeElement;
+    if (dialog.open && !researchLedger.hidden && researchLedger.contains(focused)
+      && focused.matches('.research-file')) revealResearchFile(focused);
+  }).observe(researchLedger);
+  researchUnlockedFilter.addEventListener('change', () => {
+    const current = researchLedger.querySelector('.research-file[tabindex="0"]');
+    const firstUnlocked = researchLedger.querySelector('.research-file[data-locked="false"]');
+    selectResearchFile(researchUnlockedFilter.checked && current.dataset.locked === 'true'
+      ? firstUnlocked.dataset.researchId : researchFile);
+    scrollToResearchFile();
+  });
+  $('research-next').addEventListener('click', () => {
+    if (!newlyUnlocked.length) return;
+    if (researchPortrait.matches) showResearchView('report');
+    const next = (newlyUnlocked.indexOf(researchFile) + 1) % newlyUnlocked.length;
+    selectResearchFile(newlyUnlocked[next]);
+    scrollToResearchFile();
+  });
+  researchLedger.addEventListener('keydown', event => {
+    if (!['ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)
+      || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.isComposing) return;
+    const files = [...researchLedger.querySelectorAll('.research-file:not([hidden])')];
+    const current = files.indexOf(event.target);
+    if (current < 0) return;
+    event.preventDefault();
+    const next = event.key === 'Home' ? 0 : event.key === 'End' ? files.length - 1
+      : event.key === 'ArrowUp' ? Math.max(0, current - 1) : Math.min(files.length - 1, current + 1);
+    const file = files[next];
+    if (next !== current) {
+      selectResearchFile(file.dataset.researchId);
+      file.focus({ preventScroll: true });
+    }
+    revealResearchFile(file);
+  });
   researchLedger.addEventListener('click', event => {
     const file = event.target.closest('.research-file');
     if (!file) return;
-    researchFile = file.dataset.researchId;
-    paintResearchDept();
-    $('research-file-detail').scrollTop = 0;
+    selectResearchFile(file.dataset.researchId);
+    if (researchPortrait.matches) openReport();
   });
   $('research-equip').addEventListener('click', event => {
     if (event.currentTarget.getAttribute('aria-disabled') !== 'true') equipResearchProtocol(researchFile);
@@ -21834,6 +22214,7 @@ function fileResearchResults(won) {
     if (hasPendingDisciplines()) storeDisciplines();
   }
   newlyUnlocked = researchFileIds.filter(id => !protocolUnlocked(id, previous) && protocolUnlocked(id, disciplineProgress));
+  reportResearchFile = newlyUnlocked[0] ?? (equippedProtocol === 'none' ? 'gravity' : equippedProtocol);
   const news = $('research-unlocks');
   news.hidden = newlyUnlocked.length === 0;
   const named = newlyUnlocked.slice(0, 2).map(protocolName).join(' · ');
@@ -21881,7 +22262,7 @@ function build() {
     for (const id of ['lab-research', 'over-research', 'help-research']) $(id).hidden = false;
     paintResearch();
     syncDisciplines();
-    if (equippedProtocol !== 'none') researchFile = equippedProtocol;
+    if (equippedProtocol !== 'none') labResearchFile = equippedProtocol;
   } else {
     $('research-intro').textContent = 'Seeded test: Research Dept is reference only. Research progress and protocols are disabled.';
     $('paused-discipline-note').textContent = 'Research is disabled in seeded tests.';
